@@ -30,8 +30,9 @@ from app.bot.reseller_apply_name_step import (
 from app.config import get_settings
 from app.db.models import BotUser, ChildPackage, Order, ResellerApplication
 from app.services import child_applications as applications
-from app.services.child_packages import offered_groups, shop_package
-from app.services.child_sales import selling_shop
+from app.services.child_offers import offered_now
+from app.services.child_packages import PackageGroup, shop_package
+from app.services.child_sales import open_shop, selling_shop
 from app.services.date_display import format_date
 from app.services.formatting import format_message, format_number, format_toman
 from app.services.user_errors import domain_error_text
@@ -44,6 +45,7 @@ CATEGORY, PACKAGE, BUY = "resapply:cat:", "resapply:plan:", "resapply:buy:"
 TITLE, OWN_TITLE = BTN_CHILD_APPLY, BTN_CHILD_OWN
 PICK_PACKAGE = "با هر پلن، ربات و پنل فروش خودتان را می‌گیرید. یکی را انتخاب کنید:"
 PICK_CATEGORY = "با هر پلن، ربات و پنل فروش خودتان را می‌گیرید. دسته را انتخاب کنید:"
+ONLOOKER = "👁 این چیزی است که مشتری می‌بیند؛ با حساب شما خرید انجام نمی‌شود."
 OTHERS = "سایر پلن‌ها"
 SHORTER = "⚠️ ممکن است این پلن زودتر از مدتش تمام شود؛ قبل از خرید از پشتیبانی بپرسید."
 SENT = "درخواست #{number} برای تأیید فرستاده شد و نتیجه همین‌جا برایتان می‌آید."
@@ -103,32 +105,56 @@ def _package_rows(packages: Sequence[ChildPackage]) -> list[list[InlineKeyboardB
     return [[_button(f"{p.name[:40]} — {_price(p.price)}", f"{PACKAGE}{int(p.id)}")] for p in packages]
 
 
+def _choices(groups: Sequence[PackageGroup]) -> tuple[str, list[list[InlineKeyboardButton]]]:
+    """The categories when there are several, otherwise the packages themselves."""
+    if len(groups) > 1:
+        return PICK_CATEGORY, [[_button(group.name or OTHERS, f"{CATEGORY}{group.category_id}")] for group in groups]
+    return PICK_PACKAGE, [row for group in groups for row in _package_rows(group.packages)]
+
+
+async def _may_renew(session: AsyncSession, shop_id: int, member: applications.Membership) -> bool:
+    return member.is_on and member.package is not None and await open_shop(session, shop_id) is not None
+
+
+async def _offer(session: AsyncSession, db_user: BotUser, shop_id: int) -> list[PackageGroup]:
+    """The packages this person is shown; ``ValueError`` says why there are none."""
+    parent = await selling_shop(session, shop_id)
+    if parent is None:
+        raise ValueError(applications.SALES_CLOSED)
+    if not applications.is_onlooker(db_user, shop_id):
+        if refusal := await applications.refusal_for(session, db_user, shop_id):
+            raise ValueError(refusal)
+    groups = await offered_now(session, parent)
+    if not groups:
+        raise ValueError(applications.NO_ROOM_NOW)
+    return groups
+
+
 async def show_child_home(message: Message, session: AsyncSession, db_user: BotUser, shop_id: int) -> None:
     """What this person can do now: finish the open request, see and renew their own, or choose a package."""
     if await show_open_application(message, session, db_user, shop_id=shop_id):
         return
     ui = await get_all_settings(session)
-    is_open = await selling_shop(session, shop_id) is not None
     member = await applications.membership_of(session, int(db_user.id), shop_id)
     if member is not None:
-        rows = [[_button("🔄 تمدید", RENEW)]] if is_open and member.is_on and member.package is not None else []
+        rows = [[_button("🔄 تمدید", RENEW)]] if await _may_renew(session, shop_id, member) else []
         await present_inline_only(message, text=member_text(member), inline=_markup(rows, ui, "menu:home"))
         return
-    refusal = applications.SALES_CLOSED if not is_open else await applications.refusal_for(session, db_user, shop_id)
-    if refusal:
-        await present_inline_only(message, text=format_message(TITLE, refusal), inline=_markup([], ui, "menu:home"))
+    try:
+        text, rows = _choices(await _offer(session, db_user, shop_id))
+    except ValueError as exc:
+        await present_inline_only(message, text=format_message(TITLE, str(exc)), inline=_markup([], ui, "menu:home"))
         return
-    groups = await offered_groups(session, shop_id)
-    if len(groups) > 1:
-        rows = [[_button(group.name or OTHERS, f"{CATEGORY}{group.category_id}")] for group in groups]
-        text = PICK_CATEGORY
-    else:
-        rows, text = [row for group in groups for row in _package_rows(group.packages)], PICK_PACKAGE
+    if applications.is_onlooker(db_user, shop_id):
+        text = f"{text}\n\n{ONLOOKER}"
     await present_inline_only(message, text=format_message(TITLE, text), inline=_markup(rows, ui, "menu:home"))
 
 
 async def _show_category(message: Message, session: AsyncSession, shop_id: int, category_id: int) -> None:
-    group = next((g for g in await offered_groups(session, shop_id) if g.category_id == category_id), None)
+    parent = await selling_shop(session, shop_id)
+    if parent is None:
+        raise ValueError(applications.SALES_CLOSED)
+    group = next((g for g in await offered_now(session, parent) if g.category_id == category_id), None)
     if group is None:
         raise ValueError(applications.UNAVAILABLE)
     ui = await get_all_settings(session)
@@ -165,9 +191,6 @@ async def home(callback: CallbackQuery, session: AsyncSession, db_user: BotUser,
 
 @router.callback_query(F.data.startswith(CATEGORY))
 async def category(callback: CallbackQuery, session: AsyncSession, reseller_owner_id: int) -> None:
-    if await selling_shop(session, reseller_owner_id) is None:
-        await callback.answer(applications.SALES_CLOSED, show_alert=True)
-        return
     try:
         if callback.message:
             await _show_category(callback.message, session, reseller_owner_id, _number(callback, CATEGORY))

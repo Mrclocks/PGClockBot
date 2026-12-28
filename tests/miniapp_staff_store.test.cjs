@@ -32,7 +32,7 @@ const PAGES = {
   "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "", plans: CHILD.plans },
   "child-plans": { items: [CHILD_PLAN, { ...CHILD_PLAN, id: 22, on: false, holders: 2, category_id: 0, category: "" }] },
   "child-requests": { items: [CHILD_REQUEST, { ...CHILD_REQUEST, id: 32, can_approve: false, price: 0, cost: 0 }], total: 45, page: 1, pages: 3 },
-  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "", is_hidden: false },
+  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "" },
   "child-plans/21": { item: CHILD_PLAN, categories: [{ id: 7, label: HOSTILE }], note: "", groups: CHILD.groups, permissions: CHILD.permissions },
   "child-plans/new": { item: null, categories: [], note: "گروه‌ها پیدا نشد", groups: [], permissions: [] },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },

@@ -17,6 +17,8 @@ from app.db.models import BotUser
 from app.services.child_sales import sales_state
 from app.services.child_sales_fields import AUTO_KEY, SELL_KEY, WARN_KEY
 from app.services.miniapp_shop import SHOP_ROUTES
+from app.services.representative_plan_fields import CHILD_SALES_KEY
+from app.services.users import set_setting
 from tests.child_sales_case import FUNDS, SalesCase
 from tests.representative_family import Member
 
@@ -99,6 +101,17 @@ class WebTests(RequestPagesCase):
         self.assertEqual((state.is_on, state.values[AUTO_KEY], state.values[WARN_KEY], state.terms), (True, "0", "7", "</textarea><b>"))
         self.assertIn("err=", self.said(await self.web(self.parent, "POST", SALES_URL, **{WARN_KEY: "9"})))
 
+    async def test_one_tap_turns_only_the_own_sales_on(self) -> None:
+        async with self.Session() as session:
+            for member in (self.parent, self.other):
+                await set_setting(session, SELL_KEY, "0", reseller_id=member.shop_id)
+        self.assertIn("ok=", self.said(await self.web(self.parent, "POST", f"{SALES_URL}/on")))
+        async with self.Session() as session:
+            self.assertTrue((await sales_state(session, await self.staff())).is_on)
+            self.assertFalse((await sales_state(session, await self.staff(self.other))).is_on)
+            await set_setting(session, CHILD_SALES_KEY, "0", reseller_id=0)
+        self.assertIn("err=", self.said(await self.web(self.other, "POST", f"{SALES_URL}/on")))
+
     async def test_a_sub_representative_has_neither_page(self) -> None:
         async with self.Session() as session:
             from app.services.child_application_decisions import approve
@@ -108,8 +121,8 @@ class WebTests(RequestPagesCase):
         child = SimpleNamespace(shop_id=int(shop.user_id))
         staff = {"role": "reseller", "bot_user_id": child.shop_id, "permissions": ["dashboard"], "principal_depth": 2}
         with patch.object(self, "staff", AsyncMock(return_value=staff)):
-            for url in (LIST_URL, SALES_URL):
-                self.assertEqual((await self.web(child, "GET", url)).status_code, 403)
+            for method, url in (("GET", LIST_URL), ("GET", SALES_URL), ("POST", f"{SALES_URL}/on")):
+                self.assertEqual((await self.web(child, method, url)).status_code, 403)
 
 
 class MiniAppTests(RequestPagesCase):

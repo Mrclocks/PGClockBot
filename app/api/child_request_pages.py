@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 LIST_URL = "/resellers/child-requests"
 SALES_URL = "/resellers/child-sales"
+PACKAGES_URL = "/resellers/child-plans"
 ID_MAX = 2**31 - 1
 AMOUNT_MAX = 2**63 - 1
 PAGE_MAX = 100_000
@@ -33,6 +34,7 @@ APPROVED = "انجام شد و به خریدار خبر داده شد"
 APPLYING = "پاسارگارد هنوز تأیید نکرده است؛ نتیجه خودکار پیگیری می‌شود"
 REJECTED, REFUNDED = "درخواست رد شد", "درخواست رد شد و {amount} به کیف پول خریدار برگشت"
 SAVED = "ذخیره شد"
+SELLING = "روشن شد؛ پلن‌های روشن در ربات شما نمایش داده می‌شوند"
 FORBIDDEN = "forbidden"
 # Somebody decided it, from the panel: not one of Telegram's accounts.
 WEB_REVIEWER = 0
@@ -117,8 +119,18 @@ def _register_sales(app: FastAPI, *, render: Callable, require_staff: Callable, 
         return render(request, "child_sales.html", {
             "staff": staff, "state": state, "fields": {field.key: field for field in SALES_FIELDS},
             "keys": {"sell": SELL_KEY, "auto": AUTO_KEY, "warn": WARN_KEY}, "terms_max": sales.TERMS_MAX,
-            "not_allowed": sales.NOT_ALLOWED_YET, **_flash(request),
+            **_flash(request),
         })
+
+    @app.post(SALES_URL + "/on")
+    async def turn_child_sales_on(
+        staff: dict = Depends(require_staff), session: AsyncSession = Depends(get_db)
+    ) -> Response:
+        async def turn_on() -> str:
+            await sales.save_sales(session, staff, {SELL_KEY: "1"})
+            return SELLING
+
+        return await _done(session, PACKAGES_URL, turn_on(), what="switch")
 
     @app.post(SALES_URL)
     async def save_child_sales(

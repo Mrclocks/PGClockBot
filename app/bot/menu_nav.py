@@ -165,6 +165,11 @@ async def _platform_admin_menu_flags(
     return feats, can_reps
 
 
+async def _child_button(session: AsyncSession, db_user: BotUser, shop_id: int | None, *, is_preview: bool) -> str | None:
+    """The sub-representation button of a shop's customer menu; the preview shows what a customer would get."""
+    return CHILD_BUTTONS.get(await child_menu(session, db_user, shop_id, is_preview=is_preview) or "")
+
+
 async def build_main_reply_keyboard(
     session: AsyncSession,
     db_user: BotUser,
@@ -246,6 +251,7 @@ async def build_main_reply_keyboard(
     )
     # Like the home offer: a customer menu only, never the admin's own keyboard.
     show_trial = (as_user or role != "admin") and await keyboard_shows_trial(session, ui, int(db_user.id))
+    shop_id = reseller_owner_id if is_reseller_bot else None
     markup = kb.main_reply_keyboard(
         role,
         has_services=has,
@@ -257,9 +263,7 @@ async def build_main_reply_keyboard(
         pg_features=pg_feats,
         can_manage_representatives=can_reps,
         show_trial=show_trial,
-        child_button=CHILD_BUTTONS.get(
-            await child_menu(session, db_user, reseller_owner_id if is_reseller_bot else None, is_preview=as_user) or ""
-        ),
+        child_button=await _child_button(session, db_user, shop_id, is_preview=as_user),
     )
     return markup, ui, role
 
@@ -549,6 +553,9 @@ async def show_nav_keyboard(
             show_reseller_apply=preview_apply,
             preview_exit_action=exit_action,
             show_trial=await keyboard_shows_trial(session, ui, int(db_user.id)),
+            child_button=await _child_button(
+                session, db_user, reseller_owner_id if is_reseller_bot else None, is_preview=True
+            ),
         )
     elif level == NAV_REVIEW:
         # Approve/reject still uses a dedicated reply keyboard (FSM entity selected)
