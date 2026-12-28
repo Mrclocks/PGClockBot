@@ -41,9 +41,9 @@ class WaitingSpinsTests(unittest.IsolatedAsyncioTestCase):
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
 
-    async def state(self, session, shop: int | None, *, free: int, bonus: int, day: str) -> None:
+    async def state(self, session, shop: int | None, *, free: int, bonus: int, day: str, granted: int = 0) -> None:
         session.add(LuckyWheelUserState(user_id=self.customer_id, reseller_id=shop, free_spins_balance=free,
-                                        bonus_spins_balance=bonus, spins_today=0, spins_day=day))
+                                        bonus_spins_balance=bonus, spins_today=0, spins_day=day, free_spins_granted=granted))
         await session.commit()
 
     async def test_a_customer_who_never_spun_has_the_daily_free_spins_waiting(self) -> None:
@@ -52,7 +52,7 @@ class WaitingSpinsTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_free_and_won_spins_add_up_and_a_new_day_counts_the_refill(self) -> None:
         async with self.Session() as session:
-            await self.state(session, SHOP, free=0, bonus=1, day=_utc_day())
+            await self.state(session, SHOP, free=0, bonus=1, day=_utc_day(), granted=2)
             self.assertEqual(await waiting_free_spins(session, self.customer_id, shop_id=SHOP, free_spins_daily=2), 1)
         async with self.Session() as session:
             await self.state(session, None, free=0, bonus=1,
