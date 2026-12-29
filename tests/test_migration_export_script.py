@@ -50,6 +50,7 @@ while [ $# -gt 0 ]; do case "$1" in -T) cp "$2" "$FAKE/sent"; sent=1; shift ;; -
 if [ -n "$sent" ]; then printf 200; exit; fi
 config="$(cat)"; echo "$config" >>"$FAKE/telegram"
 [ -n "${FAKE_TELEGRAM_DOWN:-}" ] && exit 22
+[ -n "${FAKE_DEAD_TOKEN:-}" ] && [[ "$config" == *"$FAKE_DEAD_TOKEN"* ]] && exit 22
 [[ "$config" == *getWebhookInfo* ]] && echo '{"ok":true,"result":{"url":"https:\\/\\/old.example.com\\/index.php?secret=ab&x=1"}}'
 exit 0
 """
@@ -248,6 +249,23 @@ class ExportScriptTests(unittest.TestCase):
         self.assertEqual(self.run_script("--undo").returncode, 0)
         self.assertEqual(cron.read_text(encoding="utf-8"), both + "0 1 * * * /usr/bin/added-later\n")
 
+    def test_a_bot_with_a_similar_address_keeps_its_cron_lines(self) -> None:
+        config = self.mirza() / "config.php"
+        config.write_text(config.read_text(encoding="utf-8").replace("'old.example.com'", "'old.example.com/shop'"), encoding="utf-8")
+        cron, own = self.fake / "cron.www-data", "* * * * * curl https://old.example.com/shop/cronbot/a.php\n"
+        other = own.replace("/shop/", "/shop2/")
+        cron.write_text(own + other, encoding="utf-8")
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        self.assertEqual(cron.read_text(encoding="utf-8"), f"#pgclock# {own}{other}")
+
+    def test_undo_goes_on_when_a_representative_changed_their_token(self) -> None:
+        self.mirza()
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        undone = self.run_script("--undo", FAKE_DEAD_TOKEN=SHOP_TOKEN)
+        self.assertEqual(undone.returncode, 0, undone.stderr)
+        self.assertIn("is running again", undone.stdout)
+        self.assertNotIn(SHOP_TOKEN, undone.stdout + undone.stderr)
+
     def test_a_faoxima_bot_that_is_already_stopped_is_still_found(self) -> None:
         bot = self.root / "faoxima"
         bot.mkdir()
@@ -286,7 +304,11 @@ class ExportScriptTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         bundle = self.exported()
         self.assertEqual((bundle.data.kind, bundle.identity.token), ("faoxima", MAIN_TOKEN))
+        stopped = (self.fake / "telegram").read_text(encoding="utf-8")
+        for token in (MAIN_TOKEN, SHOP_TOKEN):
+            self.assertIn(f"bot{token}/deleteWebhook", stopped, "the wizard refuses a bot whose webhook is still set")
         self.assertEqual(self.run_script("--undo", folder=bot).returncode, 0)
+        self.assertEqual((self.fake / "telegram").read_text(encoding="utf-8").count(f'"url={WEBHOOK}"'), 2)
         self.assertEqual((self.fake / "docker").read_text(encoding="utf-8").split("\n")[:2], ["stop faoxima-app-1", "start faoxima-app-1"])
 
     def test_pasarguardbot_in_docker_is_exported(self) -> None:
