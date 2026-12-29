@@ -34,6 +34,7 @@ from app.services.bot_migration.source_data import (
     toman,
     whole,
 )
+from app.services.old_service_links import old_link_token
 
 MIRZA = "mirza"
 
@@ -53,7 +54,7 @@ COLUMNS: dict[str, set[str]] = {
         "data_limit_reset", "inbounds", "category", "status_product", "limit_ip", "ip_limit", "hwid_limit",
         "one_buy_status", "hide_panel",
     },
-    "marzban_panel": {"code_panel", "name_panel", "url_panel", "type", "version_panel", "inbounds"},
+    "marzban_panel": {"code_panel", "name_panel", "url_panel", "type", "version_panel", "inbounds", "subvip"},
     "botsaz": {"id_user", "bot_token", "username", "setting"},
     "discount": {"code", "price", "limituse", "limitused", "target_user", "expire_at", "status"},
     "discountsell": {
@@ -191,7 +192,7 @@ def _panels(rows: list[Row], data: SourceData) -> dict[str, str]:
         codes[name] = code
         data.panels.append(SourcePanel(
             code=code, name=name or code, url=clean(row.get("url_panel"), limit=500), kind=_panel_kind(row),
-            group_ids=group_ids(row.get("inbounds")),
+            group_ids=group_ids(row.get("inbounds")), has_bot_links=_status(row, "subvip") == "onsubvip",
         ))
     return codes
 
@@ -219,6 +220,8 @@ def _invoices(rows: list[Row], data: SourceData, shops: _Shops, panels: Mapping[
             product_name=name, volume_gb=_sold_volume(row, name), duration_days=_sold_days(row),
             price=paid_amount(row.get("price_product")), created_at=past_moment(row.get("time_sell")),
             shop_owner_id=shops.owner(row.get("bottype")), is_trial=_is_trial(name), is_removed=status in _REMOVED,
+            # Every invoice id opens as a link there, whether or not the panel's switch is on today.
+            link_id=old_link_token(row.get("id_invoice")),
         )
         data.services.append(service)
         _keep_newest(newest, service)

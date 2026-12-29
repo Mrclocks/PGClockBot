@@ -178,11 +178,12 @@ dump_database() {
 json_text() { local text="${1//\\/}"; printf '"%s"' "${text//\"/}"; }
 
 collect_files() {
-  local stopped=false state
+  local stopped=false state domain=""
   state="$(state_of "$FOLDER")"
   [ -z "$state" ] || [ ! -e "$state/complete" ] || stopped=true
-  printf '{"bot_token": %s, "bot_username": %s, "admin_ids": %s, "bot_stopped": %s, "exported_at": %s}\n' \
-    "$(json_text "$BOT_TOKEN")" "$(json_text "$BOT_NAME")" "$(json_text "$ADMINS")" "$stopped" "$EXPORTED_AT" \
+  [ "$KIND" != web ] || domain="$(config_value "$FOLDER/config.php" domainhosts)"
+  printf '{"bot_token": %s, "bot_username": %s, "admin_ids": %s, "bot_stopped": %s, "exported_at": %s, "link_domain": %s}\n' \
+    "$(json_text "$BOT_TOKEN")" "$(json_text "$BOT_NAME")" "$(json_text "$ADMINS")" "$stopped" "$EXPORTED_AT" "$(json_text "$domain")" \
     >"$WORK/files/pgclock_source.json"
   if [ -d "$FOLDER/vpnbot" ]; then
     # Wallets of the representatives' own bots are kept in files, not in the database.

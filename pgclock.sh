@@ -1658,6 +1658,8 @@ TimeoutStartSec=180
 TimeoutStopSec=45
 # Every shop bot, panel request and database connection is an open file; the default 1024 runs out.
 LimitNOFILE=65536
+# Port 443 for the domain of a bot this install was moved from; without root the service may not open it.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 ExecStart=${SCRIPT_DIR}/.venv/bin/python run.py
 Restart=always
 RestartSec=5

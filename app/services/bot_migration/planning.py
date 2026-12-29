@@ -61,12 +61,16 @@ class PanelMatch:
     is_same_address: bool = False
     is_supported: bool = True
 
+# Fixed text of the report.
+BOT_LINKS = "لینک اشتراکشان روی دامنهٔ ربات قبلی است؛ بعد از انتقال، همان دامنه را در «تنظیمات › دامنه‌ها» وصل کنید"
+
 
 @dataclass(frozen=True, slots=True)
 class LinkedService:
     source: SourceService
     panel_user: dict[str, Any]
     shop: Shop
+    link_ids: tuple[str, ...] = ()  # of every row that was this panel user, so no saved link is lost
 
 
 @dataclass(slots=True)
@@ -220,7 +224,10 @@ def _link_services(plan: MigrationPlan, panel: PanelSnapshot, shops: set[int]) -
         merged += len(claimed) - 1
         newest = max(claimed, key=lambda s: (s.created_at is not None, s.created_at.timestamp() if s.created_at else 0))
         shop = newest.shop_owner_id if newest.shop_owner_id in shops else None
-        plan.services.append(LinkedService(newest, panel.by_id[panel_id], shop))
+        links = tuple(dict.fromkeys(service.link_id for service in claimed if service.link_id))
+        plan.services.append(LinkedService(newest, panel.by_id[panel_id], shop, links))
+    own_links = {p.code for p in plan.data.panels if p.has_bot_links}
+    _report_many(plan, "bot_links", sum(1 for link in plan.services if link.link_ids and link.source.panel_code in own_links), BOT_LINKS)
     _report_many(plan, "removed_services", removed, "در ربات قبلی حذف شده بود؛ فقط سابقهٔ خریدش می‌آید")
     _report_many(plan, "merged_services", merged, "چند ردیف برای یک کاربر پنل بود؛ جدیدترین ردیف سرویس شد")
 

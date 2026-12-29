@@ -22,6 +22,7 @@ from typing import IO, Any
 from app.services.bot_migration import mirza, pasarguardbot
 from app.services.bot_migration.mysql_dump import DumpError, read_tables
 from app.services.bot_migration.source_data import BOT_TOKEN, SourceData, json_value, past_moment, telegram_id, whole
+from app.services.ssl_certs import is_valid_domain, normalize_domain
 
 MAX_SQL_BYTES = 4 * 1024 * 1024 * 1024
 MAX_SMALL_FILE_BYTES = 256 * 1024
@@ -130,6 +131,12 @@ def _export_info(note: dict[str, Any] | None) -> ExportInfo:
         is_bot_stopped=stopped if isinstance(stopped, bool) else None,
         exported_at=past_moment(note.get("exported_at")) if note is not None else None,
     )
+
+
+def _link_domain(note: dict[str, Any] | None) -> str:
+    """The host of the old bot's own links; its folder, if any, does not matter to the links."""
+    domain = normalize_domain(str((note or {}).get("link_domain") or "").split("//")[-1].split("/")[0])
+    return domain if is_valid_domain(domain) else ""
 
 
 def _shop_balances(archive: _Archive) -> dict[str, dict[int, int]]:
@@ -267,6 +274,7 @@ def read_bundle(path: Path) -> Bundle:
             identity, balances = _archive_identity(archive, note), _shop_balances(archive)
             with archive.open(_main_sql(archive.names)) as raw:
                 data = _read_data(io.BufferedReader(raw), balances)  # type: ignore[arg-type]
+                data.link_domain = _link_domain(note)
                 return Bundle(data, identity, _export_info(note))
     except DumpError as exc:
         raise BundleError(str(exc)) from exc

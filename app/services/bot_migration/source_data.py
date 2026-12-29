@@ -55,6 +55,8 @@ class SourceService:
     is_trial: bool = False
     # The source bot marked it as removed or refunded, so it is not expected on the panel.
     is_removed: bool = False
+    # Its id in the old bot's own subscription links; "" = that bot has none.
+    link_id: str = ""
 
 
 @dataclass(slots=True)
@@ -105,6 +107,8 @@ class SourcePanel:
     url: str
     kind: str  # the panel software in lower case; "" = the old bot does not say
     group_ids: list[int] = field(default_factory=list)
+    # The old bot gave customers a link on its own domain instead of the panel's.
+    has_bot_links: bool = False
 
 
 @dataclass(slots=True)
@@ -180,6 +184,7 @@ class SourceData:
     representatives: dict[int, SourceRepresentative] = field(default_factory=dict)
     codes: list[SourceCode] = field(default_factory=list)
     cards: list[SourceCard] = field(default_factory=list)
+    link_domain: str = ""  # where the old bot's own subscription links open
     issues: list[Issue] = field(default_factory=list)
     _left_out: Counter[tuple[str, str]] = field(default_factory=Counter)
 

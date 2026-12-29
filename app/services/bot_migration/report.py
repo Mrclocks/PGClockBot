@@ -20,6 +20,7 @@ KINDS: dict[str, tuple[str, bool]] = {
     "rep_on_hold": ("نمایندهٔ متوقف‌شده", True),
     "rep_expiry": ("نمایندگی مدت‌دار", True),
     "shop_balances_missing": ("موجودی مشتری‌های ربات نماینده", True),
+    "bot_links": ("لینک روی دامنهٔ ربات قبلی", True),
     "pending_payment": ("پرداخت تأییدنشده", True),
     "queued_renewal": ("تمدید رزروشدهٔ اعمال‌نشده", True),
     "referral_income": ("درآمد زیرمجموعهٔ پرداخت‌نشده", True),

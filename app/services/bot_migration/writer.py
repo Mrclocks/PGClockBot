@@ -23,6 +23,7 @@ from app.db.models import (
     BotUserShop,
     ChargeCode,
     ChargeCodeUse,
+    OldServiceLink,
     Order,
     OrderStatus,
     Payment,
@@ -56,6 +57,7 @@ from app.services.color_tags import DEFAULT_COLOR_TAG
 from app.services.date_display import format_date
 from app.services.device_limit import HwidPolicy, is_valid_device_count
 from app.services.numbers import to_fa_digits
+from app.services.old_service_links import OLD_LINK_DOMAIN_KEY
 from app.services.pasarguard import extract_sub_token, user_subscription_url
 from app.services.payment_destinations import KEY_CARDS, MAX_ITEMS, dump_payment_cards, parse_payment_cards, validate_card_number
 from app.services.resellers import DEFAULT_FEATURE_PERMS
@@ -300,6 +302,19 @@ class _Writer:
         ids = await _insert_ids(self.session, UserService, rows)
         self.service_ids = {link.source.ref: sid for link, sid in zip(self.plan.services, ids, strict=True)}
         self.result.services = len(ids)
+        await self._old_links(ids)
+
+    async def _old_links(self, service_ids: list[int]) -> None:
+        """Links on the old bot's own domain open the service here (``old_service_links``)."""
+        owners: dict[str, set[int]] = {}
+        for link, service_id in zip(self.plan.services, service_ids, strict=True):
+            for token in link.link_ids:
+                owners.setdefault(token, set()).add(service_id)
+        # An id that stood for two services opens neither: the wrong one would be somebody else's service.
+        rows = [{"token": token, "service_id": min(ids)} for token, ids in owners.items() if len(ids) == 1]
+        await _insert(self.session, OldServiceLink, rows)
+        if rows and self.plan.data.link_domain:
+            self.session.add(Setting(key=OLD_LINK_DOMAIN_KEY, value=self.plan.data.link_domain))
 
     async def history(self) -> None:
         orders = [

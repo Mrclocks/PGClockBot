@@ -120,6 +120,7 @@ class ExportScriptTests(unittest.TestCase):
         bundle = self.exported()
         self.assertEqual((len(bundle.data.users), bundle.data.users[BUYER].balance), (6, 25000))
         self.assertEqual(bundle.data.representatives[REP].shop_balances, {SHOP_BUYER: 15000})
+        self.assertEqual(bundle.data.link_domain, "old.example.com")
         self.assertEqual((bundle.identity.token, bundle.identity.admin_ids), (MAIN_TOKEN, [OWNER]))
         self.assertNotIn("w0rd", done.stdout + done.stderr)
         self.assertNotIn(MAIN_TOKEN, done.stdout + done.stderr)

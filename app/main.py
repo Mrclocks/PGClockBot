@@ -4,6 +4,7 @@ import asyncio
 import gc
 import logging
 from contextlib import asynccontextmanager
+from typing import Any
 
 import uvicorn
 from aiogram import Bot
@@ -11,6 +12,7 @@ from fastapi import FastAPI
 from sqlalchemy import select
 
 from app.api.app import create_api_app
+from app.api.old_links_server import HTTPS_PORT, old_links_server, serve_old_domain
 from app.api.telegram_webhook_pages import register_telegram_webhook
 from app.bot import create_bot, create_dispatcher
 from app.bot.chat_menu import sync_telegram_menu_button
@@ -20,6 +22,7 @@ from app.db.session import SessionLocal, init_db
 from app.services.bot_updates import get_update_scheduler
 from app.jobs.scheduler import run_catch_up, run_lite_mode_apply, start_background_scheduler, start_scheduler, stop_scheduler
 from app.services.home_overview import close_bot_probe_client
+from app.services.old_links_domain import own_certificate
 from app.services.optional_packages import start_background_install
 from app.services.outbound_proxy import startup_summary
 from app.services.restore_recovery import confirm_restore_boot, recover_interrupted_restore
@@ -147,16 +150,31 @@ async def attach_bot(bot: Bot) -> None:
 def serve_panel(api: FastAPI, ssl_kwargs: dict[str, str]) -> None:
     """Run the web server until the process is told to stop."""
     settings = get_settings()
-    uvicorn.run(
-        api,
-        host=settings.web_host,
-        port=settings.web_port,
-        log_level="info",
+    options = {
+        "host": settings.web_host,
+        "port": settings.web_port,
+        "log_level": "info",
         # uvicorn's own logging config would bypass the English formatter; its loggers propagate to root.
-        log_config=None,
-        timeout_keep_alive=HTTP_KEEP_ALIVE_SECONDS,
+        "log_config": None,
+        "timeout_keep_alive": HTTP_KEEP_ALIVE_SECONDS,
         **ssl_kwargs,
-    )
+    }
+    if ssl_kwargs and settings.web_port == HTTPS_PORT and own_certificate() is not None:
+        _serve_two_domains(api, options)
+    else:
+        uvicorn.run(api, **options)
+
+
+def _serve_two_domains(api: FastAPI, options: dict[str, Any]) -> None:
+    """The panel holds port 443 itself and also answers the domain of the bot it was moved from."""
+    config = uvicorn.Config(api, **options)
+    config.load()
+    if config.ssl is not None:
+        serve_old_domain(config.ssl)
+    server = uvicorn.Server(config)
+    server.run()
+    if not server.started:
+        raise SystemExit("The web panel did not start — see journalctl -u pgclockbot")
 
 
 def main() -> None:
@@ -250,10 +268,12 @@ def main() -> None:
         except OSError:
             logger.warning("could not drop the undo copies of the last restore", exc_info=True)
 
+        await old_links_server.restart()
         settle_startup_objects()
         try:
             yield
         finally:
+            await old_links_server.stop()
             stop_scheduler()
             if runtime is not None:
                 try:
