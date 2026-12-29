@@ -27,6 +27,7 @@ from app.bot.plan_catalog_entries import (
 )
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.db.models import BotUser
+from app.services.plan_categories import CATEGORY_DESCRIPTION_LIMIT
 from app.services.rich_text import premium_text_from_message
 from app.services.redact import user_safe_error
 from app.services.shop_scope import ShopScopeError, is_platform_admin as staff_is_platform_admin
@@ -42,7 +43,6 @@ ADDON_LIST_TEXT = f"⏱ <b>بسته حجم / زمان</b>\n{TAP_TO_TOGGLE}"
 router = Router(name="plan_catalog_manage")
 
 
-CATEGORY_DESCRIPTION_LIMIT = 255
 CLEAR_DESCRIPTION_TOKEN = "-"
 AUDIENCE_KEY = "_pcm_audience"
 LIST_KEY = "_pcm_list"
@@ -782,7 +782,7 @@ async def pcm_cat_desc_ask(
         callback,
         state,
         prompt=(
-            f"توضیح «{html.escape(cat.name)}» که زیر لیست دسته‌ها به مشتری نمایش داده می‌شود.\n"
+            f"توضیح «{html.escape(cat.name)}» که مشتری بالای پلن‌های همین دسته می‌بیند؛ می‌تواند چند خط باشد.\n"
             f"فعلی: {current}\n"
             f"توضیح جدید را بفرستید (حداکثر {CATEGORY_DESCRIPTION_LIMIT} کاراکتر)، یا «🗑 پاک کردن» را بزنید:"
         ),

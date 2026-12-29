@@ -65,8 +65,13 @@
     return match ? match[1] : null;
   }
 
+  /* «۱۲۰ از ۱۰۰۰» under the description. */
+  function countLabel(length, max) {
+    return (length + ' از ' + max).replace(/[0-9]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[Number(d)]; });
+  }
+
   var api = {
-    cleanName: cleanName, readQuickResult: readQuickResult, addCategory: addCategory, arrivalId: arrivalId, NAME_MAX: NAME_MAX
+    countLabel: countLabel, cleanName: cleanName, readQuickResult: readQuickResult, addCategory: addCategory, arrivalId: arrivalId, NAME_MAX: NAME_MAX
   };
   if (typeof module === 'object' && module.exports) {
     module.exports = api;
@@ -123,6 +128,14 @@
     }
   }
 
+  function showDescriptionCount() {
+    var area = doc.getElementById('plan-category-desc');
+    var count = doc.getElementById('plan-category-desc-count');
+    if (!area || !count) return;
+    count.textContent = countLabel(area.value.length, area.maxLength);
+    count.classList.toggle('is-full', area.value.length >= area.maxLength);
+  }
+
   /* The category window: empty for a new one, or filled with the category of the row it was opened from. */
   function fillWindow(source) {
     var form = doc.getElementById('plan-category-form');
@@ -132,6 +145,7 @@
     form.action = source ? '/plans/categories/' + read('data-id') + '/edit' : form.getAttribute('data-create-action');
     doc.getElementById('plan-category-name').value = read('data-name');
     doc.getElementById('plan-category-desc').value = read('data-description');
+    showDescriptionCount();
     pick(style, source ? read('data-button-style') : 'inherit');
     doc.getElementById('plan-category-submit').querySelector('span').textContent = source ? 'ذخیره' : 'ساخت دسته';
     root.setTimeout(function () { doc.getElementById('plan-category-name').focus(); }, 0);
@@ -164,6 +178,10 @@
     if (opener && audience) audience.value = opener.getAttribute('data-category-for');
     var editing = event.target.closest('[data-category-edit]');
     if (editing || event.target.closest('[data-category-new]')) fillWindow(editing);
+  });
+
+  doc.addEventListener('input', function (event) {
+    if (event.target.id === 'plan-category-desc') showDescriptionCount();
   });
 
   // Back from saving a category: bring its group into view and mark it for a moment.

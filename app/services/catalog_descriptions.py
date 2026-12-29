@@ -49,23 +49,23 @@ def with_descriptions(body: str, items: Iterable[object]) -> str:
 
 
 def category_intro(category: object) -> str:
-    """HTML heading for a category's plan list: its bold name, then its description when it has one."""
+    """HTML heading for a category's plan list: its bold name, then its whole description when it has one."""
     name = str(getattr(category, "name", "") or "").strip()
     lines = [f"<b>{html.escape(name)}</b>"] if name else []
     if str(getattr(category, "description", None) or "").strip():
-        lines.append(description_html(category))
+        lines.append(description_html(category, limit=None))
     return "\n".join(lines)
 
 
 def category_picker_body(categories: Iterable[object]) -> str:
-    """The category step of every plan list in the bot: the prompt, then each category's description."""
+    """The category step of every plan list in the bot: the prompt, then the start of each category's description."""
     return with_descriptions(PICK_CATEGORY_BELOW, categories)
 
 
 def category_plans_body(category: object | None, plans: Iterable[object], *, prompt: str) -> str:
-    """One category's plan list: its description, the prompt, then each plan's description."""
+    """One category's plan list: its whole description, the prompt, then each plan's description."""
     body = with_descriptions(prompt, plans)
-    note = description_html(category) if category is not None else ""
+    note = description_html(category, limit=None) if category is not None else ""
     return f"{note}\n\n{body}" if note else body
 
 

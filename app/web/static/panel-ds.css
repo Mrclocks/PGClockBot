@@ -274,6 +274,14 @@
 .ds :is(.pw-field, .ui-select) { margin-top: 0; }
 .ds .ui-select-toggle { height: var(--ctl-h); min-height: var(--ctl-h); box-sizing: border-box; }
 .ds textarea { margin: 0; }
+/* A long text of several lines: full width, grows with what is written up to a limit, then scrolls inside itself. */
+.ds .settings-grid > .ds-long-text { grid-column: 1 / -1; }
+.ds .ds-long-text > textarea { min-height: 136px; max-height: 320px; padding-block: var(--space-1_5); line-height: 1.7; }
+@supports (field-sizing: content) { .ds .ds-long-text > textarea { field-sizing: content; resize: none; } }
+/* The hint under it, with how much of the limit is used at the other end. */
+.ds .form-field > small.ds-count-foot { display: flex; justify-content: space-between; gap: var(--space-1); }
+.ds .ds-count-foot > :last-child { flex: none; }
+.ds .ds-count-foot > .is-full { color: var(--danger-text); }
 .ds .ds-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--lbl-h); }
 .ds .ds-req { color: var(--destructive-fg); font-weight: 700; }
 .ds .ds-unit { position: relative; display: block; }

@@ -25,7 +25,7 @@
                 data-id="{{ c.id }}"
                 data-name="{{ c.name }}"
                 data-description="{{ c.description or '' }}"
-                data-button-style="{% if c.button_style is none %}inherit{% else %}{{ c.button_style }}{% endif %}">{{ icon('edit', 'btn-ico') }}ویرایش نام و رنگ</button>
+                data-button-style="{% if c.button_style is none %}inherit{% else %}{{ c.button_style }}{% endif %}">{{ icon('edit', 'btn-ico') }}ویرایش دسته</button>
         {% if g.custom %}
         <a class="btn btn-ghost btn-sm" href="/plans/custom/{{ c.id }}/edit">{{ icon('edit', 'btn-ico') }}ویرایش پلن دلخواه</a>
         {% elif c.is_active and audience == 'users' %}
