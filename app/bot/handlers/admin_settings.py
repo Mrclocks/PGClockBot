@@ -400,6 +400,7 @@ SECTIONS: dict[str, dict] = {
                 ("card_auto_hint_text", "راهنما", "textarea"),
             ]),
             ("wallet_topup", "شارژ کیف پول", WALLET_TOPUP_FIELDS),
+            ("discount", "کد تخفیف", [("pay_discount_enabled", "کد تخفیف هنگام پرداخت", "toggle")]),
         ],
     },
     "buy": {
@@ -475,7 +476,7 @@ SECTIONS: dict[str, dict] = {
     # The wheel uses the same keys as the web club page; prizes and the club menu order stay on the web.
     "loyalty": {
         "title": "باشگاه و دعوت",
-        "hint": "چرخ شانس، دعوت دوستان و کد تخفیف.",
+        "hint": "چرخ شانس و دعوت دوستان.",
         "subs": [
             ("wheel", WHEEL_GROUP, WHEEL_BOT_FIELDS),
             ("invite", "دعوت دوستان", [
@@ -483,7 +484,6 @@ SECTIONS: dict[str, dict] = {
                 ("referral_bonus", "پاداش دعوت", "number"),
                 *REFERRAL_REWARD_BOT_FIELDS,
             ]),
-            ("discount", "کد تخفیف", [("pay_discount_enabled", "کد تخفیف هنگام پرداخت", "toggle")]),
         ],
     },
     "limits": {
@@ -596,9 +596,10 @@ SECTIONS: dict[str, dict] = {
     },
 }
 
-# Settings hub order (and of the reply keyboard's settings buttons).
+# Section order (and of the reply keyboard's settings buttons). «باشگاه و دعوت» has no button of its own:
+# its groups open from «تخفیف و جوایز» and the club (``settings_groups.SUB_MENUS``).
 HUB_ORDER = [
-    "menu", "shop", MESSAGES_SECTION, "pay", "buy", TRIAL_SECTION, "access", "loyalty", "limits", "support",
+    "menu", "shop", MESSAGES_SECTION, "pay", "buy", TRIAL_SECTION, "access", "limits", "support",
     "notify", RESELLERS_SECTION,
 ]
 

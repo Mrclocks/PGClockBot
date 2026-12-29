@@ -84,26 +84,6 @@
       ],
       [
         {
-          "callback_data": "ssr:l:0",
-          "text": "🏷 تعیین فروشگاه سرویس"
-        },
-        {
-          "callback_data": "scl:h",
-          "text": "🗑 پاکسازی سرویس‌ها"
-        }
-      ],
-      [
-        {
-          "callback_data": "opg:h",
-          "text": "🧾 حذف سفارش‌های رهاشده"
-        },
-        {
-          "callback_data": "srv:h",
-          "text": "🛠 سلامت و نگهداری سرور"
-        }
-      ],
-      [
-        {
           "callback_data": "adm:st:grp:system",
           "text": "⬅️ بازگشت"
         }
@@ -200,6 +180,10 @@
       ],
       [
         {
+          "callback_data": "inb:l",
+          "text": "📥 مرکز اقدام"
+        },
+        {
           "callback_data": "nv:adm:pg",
           "text": "🖥 پاسارگارد"
         }
@@ -285,6 +269,10 @@
       ],
       [
         {
+          "callback_data": "inb:l",
+          "text": "📥 مرکز اقدام"
+        },
+        {
           "callback_data": "nv:adm:pg",
           "text": "🖥 پاسارگارد"
         }
@@ -324,10 +312,6 @@
         {
           "callback_data": "nv:adm:loy:settings",
           "text": "⚙️ تنظیمات باشگاه"
-        },
-        {
-          "callback_data": "nv:adm:loy:reftext",
-          "text": "📝 متن دعوت"
         }
       ],
       [
@@ -359,12 +343,6 @@
         {
           "callback_data": "nv:adm:loy:settings",
           "text": "⚙️ تنظیمات باشگاه"
-        }
-      ],
-      [
-        {
-          "callback_data": "nv:adm:loy:reftext",
-          "text": "📝 متن دعوت"
         }
       ],
       [
@@ -409,6 +387,10 @@
         }
       ],
       [
+        {
+          "callback_data": "adm:st:sub:loyalty:invite",
+          "text": "🤝 پاداش و متن دعوت"
+        },
         {
           "callback_data": "nv:adm:loy",
           "text": "⭐ باشگاه مشتریان"
@@ -678,25 +660,19 @@
     "inline_keyboard": [
       [
         {
-          "callback_data": "inb:l",
-          "text": "📥 مرکز اقدام"
-        },
-        {
           "callback_data": "adm:dash",
           "text": "📊 داشبورد"
-        }
-      ],
-      [
+        },
         {
           "callback_data": "adm:reports:week",
           "text": "📈 گزارش مالی"
-        },
-        {
-          "callback_data": "fnl:v",
-          "text": "🧭 رفتار کاربران"
         }
       ],
       [
+        {
+          "callback_data": "fnl:v",
+          "text": "🧭 رفتار کاربران"
+        },
         {
           "callback_data": "saud:l:0",
           "text": "🧾 گزارش کارکنان"
@@ -734,6 +710,10 @@
         {
           "callback_data": "adm:resapp:list",
           "text": "📋 درخواست‌های در انتظار"
+        },
+        {
+          "callback_data": "adm:st:sec:resellers",
+          "text": "⚙️ تنظیمات نمایندگان"
         }
       ],
       [
@@ -773,6 +753,12 @@
           "callback_data": "pcr:l:0",
           "style": "danger",
           "text": "🧾 بازبینی هزینه‌ها (۲)"
+        }
+      ],
+      [
+        {
+          "callback_data": "adm:st:sec:resellers",
+          "text": "⚙️ تنظیمات نمایندگان"
         }
       ],
       [
@@ -884,7 +870,7 @@
       [
         {
           "callback_data": "adm:st:grp:system",
-          "text": "🖥 سیستم و نمایندگان"
+          "text": "🖥 سیستم و نگهداری"
         }
       ],
       [
@@ -934,7 +920,7 @@
       [
         {
           "callback_data": "adm:st:grp:system",
-          "text": "🖥 سیستم و نمایندگان"
+          "text": "🖥 سیستم و نگهداری"
         }
       ],
       [
@@ -1102,8 +1088,8 @@
       ],
       [
         {
-          "callback_data": "nv:res:grp:reps",
-          "text": "🤝 نمایندگان"
+          "callback_data": "res:cp",
+          "text": "🤝 زیرمجموعه‌ها"
         },
         {
           "callback_data": "nv:res:grp:sales",
@@ -1131,6 +1117,10 @@
         }
       ],
       [
+        {
+          "callback_data": "inb:l",
+          "text": "📥 مرکز اقدام"
+        },
         {
           "callback_data": "nv:res:ra:res_settings",
           "text": "⚙️ تنظیمات فروشگاه"
@@ -1193,6 +1183,12 @@
           "callback_data": "nv:res:grp:account",
           "text": "💼 حساب من"
         },
+        {
+          "callback_data": "inb:l",
+          "text": "📥 مرکز اقدام"
+        }
+      ],
+      [
         {
           "callback_data": "nv:res:ra:res_settings",
           "text": "⚙️ تنظیمات فروشگاه"
@@ -1294,7 +1290,7 @@
         },
         {
           "callback_data": "nv:res:ra:res_st_bot",
-          "text": "🤖 ربات"
+          "text": "🤖 اتصال ربات"
         }
       ],
       [
@@ -3979,7 +3975,7 @@
           "text": "🔔 اعلان‌ها"
         },
         {
-          "text": "🤖 ربات"
+          "text": "🤖 اتصال ربات"
         }
       ],
       [

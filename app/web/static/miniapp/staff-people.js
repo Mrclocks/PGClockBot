@@ -79,7 +79,7 @@
     const buttons = [
       state.held ? state.releasable && buttonHtml("staff-enable", id, "power", "فعال کردن", "ghost")
         : rights.disable && buttonHtml("staff-disable", id, "power", "غیرفعال کردن", "is-soft-danger"),
-      rights.block && (state.blocked ? buttonHtml("staff-unblock", id, "ban", "رفع مسدودی", "ghost")
+      rights.block && (state.blocked ? buttonHtml("staff-unblock", id, "unlock", "رفع مسدودی", "ghost")
         : buttonHtml("staff-block", id, "ban", "مسدود کردن", "is-soft-danger")),
     ].filter(Boolean);
     return buttons.length ? `<div class="btn-row">${buttons.join("")}</div>` : "";
@@ -91,7 +91,7 @@
     const tiles = [
       rights.wallet && { label: "کیف پول", tile: "wallet", action: "staff-wallet", attrs: { id } },
       rights.assign && { label: "سرویس", tile: "svc", action: "staff-assign", attrs: { id } },
-      rights.points && { label: "امتیاز", tile: "gift", action: "staff-points", attrs: { id } },
+      rights.points && { label: "امتیاز", tile: "loyalty", action: "staff-points", attrs: { id } },
       rights.message && { label: "پیام", tile: "chat", action: "staff-message", attrs: { id } },
     ];
     const orders = rights.orders && card.paid_count > 0;

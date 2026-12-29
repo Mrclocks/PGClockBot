@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 from collections.abc import Iterable
 
+from app.services.bot_feedback_texts import PICK_CATEGORY_BELOW
 from app.services.rich_text import premium_text_html
 
 DESCRIPTION_LIMIT = 300
@@ -54,6 +55,18 @@ def category_intro(category: object) -> str:
     if str(getattr(category, "description", None) or "").strip():
         lines.append(description_html(category))
     return "\n".join(lines)
+
+
+def category_picker_body(categories: Iterable[object]) -> str:
+    """The category step of every plan list in the bot: the prompt, then each category's description."""
+    return with_descriptions(PICK_CATEGORY_BELOW, categories)
+
+
+def category_plans_body(category: object | None, plans: Iterable[object], *, prompt: str) -> str:
+    """One category's plan list: its description, the prompt, then each plan's description."""
+    body = with_descriptions(prompt, plans)
+    note = description_html(category) if category is not None else ""
+    return f"{note}\n\n{body}" if note else body
 
 
 def with_category_intro(category: object, body: str) -> str:

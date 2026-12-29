@@ -10,3 +10,4 @@ PACKAGES_CALLBACK = "rkpk"
 # What customers asked the representative for, and how it sells that.
 REQUESTS_CALLBACK = "srq"
 SALES_CALLBACK = "srs"
+TERMS_CALLBACK = "srst"

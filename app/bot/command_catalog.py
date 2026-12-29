@@ -20,6 +20,7 @@ from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK
 from app.bot.admin_menu_entries import SETTINGS_HUB_CALLBACK as ADMIN_SETTINGS_CALLBACK
 from app.bot.edit_mode import without_editor
 from app.bot.reseller_hub_groups import RESELLER_GROUPS, RESELLER_HOME_CALLBACK
+from app.bot.settings_groups import SECTION_MENUS
 from app.bot.screen_registry import SCREENS, Audience, ScreenContext
 from app.services.command_search import CommandEntry, CommandKind
 from app.services.resellers import has_bot_perm
@@ -99,13 +100,15 @@ def settings_entries(
     callback_prefix: str,
     base_path: str,
     hidden_subs: frozenset[str] = frozenset(),
+    section_bases: Mapping[str, str] | None = None,
 ) -> Iterator[CommandEntry]:
     """One entry per settings subsection and per field in it; a field opens its subsection.
 
+    ``section_bases`` gives the path of a section that opens from another menu than the settings.
     A group listed again under another audience (the navigation labels) is found once, at its first place.
     """
     for sec_id, section in sections.items():
-        section_path = base_path + PATH_SEPARATOR + str(section["title"])
+        section_path = (section_bases or {}).get(sec_id, base_path) + PATH_SEPARATOR + str(section["title"])
         field_kind = CommandKind.LABEL if section.get("kind") == LABELS_SECTION_KIND else CommandKind.SETTING
         listed_keys: set[str] = set()
         for sub_id, sub_title, payload, *_ in section.get("subs") or []:
@@ -136,7 +139,9 @@ def admin_command_entries(ui: dict[str, str], settings_sections: SettingsSection
     """The platform owner's catalogue: the admin panel menus, then every owner setting."""
     walk = walk_menus(ADMIN_HOME_CALLBACK, _admin_nodes(ui))
     base = walk.paths.get(ADMIN_SETTINGS_CALLBACK, SCREENS["a.settings"].title)
-    return [*walk.entries, *settings_entries(settings_sections, callback_prefix="adm", base_path=base)]
+    bases = {sec_id: walk.paths[menu] for sec_id, menu in SECTION_MENUS.items() if menu in walk.paths}
+    settings = settings_entries(settings_sections, callback_prefix="adm", base_path=base, section_bases=bases)
+    return [*walk.entries, *settings]
 
 
 @dataclass(frozen=True, slots=True)

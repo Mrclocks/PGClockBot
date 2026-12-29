@@ -176,6 +176,8 @@ def list_rows() -> list[object]:
         ResellerApplication(id=2, user_id=16, plan_id=90, status="rejected", created_at=at(-9)),
         Plan(id=90, name="تست یک‌روزه", price=0, duration_days=1, data_limit_gb=1, is_active=True, is_trial=True,
              sort_order=9, **plan_flags),
+        Plan(id=91, name="سه‌ماهه ویژه ۱۰۰ گیگ با پشتیبانی شبانه‌روزی", price=420_000, duration_days=90, data_limit_gb=100,
+             is_active=True, sort_order=1, owner_reseller_id=4, **plan_flags),
         CustomerTrustEvent(user_id=13, kind="reject", delta=-40, title="رسید جعلی", actor="مدیر نمونه", created_at=at(-4)),
         CustomerTrustEvent(user_id=12, kind="reject", delta=-5, title="تصویر ناخوانا", actor="مدیر نمونه", created_at=at(-3)),
         OutageIncident(id=1, pg_host_id=1, host_name="آلمان ۱", status="open", opened_at=at(-1), last_report_at=at(-1, 5)),
@@ -252,6 +254,11 @@ async def add_family(session: AsyncSession) -> None:
                             last_error="حجم آزاد شما کم است.", created_at=at(-1)),
         ResellerApplication(id=12, user_id=62, shop_id=4, child_package_id=2, agreed_name="طلایی با نام بلند برای دیدن شکستن خط در موبایل",
                             agreed_gb=150, status="awaiting_approval", created_at=at(-2)),
+        # Closed ones stay in the list below the open ones.
+        ResellerApplication(id=8, user_id=61, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="rejected", created_at=at(-20)),
+        ResellerApplication(id=9, user_id=62, shop_id=4, child_package_id=1, agreed_name="نقره‌ای", agreed_gb=50, agreed_users=20,
+                            agreed_days=30, status="cancelled", created_at=at(-12)),
         ResellerSetting(reseller_user_id=4, key="child_sales_on", value="1"),
     ]
     for row in rows:

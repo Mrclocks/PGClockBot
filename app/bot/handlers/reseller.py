@@ -52,7 +52,10 @@ from app.bot.handlers.cancellation_review import show_card as show_cancellation_
 from app.bot.handlers import queue_lists, stuck_orders
 from app.bot.handlers.reseller_package import change_button, renew_button
 from app.bot.handlers.subscription_lookup import ASK_CALLBACK
+from app.bot.reseller_catalog import apply_category, apply_home, plan_list_keyboard
 from app.bot.reseller_hub_groups import back_callback_for
+from app.services.catalog_descriptions import with_descriptions
+from app.services.user_errors import domain_error_text
 from app.bot.tg_utils import safe_edit_text
 from app.bot.finance_report_view import period_options, report_period
 from app.bot.view_switch import rich_switch, with_keyboard_switch
@@ -120,128 +123,6 @@ def _can_start_reseller_apply(db_user: BotUser, has_shop: int | bool | None) -> 
     if db_user.role == Role.ADMIN.value:
         return "ادمین نیاز به درخواست ندارد"
     return None
-
-
-async def _resapply_home_keyboard(session: AsyncSession, ui: dict) -> InlineKeyboardMarkup:
-    """Category hub (like user shop) when linked; else legacy fixed/PAYG modes."""
-    from app.services.billing import BILLING_MODE_FIXED, BILLING_MODE_PAYG
-    from app.services.button_styles import resolve_category_button_style
-    from app.services.plan_categories import (
-        reseller_categories_for_menu,
-        uncategorized_reseller_plans,
-    )
-
-    all_plans = await list_active_reseller_plans(session)
-    cats = await reseller_categories_for_menu(session, reseller_plans=all_plans)
-    rows: list[list[InlineKeyboardButton]] = []
-    if cats:
-        for cat in cats:
-            rows.append(
-                [
-                    kb._ikb(
-                        kb._category_button_label(cat),
-                        callback_data=f"resapply:cat:{int(cat.id)}",
-                        style=resolve_category_button_style(ui, cat),
-                        icon_custom_emoji_id=getattr(cat, "icon_custom_emoji_id", None),
-                    )
-                ]
-            )
-        if uncategorized_reseller_plans(all_plans):
-            rows.append(
-                [
-                    kb._ikb(
-                        "سایر",
-                        callback_data="resapply:cat:none",
-                        style=kb._style(ui, "plan_res_fixed", fallback="primary"),
-                    )
-                ]
-            )
-    else:
-        fixed_n = len(
-            await list_active_reseller_plans(session, billing_mode=BILLING_MODE_FIXED)
-        )
-        payg_n = len(
-            await list_active_reseller_plans(session, billing_mode=BILLING_MODE_PAYG)
-        )
-        if fixed_n:
-            rows.append(
-                [
-                    kb._ikb(
-                        f"ثابت — {fixed_n} پلن",
-                        callback_data="resapply:mode:fixed",
-                        style=kb._style(ui, "plan_res_fixed", fallback="primary"),
-                    )
-                ]
-            )
-        if payg_n:
-            rows.append(
-                [
-                    kb._ikb(
-                        f"مصرفی — {payg_n} پلن",
-                        callback_data="resapply:mode:payg",
-                        style=kb._style(ui, "plan_res_payg", fallback="primary"),
-                    )
-                ]
-            )
-    rows.append(
-        [
-            kb._ikb(
-                kb._label_or(ui, "btn_back", "بازگشت"),
-                callback_data="menu:home",
-                ui=ui,
-                label_key="btn_back",
-                style_id="back",
-            )
-        ]
-    )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-async def _resapply_plan_list_keyboard(
-    plans: list,
-    *,
-    back_callback: str,
-    ui: dict,
-    categories: dict[int, object] | None = None,
-) -> InlineKeyboardMarkup:
-    """Plan rows for one category/mode — single Back climbs to category hub."""
-    cat_objs = categories or {}
-    rows: list[list[InlineKeyboardButton]] = []
-    for p in plans:
-        price = format_toman(p.price, get_settings().currency) if p.price else "رایگان"
-        if reseller_plan_mode_of(p) == "payg":
-            rate = int(getattr(p, "price_per_gb", 0) or 0)
-            extra = f" · {format_toman(rate, get_settings().currency)}/گیگابایت" if rate else ""
-        else:
-            extra = ""
-        cid = getattr(p, "category_id", None)
-        cat_obj = cat_objs.get(int(cid)) if cid is not None else None
-        rows.append(
-            [
-                kb._ikb(
-                    f"{p.name} — {price}{extra}",
-                    callback_data=f"resapply:plan:{p.id}",
-                    style=kb._plan_row_style(
-                        ui, p, kind=reseller_plan_mode_of(p), audience="resellers",
-                        category=cat_obj,
-                    ),
-                    icon_custom_emoji_id=kb.category_icon_for(p, cat_objs),
-                )
-            ]
-        )
-    # One Back only — same action as the old «بازگشت به پلن‌ها» (hub).
-    rows.append(
-        [
-            kb._ikb(
-                kb._label_or(ui, "btn_back", "بازگشت"),
-                callback_data=back_callback,
-                ui=ui,
-                label_key="btn_back",
-                style_id="back",
-            )
-        ]
-    )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @router.callback_query(F.data == "res:creds")
@@ -1052,27 +933,6 @@ def _resapply_list_back_for_plan(plan) -> str:
     return f"resapply:mode:{mode}"
 
 
-async def _resapply_picker_copy(session: AsyncSession) -> tuple[str, str, bool]:
-    """(title, body_html, use_categories) for the apply home step."""
-    from app.services.plan_categories import reseller_categories_for_menu
-
-    plans = await list_active_reseller_plans(session)
-    cats = await reseller_categories_for_menu(session, reseller_plans=plans)
-    if cats:
-        return (
-            "درخواست نمایندگی",
-            feedback.PICK_CATEGORY_BELOW,
-            True,
-        )
-    return (
-        "درخواست نمایندگی",
-        "ابتدا <b>نوع پلن</b> را انتخاب کنید:\n"
-        "• <b>ثابت</b> — اشتراک با قیمت ثابت\n"
-        "• <b>پلن مصرفی</b> — پرداخت بر اساس مصرف ترافیک",
-        False,
-    )
-
-
 @router.callback_query(F.data == "resapply:home")
 async def resapply_home(
     callback: CallbackQuery,
@@ -1109,13 +969,9 @@ async def resapply_home(
                 reply_markup=kb.back_home(ui),
             )
         return
-    title, body, _cats = await _resapply_picker_copy(session)
+    text, markup = await apply_home(session, ui)
     if callback.message:
-        await safe_edit_text(
-            callback.message,
-            format_message(title, body),
-            reply_markup=await _resapply_home_keyboard(session, ui),
-        )
+        await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
 @router.callback_query(F.data.startswith("resapply:cat:"))
@@ -1133,53 +989,15 @@ async def resapply_category(
     if deny:
         await callback.answer(deny, show_alert=True)
         return
-    raw = (callback.data or "").split(":")[-1]
     ui = await get_all_settings(session)
-    all_plans = await list_active_reseller_plans(session)
-    from app.services.plan_categories import (
-        list_shop_categories,
-        reseller_plans_in_category,
-    )
-    from app.services.plan_categories import AUDIENCE_RESELLERS
-
-    if raw == "none":
-        cat_id = None
-        title = "سایر"
-        plans = reseller_plans_in_category(all_plans, None)
-    else:
-        try:
-            cat_id = int(raw)
-        except ValueError:
-            await callback.answer(feedback.CATEGORY_INVALID, show_alert=True)
-            return
-        cats = await list_shop_categories(
-            session, reseller_id=None, active_only=True, audience=AUDIENCE_RESELLERS
-        )
-        cat = next((c for c in cats if int(c.id) == cat_id), None)
-        if not cat:
-            await callback.answer(feedback.CATEGORY_NOT_FOUND, show_alert=True)
-            return
-        title = kb._category_button_label(cat)
-        plans = reseller_plans_in_category(all_plans, cat_id)
-    if not plans:
-        await callback.answer(feedback.NO_PLANS_IN_CATEGORY, show_alert=True)
+    try:
+        text, markup = await apply_category(session, ui, (callback.data or "").removeprefix("resapply:cat:"))
+    except ValueError as exc:
+        await callback.answer(domain_error_text(exc), show_alert=True)
         return
-    cats_all = await list_shop_categories(
-        session, reseller_id=None, active_only=True, audience=AUDIENCE_RESELLERS
-    )
-    cat_map = {int(c.id): c for c in cats_all}
     await callback.answer()
     if callback.message:
-        await safe_edit_text(
-            callback.message,
-            format_message(title, "یکی از پلن‌های این دسته را انتخاب کنید."),
-            reply_markup=await _resapply_plan_list_keyboard(
-                plans,
-                back_callback="resapply:home",
-                ui=ui,
-                categories=cat_map,
-            ),
-        )
+        await safe_edit_text(callback.message, text, reply_markup=markup)
 
 
 @router.callback_query(F.data.startswith("resapply:mode:"))
@@ -1218,7 +1036,7 @@ async def resapply_mode(
                     "برای این نوع، پلن فعالی تعریف نشده است.\nنوع دیگری را انتخاب کنید."
                     + wallet_hint,
                 ),
-                reply_markup=await _resapply_home_keyboard(session, ui),
+                reply_markup=(await apply_home(session, ui))[1],
             )
         return
     if callback.message:
@@ -1226,9 +1044,9 @@ async def resapply_mode(
             callback.message,
             format_message(
                 f"پلن‌های {label}",
-                "یکی از پلن‌های این دسته را انتخاب کنید." + wallet_hint,
+                with_descriptions(feedback.PICK_PLAN_BELOW, plans) + wallet_hint,
             ),
-            reply_markup=await _resapply_plan_list_keyboard(
+            reply_markup=plan_list_keyboard(
                 plans, back_callback="resapply:home", ui=ui
             ),
         )

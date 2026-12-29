@@ -17,7 +17,6 @@ from app.services.order_purge import purge_scope
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.service_cleanup import cleanup_scope
 from app.services.settings_hub import HubRow, HubSection
-from app.services.shop_scope import ShopScopeError, resolve_shop_scope_id
 
 TOOLS_LIST_HREF = "/tools"
 
@@ -26,8 +25,6 @@ ORDER_CLEANUP = "order_cleanup"
 BACKUP = "backup"
 HEALTH = "health"
 HEALTH_HREF = TOOLS_LIST_HREF + "/health"
-RETRIAL = "retrial"
-RETRIAL_HREF = TOOLS_LIST_HREF + "/retrial"
 CONNECTION_TEST = "connection_test"
 CONNECTION_TEST_HREF = "/connection-status"
 MAINTENANCE = "maintenance"
@@ -64,10 +61,6 @@ _CONNECTION_TEST = ToolSection(
     CONNECTION_TEST, "تست اتصال سرویس", CONNECTION_TEST_HREF,
     "پیشرفته و آزمایشی؛ تا خودتان راه‌اندازی نکنید خاموش است", "nodes",
 )
-_RETRIAL = ToolSection(
-    RETRIAL, "ریست کاربران تست", RETRIAL_HREF,
-    "تست دوباره برای همه، خریدارها یا کاربران بدون خرید", "trial",
-)
 _BACKUP = ToolSection(
     BACKUP, "بکاپ / ریستور", "/settings?tab=backup",
     "ساخت بکاپ، ریستور روی همین سرور یا سرور جدید", "download",
@@ -76,7 +69,6 @@ _BACKUP = ToolSection(
 # (group label, section keys in display order); a group with none of them is left out.
 _GROUP_LAYOUT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("پاکسازی", (SERVICE_CLEANUP, ORDER_CLEANUP)),
-    ("کاربران تست", (RETRIAL,)),
     ("نگهداری", (HEALTH, MAINTENANCE, BACKUP)),
     ("پیشرفته", (CONNECTION_TEST,)),
 )
@@ -106,18 +98,6 @@ def _can_open_order_cleanup(staff: Mapping[str, Any]) -> bool:
     return True
 
 
-def _can_open_retrial(staff: Mapping[str, Any]) -> bool:
-    """The trial users page (``trial_users`` and a shop scope) plus the ``trial_reset`` right its action needs."""
-    authz = authz_from_staff(dict(staff))
-    if not (can_shop(authz, "trial_users") and can_shop(authz, "trial_reset")):
-        return False
-    try:
-        resolve_shop_scope_id(dict(staff))
-    except ShopScopeError:
-        return False
-    return True
-
-
 def is_owner_staff(staff: Mapping[str, Any]) -> bool:
     """Same rule as ``require_admin``, which guards the system settings and the health page."""
     return staff.get("role") == "admin" and is_explicit_owner_staff(dict(staff))
@@ -130,13 +110,12 @@ def tool_sections(staff: Mapping[str, Any] | None) -> tuple[ToolSection, ...]:
     allowed = {
         SERVICE_CLEANUP: _can_open_service_cleanup(staff),
         ORDER_CLEANUP: _can_open_order_cleanup(staff),
-        RETRIAL: _can_open_retrial(staff),
         HEALTH: is_owner_staff(staff),
         MAINTENANCE: is_owner_staff(staff),
         BACKUP: is_owner_staff(staff),
         CONNECTION_TEST: is_owner_staff(staff),
     }
-    tools = (_SERVICE_CLEANUP, _ORDER_CLEANUP, _RETRIAL, _HEALTH, _MAINTENANCE, _BACKUP, _CONNECTION_TEST)
+    tools = (_SERVICE_CLEANUP, _ORDER_CLEANUP, _HEALTH, _MAINTENANCE, _BACKUP, _CONNECTION_TEST)
     by_key = {s.key: s for s in tools}
     return tuple(by_key[key] for _label, keys in _GROUP_LAYOUT for key in keys if allowed[key])
 

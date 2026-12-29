@@ -120,6 +120,7 @@ tests/test_on_hold_service_display.py
 tests/test_owner_bypass_guards.py
 tests/test_order_delivery_scope.py
 tests/test_pg_admin_exact_lookup.py
+tests/test_pasarguard_admin_routes.py
 tests/test_pg_admin_web_gate.py
 tests/test_pg_gate_outage_grace.py
 tests/test_pg_groups_inbound_tag_allowlist.py
@@ -562,6 +563,8 @@ tests/test_child_packages_bot.py
 tests/test_child_applications.py
 tests/test_child_applications_bot.py
 tests/test_child_request_pages.py
+tests/test_sub_representative_journey.py
+tests/test_representative_catalog_bot.py
 tests/test_child_sales_outages.py
 tests/test_representative_creation.py
 tests/test_prepaid_shares.py
@@ -1067,6 +1070,7 @@ tests/test_pg_admin_edit_pages.py
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says
 tests/test_pg_user_filters.py
+tests/test_pg_user_quick_renewal.py
 # Registered devices of a PasarGuard user: only with the role's hwids permission and only for the shop's own users
 tests/test_pg_user_devices.py
 # User templates: only with the role's action, inside its template and group lists, and never beyond its limits
@@ -1121,6 +1125,7 @@ tests/test_deposit_uploads.py
 tests/test_receipt_text.py
 tests/test_receipt_text_bot.py
 tests/test_hand_sale.py
+tests/test_hand_sale_charges.py
 tests/test_hand_sale_pages.py
 tests/test_hand_sale_bot.py
 tests/test_bot_migration_readers.py
@@ -1198,3 +1203,6 @@ tests/test_representative_settings_in_bot.py
 tests/test_pg_api_key_dashboard_address.py
 tests/test_hide_shop_button.py
 tests/test_shop_subscriptions.py
+# Lucky wheel: the daily free spins are given once a day, in full, and each shop's stay its own.
+tests/test_wheel_daily_free_spins.py
+tests/test_subscription_creation.py

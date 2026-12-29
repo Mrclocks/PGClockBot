@@ -112,7 +112,7 @@ class BotScreenTests(unittest.TestCase):
         self.assertIn(NO_BOT, quick_links_text(None, []))
 
     def test_admin_settings_and_the_shop_account_offer_the_screen(self) -> None:
-        self.assertIn(QUICK_LINKS_CALLBACK, callbacks(admin_settings_group_keyboard(GROUPS[-1], {})))
+        self.assertIn(QUICK_LINKS_CALLBACK, callbacks(admin_settings_group_keyboard(next(g for g in GROUPS if g.key == "customer"), {})))
         profile = SimpleNamespace(bot_permissions="", web_permissions="", is_active=True, bot_username=None)
         self.assertIn("nv:res:grp:account", callbacks(reseller_manage_hub_keyboard(profile, {})))
         self.assertIn(QUICK_LINKS_CALLBACK, callbacks(reseller_group_hub_keyboard("account", profile, {})))

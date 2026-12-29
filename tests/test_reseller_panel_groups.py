@@ -52,21 +52,30 @@ class PanelLayoutTests(unittest.TestCase):
 
         entries = [(action, action) for group in RESELLER_GROUPS for action in group.actions]
         entries += [(action, action) for action in RESELLER_HOME_ACTIONS]
-        with patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries):
+        with (
+            patch("app.bot.reply_keyboards._reseller_submenu_entries", return_value=entries),
+            patch("app.bot.nav_inline.has_bot_perm", return_value=True),
+        ):
             rows = reseller_manage_hub_keyboard(MagicMock(), {}).inline_keyboard
         self.assertEqual(
             [[b.callback_data for b in row] for row in rows],
             [
                 ["cmd:s", "cmd:h"],
                 ["nv:res:grp:customers", "nv:res:ra:res_tickets"],
-                ["nv:res:grp:reps", "nv:res:grp:sales"],
+                [PANEL_CALLBACK, "nv:res:grp:sales"],
                 ["nv:res:grp:rewards", CB_HUB],
                 ["nv:res:grp:reports", "nv:res:grp:account"],
-                ["nv:res:ra:res_settings"],
+                ["inb:l", "nv:res:ra:res_settings"],
                 ["menu:home"],
             ],
         )
-        self.assertEqual(len(RESELLER_HOME_LAYOUT), 9)
+        self.assertEqual(len(RESELLER_HOME_LAYOUT), 10)
+
+    def test_the_action_center_door_needs_the_dashboard_permission(self) -> None:
+        for allowed in (True, False):
+            with self.subTest(allowed=allowed), patch("app.bot.nav_inline.has_bot_perm", return_value=allowed):
+                home = _callbacks(reseller_manage_hub_keyboard(MagicMock(), {}))
+                self.assertEqual("inb:l" in home, allowed)
 
     def test_group_messages_and_shop_settings_open_from_the_home_and_return_there(self) -> None:
         from app.bot.handlers.shop_broadcast import CB_HUB
@@ -191,7 +200,7 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_a_group_of_an_earlier_release_opens_the_panel_home(self) -> None:
-        for retired in ("daily", "shop"):
+        for retired in ("daily", "shop", "reps"):
             callback = self._callback(f"nv:res:grp:{retired}")
             with (
                 self.subTest(group=retired),
@@ -223,11 +232,11 @@ class GroupHandlerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SubRepresentativeFormTests(unittest.TestCase):
-    def test_the_forms_and_the_list_lead_back_to_the_representatives_group(self) -> None:
+    def test_the_forms_and_the_list_lead_back_to_the_list_and_the_panel_home(self) -> None:
         for wizard in (reseller_reps.CREATE_WIZARD, reseller_reps.SHARE_WIZARD):
             self.assertEqual(wizard.back(None), PANEL_CALLBACK)
         last_row = list_markup(page_of([], 0, 10), {}, may_create=False).inline_keyboard[-1]
-        self.assertEqual(last_row[-1].callback_data, "nv:res:grp:reps")
+        self.assertEqual(last_row[-1].callback_data, "nv:res:home")
 
 
 if __name__ == "__main__":

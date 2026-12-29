@@ -537,6 +537,13 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 .list-row.has-tile { gap: var(--space-1_5); }
 .list-row.has-tile.is-two { min-height: var(--tile2-h); }
 .list-row:has(> .fact-ico) { gap: var(--space-1_5); }
+/* One of several that a button confirms: the circle first, the words after it. */
+.pick-row { gap: var(--space-1_5); }
+.list-card > .pick-row:not(:last-child)::after { inset-inline-start: calc(var(--space-2) + 22px + var(--space-1_5)); }
+/* A shortcut in its window: arrows while it is on, then the switch; a moved row slides to its place. */
+.shortcut-row { transition: transform var(--motion-fast) var(--ease-out); }
+.shortcut-moves { display: flex; flex-shrink: 0; gap: var(--space-0); }
+.shortcut-moves .icon-btn:disabled { opacity: 0.45; }
 .list-row.is-fact { min-height: var(--fact-h); padding-block: var(--space-1); }
 /* The hairline starts where the words do, past the square or the icon. */
 .list-card > :not(:last-child)::after {
@@ -657,8 +664,9 @@ button.list-row :is(.row-title, .row-sub) { overflow: hidden; text-overflow: ell
 /* The drawn wheel, in the panel's own materials: a softly lit bezel on a blurred shadow, neutral slices alternating
    with the soft brand tint, a dome of light over them, and the spin button in the hub as the panel's glass.
    Only the middle layer (the disc) turns, so the light and the shadow stay where the light comes from. */
-.wheel-card { gap: var(--space-2); }
-.wheel-stage { position: relative; width: min(100%, 280px); aspect-ratio: 1; margin: var(--space-1) auto 0; }
+/* The turning disc is a square whose corners pass the screen's edge; unclipped, a phone shrinks the whole page to fit them. */
+.wheel-card { gap: var(--space-2); overflow: clip; }
+.wheel-stage { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: var(--space-1) auto 0; }
 .wheel-base, .wheel-disc, .wheel-light { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .wheel-light { pointer-events: none; }
 .wheel-disc {
@@ -839,24 +847,22 @@ form { display: flex; flex-direction: column; gap: var(--space-2_5); }
 .unit-field small { position: absolute; inset-inline-end: var(--space-2); top: 0; height: 100%; display: flex; align-items: center; color: var(--muted-fg); font-size: var(--fs-2); pointer-events: none; }
 .check-row { display: flex; align-items: center; gap: var(--space-1); min-height: var(--ctl-h); }
 /* The panel's own round (one of many) and square (on or off) marks instead of the phone's. */
-input:is([type="radio"], [type="checkbox"]) {
+input:is([type="radio"], [type="checkbox"]), .pick-mark {
   -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin: 0; flex-shrink: 0;
   display: grid; place-items: center; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px var(--check-line); cursor: pointer;
 }
 input[type="checkbox"] { border-radius: var(--r-tile); }
-input:is([type="radio"], [type="checkbox"]):checked { background: var(--accent); box-shadow: none; }
-input[type="radio"]:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-fg); }
+input:is([type="radio"], [type="checkbox"]):checked, [aria-checked="true"] > .pick-mark { background: var(--accent); box-shadow: none; }
+input[type="radio"]:checked::after, [aria-checked="true"] > .pick-mark::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-fg); }
 input[type="checkbox"]:checked::after {
   content: ""; width: 6px; height: 11px; margin-top: -2px;
   border: solid var(--accent-fg); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
-.auto-form {
-  display: flex; flex-direction: column; gap: var(--space-1);
-  padding: var(--space-1_5) var(--space-2); border-radius: var(--radius); background: var(--card); --box-bg: var(--sheet-box);
-}
-.auto-form .btn { align-self: flex-start; }
+.auto-form { display: flex; flex-direction: column; gap: var(--space-1_5); }
+/* Nothing to choose while it is off. */
+.auto-form:has([name="enabled"]:not(:checked)) .pick-row { display: none; }
 /* On or off is the panel's switch at the row's end, here on a plain checkbox. */
-.auto-form .check-row { flex-direction: row-reverse; justify-content: space-between; font-weight: 600; }
+.auto-form .check-row { flex-direction: row-reverse; justify-content: space-between; font-size: var(--fs-row); font-weight: 600; }
 .auto-form .check-row input { display: block; position: relative; width: 56px; height: 28px; border-radius: var(--control-radius); background: var(--track); box-shadow: none; }
 .auto-form .check-row input::after {
   content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 30px; height: 24px; margin: 0; border: 0;
@@ -948,6 +954,9 @@ input[type="checkbox"]:checked::after {
 .note-text strong { font-weight: 600; }
 .note-text > span { color: var(--muted-fg); font-size: var(--fs-2); line-height: 20px; }
 :is(.error-box, .note) > .btn { --btn-bg: var(--card); }
+/* As on the panel's phone pages: a long sentence keeps the whole width and its button stands under it. */
+:is(.error-box, .note).is-long { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: var(--space-1); align-items: start; }
+.is-long > .btn { grid-column: 2; justify-self: start; }
 .error-box::before, .note::before {
   content: "!"; flex-shrink: 0;
   display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
@@ -1082,7 +1091,8 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
 /* A won gift is put on a service from the popup; a long service list scrolls inside it. */
 .result-gift-list { max-height: 40vh; overflow-y: auto; }
 .result-gift-note { text-align: center; }
-.sheet.is-pop .plan-option.is-selected { box-shadow: inset 0 0 0 1.5px var(--pop-tone); border-radius: var(--r-mark); }
+/* Drawn again for a choice, the mark does not celebrate a second time. */
+.sheet.is-still :is(.result-icon, .result-ring, .result-spark) { animation: none; }
 .result-icon {
   position: relative; display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%;
   background: var(--pop-soft); color: var(--pop-tone);
@@ -1144,6 +1154,11 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   .seg button { padding-inline: var(--space-1); }
   /* The name first: an ordinary trust figure is on the card. */
   .row-name .person-tag.is-trust:not(.is-warn, .is-danger) { display: none; }
+  /* Narrower arrows, so the names keep whole words; their height stays a full touch. */
+  .shortcut-row.has-tile { gap: var(--space-1); }
+  .shortcut-row .row-title { font-size: var(--fs-3); overflow-wrap: break-word; }
+  .shortcut-moves { gap: 0; }
+  .shortcut-moves .icon-btn { width: var(--cmp-h); border-radius: var(--control-radius); }
   /* The price takes a line of its own under the name, so neither is squeezed. */
   .plan-card, .plan-option { flex-wrap: wrap; }
   :is(.plan-card, .plan-option) > .plan-price { flex: 1 1 100%; min-width: 0; flex-direction: row; flex-wrap: wrap; gap: 0 var(--space-1); }

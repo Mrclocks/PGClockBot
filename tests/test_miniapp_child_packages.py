@@ -56,6 +56,13 @@ class PackagePagesTests(PlansCase):
         [item] = await self.items()
         self.assertEqual((item["name"], item["on"]), ("پایه", True))
 
+    async def test_the_order_is_kept_by_a_page_that_does_not_send_it(self) -> None:
+        package_id = await self.made(sort=7)
+        self.assertEqual((await self.plan("POST", f"/{package_id}", PLAN)).status_code, 200)
+        [item] = await self.items()
+        self.assertEqual(item["sort"], 7)
+        self.assertEqual((await self.plan("POST", f"/{package_id}", {**PLAN, "sort": 100_001})).status_code, 422)
+
     async def test_a_category_of_another_shop_is_refused(self) -> None:
         async with self.Session() as session:
             session.add(PlanCategory(name="بیگانه", audience="children", owner_reseller_id=self.stranger.shop_id))

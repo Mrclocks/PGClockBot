@@ -18,8 +18,9 @@ from app.bot.reseller_apply_name_step import AUTO_PREFIX, ResellerApplyNameState
 from app.db.models import BotUser, PgAdminSubscription, PlanCategory
 from app.services.child_applications import SALES_CLOSED
 from app.services.child_packages import PackageValues
-from app.services.child_sales import sales_state, save_sales, save_terms
+from app.services.child_sales import sales_state, save_sales
 from app.services.child_sales_fields import AUTO_KEY, SELL_KEY
+from app.services.child_terms import save_terms
 from app.services.representative_plan_fields import CHILD_SALES_KEY
 from app.services.users import set_setting
 from tests.child_sales_case import FUNDS, SOLD, SalesCase
@@ -76,15 +77,16 @@ class BuyerTests(BotSalesCase):
             category_id = int(category.id)
         inside = await self.package(PackageValues(name="الف", gb=5, users=5, price=1, category_id=category_id))
         await self.home()
-        self.assertEqual(list(self.buttons()), [f"resapply:cat:{category_id}", "resapply:cat:0", "menu:home"])
-        async with self.Session() as session:
-            callback = MagicMock(data=f"resapply:cat:{category_id}", answer=AsyncMock())
-            await buyer.category(callback, session, self.parent.shop_id)
+        self.assertEqual(list(self.buttons()), [f"resapply:cat:{category_id}", "resapply:cat:none", "menu:home"])
+        await self.tap(buyer.category, f"resapply:cat:{category_id}")
         self.assertEqual(list(self.buttons()), [f"resapply:plan:{inside}", buyer.HOME])
 
     async def test_the_whole_way_to_the_payment(self) -> None:
         with patch.object(buyer.kb, "any_checkout_method_enabled", return_value=True):
-            await self.tap(buyer.child_buy, f"resapply:buy:{self.offer}", state=self.state)
+            asked = await self.tap(buyer.child_buy, f"resapply:buy:{self.offer}", state=self.state)
+        question = asked.message.answer.await_args.args[0]
+        self.assertIn("پنل فروش", question)
+        self.assertNotRegex(question, "نمایندگی|پاسارگارد")
         self.assertEqual(await self.state.get_state(), ResellerApplyNameStates.name.state)
         await self.tap(buyer.name_chosen, f"{AUTO_PREFIX}{self.offer}", state=self.state)
         self.assertEqual(self.pay.await_args.kwargs["reseller_owner_id"], self.parent.shop_id)
@@ -265,10 +267,48 @@ class SellerTests(BotSalesCase):
     async def test_terms_are_saved_escaped_and_cleared(self) -> None:
         async with self.Session() as session:
             staff = await self.staff()
-            self.assertEqual((await save_terms(session, staff, " <a> ")).terms, "<a>")
-            self.assertEqual((await save_sales(session, staff, {AUTO_KEY: "0"})).terms, "<a>")
-            self.assertEqual((await save_terms(session, staff, "")).terms, "")
+            self.assertEqual((await save_terms(session, staff, " <a> ")).text, "<a>")
+            self.assertEqual((await save_sales(session, staff, {AUTO_KEY: "0"})).terms.text, "<a>")
+            self.assertEqual((await save_terms(session, staff, "")).text, "")
             with self.assertRaises(ValueError):
                 await save_terms(session, staff, "x" * 3001)
+
+    async def test_the_terms_screen_switches_in_place_and_is_only_the_representatives(self) -> None:
+        from app.bot.handlers import child_terms_bot as screen
+
+        async def press(data: str, member: Member) -> MagicMock:
+            with patch.object(screen, "present_nav_panel", self.shown):
+                return await self.tap(screen.child_terms_cb, data, member.shop_id, member.shop_id, is_reseller_bot=True)
+
+        async with self.Session() as session:
+            await save_terms(session, await self.staff(), "متن <ب>", button="قبول")
+        await self.press("srs")
+        self.assertIn(screen.TERMS_CALLBACK, self.buttons())
+        await press(screen.SWITCH, self.parent)
+        self.assertIn("خاموش", self.buttons()[screen.SWITCH])
+        self.assertIn("متن &lt;ب&gt;", self.text())
+        await press(screen.AGAIN, self.parent)
+        await press(screen.TERMS_CALLBACK, self.other)
+        self.assertIn(screen.NO_TEXT, self.text())
+        async with self.Session() as session:
+            terms = (await sales_state(session, await self.staff())).terms
+        self.assertEqual((terms.is_on, terms.text, terms.button, terms.asks_again), (False, "متن <ب>", "قبول", False))
+        self.shown.reset_mock()
+        with patch.object(screen, "child_manager", AsyncMock(return_value=None)):
+            callback = await press(screen.SWITCH, self.parent)
+        self.assertEqual(callback.answer.await_args.args[0], screen.NO_ACCESS)
+
+    async def test_the_customer_is_asked_with_the_shops_own_button(self) -> None:
+        from app.services.terms import build_prompt
+        from app.services.users import get_all_settings
+
+        async with self.Session() as session:
+            await save_terms(session, await self.staff(), "قانون", button="  قبول \n دارم ")
+            prompt = build_prompt(await get_all_settings(session, reseller_id=self.parent.shop_id), "buy_reseller")
+            self.assertEqual((prompt.text, prompt.btn_label), ("قانون", "قبول دارم"))
+            await save_terms(session, await self.staff(), is_on=False)
+            self.assertIsNone(build_prompt(await get_all_settings(session, reseller_id=self.parent.shop_id), "buy_reseller"))
+            with self.assertRaises(ValueError):
+                await save_terms(session, await self.staff(), button="x" * 65)
 
 

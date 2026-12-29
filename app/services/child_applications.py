@@ -31,7 +31,7 @@ from app.db.models import (
 from app.services.billing import is_payg
 from app.services.child_application_holds import HOLD_TIME, KIND_NEW, NOT_OPEN, held_for_applications
 from app.services.child_application_notices import tell_shop_waiting
-from app.services.child_packages import IS_OFF, shop_package, terms_of
+from app.services.child_packages import IS_OFF, shop_package, shown_packages, terms_of
 from app.services.child_offers import place_refusal
 from app.services.child_sales import open_shop, selling_shop
 from app.services.db_safe import rollback_quiet
@@ -243,6 +243,8 @@ async def open_request(
     package = await _for_customer(session, shop_package(session, shop_id, package_id), UNAVAILABLE)
     if not package.is_active:
         raise ValueError(IS_OFF)
+    if package.id not in {shown.id for shown in await shown_packages(session, shop_id)}:
+        raise ValueError(UNAVAILABLE)
     # Also refuses a package none of whose groups the representative has any more.
     terms = await _for_customer(session, terms_of(session, parent, package, get_pg()), UNAVAILABLE)
     await _for_customer(session, _assert_new_fits(session, parent, terms.share, except_id=None), UNAVAILABLE)

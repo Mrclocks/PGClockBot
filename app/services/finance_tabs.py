@@ -38,6 +38,7 @@ _ACTION_TABS: tuple[tuple[str, FinanceTab], ...] = (
 # «گزارش» is open to everyone with a finance tab, so a tab the caller may not open falls back to it.
 REPORTS_TAB = "reports"
 REPORTS_HREF = "/finance?tab=reports"
+PAYMENTS_TAB = "payments"
 PAYMENT_SETTINGS_HREF = "/finance?tab=orders&settings=payment"
 OVERVIEW_PATH = "/dashboard"
 WAITING_TAB = "waiting"
@@ -90,7 +91,7 @@ def resolve_finance_tab(requested: str, *, orders: bool, payments: bool) -> str:
 # Finance pages on addresses of their own, and the page of the strip each belongs to.
 _DESK_PATHS: tuple[tuple[str, str], ...] = (
     ("/finance/payg", REPORTS_TAB), ("/finance/packages", REPORTS_TAB), (OVERVIEW_PATH, REPORTS_TAB), ("/emergency", WAITING_TAB), ("/reservations", WAITING_TAB),
-    ("/service-cancellations", WAITING_TAB),
+    ("/service-cancellations", WAITING_TAB), ("/deposits", PAYMENTS_TAB), ("/trust", PAYMENTS_TAB),
 )
 
 
@@ -98,7 +99,8 @@ def open_finance_page(path: str, tab: str, access: FinanceTabAccess) -> str:
     """Which of ``FinanceTabAccess.pages`` the address shows; ``""`` for a settings page or an address outside them."""
     for prefix, page in _DESK_PATHS:
         if path.startswith(prefix):
-            return page
+            # Whoever has the deposits but not the payments opens them from «گزارش».
+            return REPORTS_TAB if page == PAYMENTS_TAB and not access.payments else page
     if path != "/finance" or tab == SETTINGS_VIEW:
         return ""
     shown = resolve_finance_tab(tab, orders=access.orders, payments=access.payments)

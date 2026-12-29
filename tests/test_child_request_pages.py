@@ -10,12 +10,16 @@ from urllib.parse import unquote
 
 import httpx
 from fastapi import FastAPI
+from sqlalchemy import select
 
 from app.api.child_request_pages import LIST_URL, SALES_URL, register_child_request_pages
 from app.api.miniapp_child_requests import BASE, SALES, register_miniapp_child_requests
-from app.db.models import BotUser
+from app.db.models import BotUser, ResellerProfile
+from app.services.child_application_bulk import decide_requests
+from app.services.child_application_desk import request_page
 from app.services.child_sales import sales_state
-from app.services.child_sales_fields import AUTO_KEY, SELL_KEY, WARN_KEY
+from app.services.child_sales_fields import AUTO_KEY, SELL_KEY, TERMS_BUTTON, TERMS_ON, TERMS_TEXT, WARN_KEY
+from app.services.child_terms import SalesTerms
 from app.services.miniapp_shop import SHOP_ROUTES
 from app.services.representative_plan_fields import CHILD_SALES_KEY
 from app.services.users import set_setting
@@ -90,16 +94,66 @@ class WebTests(RequestPagesCase):
         self.assertIn("err=", self.said(await self.web(self.parent, "POST", f"{LIST_URL}/{self.request}/reject")))
         self.assertLess(await self.funds(), FUNDS)
 
+    async def test_closed_requests_stay_below_the_open_ones(self) -> None:
+        closed = [await self.ask(await self.customer(610 + n)) for n in range(2)]
+        for number in closed:
+            await self.web(self.parent, "POST", f"{LIST_URL}/{number}/reject")
+        async with self.Session() as session:
+            cards = (await request_page(session, await self.staff())).cards
+        self.assertEqual([card.id for card in cards], [self.request, *reversed(closed)])
+        page = (await self.web(self.parent, "GET", LIST_URL)).text
+        self.assertIn("ردشده", page)
+        self.assertNotIn(f"{LIST_URL}/{closed[0]}/", page)
+
+    async def test_several_are_decided_at_once_and_only_its_own(self) -> None:
+        second = await self.ask(await self.customer(620))
+        await self.pay(second)
+        url = f"{LIST_URL}/bulk-action"
+
+        async def decide(member: Member, action: str, *ids: int) -> str:
+            return self.said(await (await self.client_for(member)).post(url, data={"action": action, "ids": [str(i) for i in ids]}))
+
+        self.assertIn("err=", await decide(self.other, "approve", self.request, second))
+        self.assertIn("err=", await decide(self.parent, "approve"))
+        self.assertIn("err=", await decide(self.parent, "delete", self.request))
+        self.assertIn("err=", await decide(self.parent, "reject", *range(1, 30)))
+        self.assertEqual({(await self.app(i)).status for i in (self.request, second)}, {"awaiting_approval"})
+        self.assertIn("ok=۲ درخواست تأیید شد", await decide(self.parent, "approve", self.request, second))
+        self.assertEqual({(await self.app(i)).status for i in (self.request, second)}, {"approved"})
+        self.assertIn("err=", await decide(self.parent, "reject", self.request, second))
+
+    async def test_one_that_fails_leaves_the_others_and_one_with_a_cost_waits(self) -> None:
+        second = await self.ask(await self.customer(621))
+        self.assertIn("ok=۱ درخواست رد شد · ۱ تا انجام نشد", self.said(await (await self.client_for(self.parent)).post(
+            f"{LIST_URL}/bulk-action", data={"action": "reject", "ids": ["99999", str(second)]}
+        )))
+        async with self.Session() as session:
+            profile = await session.scalar(select(ResellerProfile).where(ResellerProfile.user_id == self.parent.shop_id))
+            staff = await self.staff()
+            profile.billing_mode = "payg"
+            await session.commit()
+        with patch("app.services.prepaid_shares.price_for_children", AsyncMock(return_value=700)):
+            async with self.Session() as session:
+                result = await decide_requests(session, staff, [self.request], "approve", reviewer_tg=0)
+        self.assertEqual((result.done, result.applying, result.failed), (0, 0, 1), result.problem)
+        self.assertIsNone(await self.shop_of())
+        self.assertEqual((await self.app(self.request)).status, "awaiting_approval")
+
     async def test_settings_are_saved_together(self) -> None:
         self.assertIn("ok=", self.said(await self.web(
-            self.parent, "POST", SALES_URL, **{SELL_KEY: "1", WARN_KEY: "7", "terms": "</textarea><b>"}
+            self.parent, "POST", SALES_URL, **{
+                f"s_{SELL_KEY}": "1", f"s_{WARN_KEY}": "7", f"s_{TERMS_ON}": "1", f"s_{TERMS_TEXT}": "</textarea><b>",
+                f"s_{TERMS_BUTTON}": '"><i>',
+            }
         )))
         page = (await self.web(self.parent, "GET", SALES_URL)).text
         self.assertNotIn("</textarea><b>", page)
+        self.assertNotIn('"><i>', page)
         async with self.Session() as session:
             state = await sales_state(session, await self.staff())
-        self.assertEqual((state.is_on, state.values[AUTO_KEY], state.values[WARN_KEY], state.terms), (True, "0", "7", "</textarea><b>"))
-        self.assertIn("err=", self.said(await self.web(self.parent, "POST", SALES_URL, **{WARN_KEY: "9"})))
+        self.assertEqual((state.is_on, state.values[AUTO_KEY], state.values[WARN_KEY]), (True, "0", "7"))
+        self.assertEqual(state.terms, SalesTerms(is_on=True, text="</textarea><b>", button='"><i>', asks_again=False))
+        self.assertIn("err=", self.said(await self.web(self.parent, "POST", SALES_URL, **{f"s_{WARN_KEY}": "9"})))
 
     async def test_one_tap_turns_only_the_own_sales_on(self) -> None:
         async with self.Session() as session:
@@ -148,5 +202,11 @@ class MiniAppTests(RequestPagesCase):
         self.assertEqual((await self.mini(self.parent, "POST", SALES, good)).status_code, 200)
         page = (await self.mini(self.parent, "GET", SALES)).json()
         self.assertEqual((page["auto"], page["warn"], page["terms"]), (True, 5, "قانون"))
-        for bad in ({**good, "warn": 9}, {**good, "on": 1}, {**good, "extra": 1}, {**good, "terms": "x" * 3001}):
+        full = {**good, "terms_on": False, "terms_button": "قبول", "terms_again": False}
+        self.assertEqual((await self.mini(self.parent, "POST", SALES, full)).status_code, 200)
+        # A page opened before these settings existed sends none of them.
+        self.assertEqual((await self.mini(self.parent, "POST", SALES, good)).status_code, 200)
+        page = (await self.mini(self.parent, "GET", SALES)).json()
+        self.assertEqual((page["terms_on"], page["terms_button"], page["terms_again"]), (True, "قبول", False))
+        for bad in ({**good, "terms_button": "x" * 65}, {**good, "warn": 9}, {**good, "on": 1}, {**good, "extra": 1}, {**good, "terms": "x" * 3001}):
             self.assertIn((await self.mini(self.parent, "POST", SALES, bad)).status_code, (400, 422))

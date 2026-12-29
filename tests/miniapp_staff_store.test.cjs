@@ -16,7 +16,7 @@ const CHILD = {
 };
 const CHILD_REQUEST = { id: 31, name: HOSTILE, handle: "@a", plan: HOSTILE, renewal: false, gigabytes: 20, users: 0, days: 30, price: 5000, username: HOSTILE,
   state: "منتظر تأیید", problem: HOSTILE, cost: 700, created_at: null, can_approve: true, can_reject: true };
-const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0 };
+const CHILD_PLAN = { id: 21, name: HOSTILE, description: HOSTILE, gigabytes: 20, users: 0, days: 30, price: 1000, on: true, category_id: 7, category: HOSTILE, holders: 0, sort: 4 };
 const PAGES = {
   store: { counts: { plans: 1, child_plans: 0, discounts: 0, gifts: 1 }, broadcast: true, nodes: true, switches: [
     { code: "mt", label: "حالت تعمیرات", on: false, group: "shop", ask: "بسته شود؟" }, { code: "tr", label: HOSTILE, on: true, group: "payment", ask: "" }] },
@@ -32,12 +32,12 @@ const PAGES = {
   "children/new": { room: { gb: 40, users: null }, offer: null, groups: CHILD.groups, note: "", plans: CHILD.plans },
   "child-plans": { items: [CHILD_PLAN, { ...CHILD_PLAN, id: 22, on: false, holders: 2, category_id: 0, category: "" }] },
   "child-requests": { items: [CHILD_REQUEST, { ...CHILD_REQUEST, id: 32, can_approve: false, price: 0, cost: 0 }], total: 45, page: 1, pages: 3 },
-  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "" },
+  "child-sales": { on: true, auto: false, warn: 3, terms: HOSTILE, terms_on: true, terms_button: HOSTILE, terms_again: false, button_max: 64, warn_choices: [{ id: 3, label: "۳ روز" }, { id: 7, label: "۷ روز" }], terms_max: 3000, note: "" },
   "child-plans/21": { item: CHILD_PLAN, categories: [{ id: 7, label: HOSTILE }], note: "", groups: CHILD.groups, permissions: CHILD.permissions },
   "child-plans/new": { item: null, categories: [], note: "گروه‌ها پیدا نشد", groups: [], permissions: [] },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },
   "resellers/10": { id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: 1, sales: 5, wallet: 0, is_payg: false, has_package: true, gigabytes: 0, users: 0, state: "مسدود", bot: "", pg_username: HOSTILE },
-  shortcuts: { limit: 2, chosen: [{ id: "plan", label: "پلن‌ها", path: "" }], others: [{ id: "user", label: HOSTILE, path: "" }, { id: "backup", label: "بکاپ", path: "/backup" }] },
+  shortcuts: { limit: 2, chosen: [{ id: "plan", label: "پلن‌ها", path: "", place: 1 }], others: [{ id: "user", label: HOSTILE, path: "", place: 0 }, { id: "backup", label: "بکاپ", path: "/backup", place: 2 }] },
 };
 
 function me() {
@@ -45,7 +45,7 @@ function me() {
     customer: { wallet: 0, wallet_pay_enabled: false, qr_enabled: false, commerce_allowed: false, home: { service_count: 0, attention: [], recent: [] } } };
 }
 
-async function boot({ pages = {}, confirm = true, count = 12, login } = {}) {
+async function boot({ pages = {}, confirm = true, count = 12, login, onPost } = {}) {
   const calls = [];
   const asked = [];
   const answers = { ...PAGES, ...pages };
@@ -57,6 +57,7 @@ async function boot({ pages = {}, confirm = true, count = 12, login } = {}) {
       return { status: 200, body: { stats: {}, can_review: false, can_tickets: false, ...desk, rights: { ...desk.rights, resellers: true }, has_children: true,
         shortcuts: [{ id: "plan", label: HOSTILE, path: "" }, { id: "receipts", label: "رسیدها", path: "" }, { id: "unknown", label: "x", path: "" }] } };
     }
+    if (method === "POST" && onPost) return onPost(url, body);
     if (method === "POST") return { status: 200, body: { changed: true, login } };
     if (url.includes("broadcasts/audience")) return { status: 200, body: { count } };
     const name = url.replace("/api/mini/staff/", "").split("?")[0];
@@ -167,10 +168,11 @@ test("the settings for selling are kept while a choice is made and sent together
   await act("staff-child-sales");
   assert.ok(isSafe(sheet()), "form");
   type(env, "terms", "قانون");
+  type(env, "terms_button", "قبول");
   await act("staff-child-sales-warn", { "data-id": 7 });
   assert.ok(sheet().includes("قانون"));
   await submit(env, "staff-child-sales");
-  assert.deepEqual(posts().map(([, , body]) => JSON.stringify(body)), ['{"on":true,"auto":false,"warn":7,"terms":"قانون"}']);
+  assert.deepEqual(posts().map(([, , body]) => JSON.stringify(body)), ['{"on":true,"auto":false,"warn":7,"terms":"قانون","terms_on":true,"terms_button":"قبول","terms_again":false}']);
 });
 
 test("a package somebody holds has no remove button", async () => {
@@ -198,8 +200,8 @@ test("a package is saved whole, and what the window could not show is left out",
   type(env, "gb", "12");
   await submit(env, "staff-child-plan");
   assert.deepEqual(posts().map(([, url, body]) => [url.replace("/api/mini/staff/", ""), JSON.stringify(body)]), [
-    ["child-plans/21", JSON.stringify({ name: "نقره‌ای", description: HOSTILE, price: 1000, gb: 20, users: 5, days: 30, category: 0, groups: [1], permissions: ["plans"] })],
-    ["child-plans", '{"name":"تازه","description":"","price":0,"gb":12,"users":0,"days":0,"category":0}'],
+    ["child-plans/21", JSON.stringify({ name: "نقره‌ای", description: HOSTILE, price: 1000, gb: 20, users: 5, days: 30, sort: 4, category: 0, groups: [1], permissions: ["plans"] })],
+    ["child-plans", '{"name":"تازه","description":"","price":0,"gb":12,"users":0,"days":0,"sort":0,"category":0}'],
   ]);
 });
 
@@ -412,18 +414,49 @@ test("a group message says how many people get it before it is sent", async () =
   assert.equal(empty.posts().length, 0, "a group without people");
 });
 
-test("the home shows the chosen shortcuts, and the window keeps their order and limit", async () => {
-  const { env, act, posts } = await boot();
+/** The rows of the shortcuts' window as they stand: [key, is on]. */
+const shortcutRows = (html) => Array.from(html.matchAll(/data-shortcut="(\w+)"[\s\S]*?aria-checked="(\w+)"/g), ([, key, on]) => [key, on === "true"]);
+
+test("the home shows the chosen shortcuts; a switch or an arrow is saved at once and what is on stands first", async () => {
+  const { env, act, posts, sheet } = await boot();
   const home = env.element("root").innerHTML;
   assert.ok(home.includes('class="tile" data-action="goto" data-view="plans"') && isSafe(home));
   assert.ok(!home.includes("رسیدها"), "a shortcut this person may not use is left out");
   await act("staff-shortcuts");
+  assert.deepEqual(shortcutRows(sheet()), [["plan", true], ["user", false], ["backup", false]]);
+  assert.ok(!sheet().includes('type="submit"') && sheet().includes("row-icon is-violet"), "no save button, and each row has its square");
   await act("staff-shortcut-pick", { "data-id": "backup" });
+  assert.deepEqual(shortcutRows(sheet()), [["plan", true], ["backup", true], ["user", false]]);
   await act("staff-shortcut-pick", { "data-id": "user" });
+  await act("staff-shortcut-move", { "data-id": "backup", "data-step": "-1" });
+  await act("staff-shortcut-move", { "data-id": "backup", "data-step": "-1" });
   await act("staff-shortcut-pick", { "data-id": "plan" });
-  await act("staff-shortcut-pick", { "data-id": "user" });
-  await submit(env, "staff-shortcuts");
-  assert.deepEqual(Array.from(posts()[0][2].keys), ["backup", "user"]);
+  assert.deepEqual(shortcutRows(sheet()), [["backup", true], ["user", false], ["plan", false]], "turned off, a row goes back to its own place");
+  assert.deepEqual(posts().map(([, , body]) => Array.from(body.keys)), [["plan", "backup"], ["backup", "plan"], ["backup"]], "past the limit and past the top nothing is sent");
+});
+
+test("a choice of shortcuts that was not saved goes back and says why", async () => {
+  const { act, sheet } = await boot({ onPost: () => ({ status: 400, body: { detail: HOSTILE } }) });
+  await act("staff-shortcuts");
+  await act("staff-shortcut-pick", { "data-id": "backup" });
+  assert.deepEqual(shortcutRows(sheet()), [["plan", true], ["user", false], ["backup", false]]);
+  assert.ok(sheet().includes('class="note"') && sheet().includes("&lt;img") && isSafe(sheet()));
+});
+
+test("quick changes are sent one after another, and only the last one decides what stays", async () => {
+  const waiting = [];
+  const { act, sheet, posts } = await boot({ onPost: () => new Promise((done) => waiting.push(done)) });
+  await act("staff-shortcuts");
+  await act("staff-shortcut-pick", { "data-id": "backup" });
+  await act("staff-shortcut-pick", { "data-id": "plan" });
+  assert.equal(posts().length, 1, "the second waits for the first");
+  waiting.shift()({ status: 502, body: { detail: "نشد" } });
+  await settle();
+  waiting.shift()({ status: 200, body: { changed: true } });
+  await settle();
+  assert.deepEqual(Array.from(posts()[1][2].keys), ["backup"]);
+  assert.deepEqual(shortcutRows(sheet()), [["backup", true], ["user", false], ["plan", false]]);
+  assert.ok(!sheet().includes('class="note"'));
 });
 
 (async () => {

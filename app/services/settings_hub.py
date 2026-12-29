@@ -15,10 +15,12 @@ from app.services.users import PANEL_SETTINGS_TABS
 
 # ``/settings?tab=system`` is the list of the system settings area; the pages keep their own keys.
 SYSTEM_LIST_TAB = "system"
-SECURITY_TAB = SettingsTab("security", "امنیت", "/security")
 PROXY_TAB = SettingsTab("proxy", "پروکسی خروجی", "/settings/proxy")
 UPDATE_TAB = SettingsTab("update", "آپدیت", "/settings?tab=update")
 ASSISTANT_TAB = SettingsTab("assistant", "دستیار هوشمند", "/settings/assistant")
+# «رمز و امنیت» of every signed-in person: a row of «پنل من», named the same everywhere.
+SECURITY_LABEL = "رمز و امنیت"
+SECURITY_HREF = "/security"
 # Pages of the owner that stand on the «تنظیمات» list itself, not inside the system settings.
 OWN_TABS = (UPDATE_TAB, ASSISTANT_TAB)
 
@@ -88,7 +90,6 @@ SYSTEM_DESCRIPTIONS: dict[str, str] = {
     "ssl": "دامنه و گواهی پنل و مینی‌اپ",
     "bot": "توکن ربات و اتصال پاسارگارد",
     "update": "نسخهٔ نصب‌شده و به‌روزرسانی پنل",
-    "security": "هویت ادمین وب و تلگرام، نام کاربری و رمز",
     "proxy": "تلگرام، پاسارگارد و درگاه‌ها",
     "assistant": "مدل هوش مصنوعی و مصرف ماه",
 }
@@ -99,7 +100,6 @@ SYSTEM_ICONS: dict[str, str] = {
     "ssl": "globe",
     "bot": "connection",
     "update": "refresh",
-    "security": "shield",
     "proxy": "nodes",
     "assistant": "spark",
 }
@@ -173,9 +173,9 @@ def settings_place(groups: tuple[SettingsTabGroup, ...], active: str) -> Setting
 
 
 def system_settings_groups(active: str = "") -> tuple[SettingsTabGroup, ...]:
-    """The system settings area as one untitled group: the web panel's own pages and security, without ``OWN_TABS``."""
+    """The system settings area as one untitled group: the web panel's own pages and the proxy, without ``OWN_TABS``."""
     pages = (SettingsTab(key, label) for key, label in PANEL_SETTINGS_TABS if key != UPDATE_TAB.key)
-    tabs = (*pages, PROXY_TAB, SECURITY_TAB)
+    tabs = (*pages, PROXY_TAB)
     return (SettingsTabGroup(key="system", label="", tabs=tabs, is_active=any(tab.shows(active) for tab in tabs)),)
 
 

@@ -261,6 +261,13 @@ class ShortcutTests(StaffStoreCase):
         found = (await self.get("shortcuts")).json()
         return {item["id"]: item for item in (*found["chosen"], *found["others"])}
 
+    async def test_every_shortcut_says_its_own_place_whether_it_is_on_or_off(self) -> None:
+        before = {key: item["place"] for key, item in (await self.offered()).items()}
+        self.assertEqual(sorted(before.values()), list(range(len(before))))
+        answer = await self.client.post("/api/mini/staff/shortcuts", json={"keys": [max(before, key=before.get)]})
+        self.assertEqual(answer.status_code, 200, answer.text)
+        self.assertEqual({key: item["place"] for key, item in (await self.offered()).items()}, before)
+
     async def test_the_owner_is_offered_the_pages_of_the_vpn_panel(self) -> None:
         self.assertNotIn("pg_overview", await self.offered())
         self.caller = ADMIN

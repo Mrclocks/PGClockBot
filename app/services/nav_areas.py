@@ -20,7 +20,7 @@ from app.services.finance_tabs import PAYMENT_SETTINGS_HREF, WAITING_TAB, financ
 from app.services.marketing_nav import marketing_store_sections, store_row_href
 from app.services.panel_nav import CHILD_PLANS_HREF, DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
 from app.services.representative_rights import staff_may_manage_children
-from app.services.settings_hub import ASSISTANT_TAB, OWN_TABS, UPDATE_TAB, HubRow, HubSection, own_row
+from app.services.settings_hub import ASSISTANT_TAB, OWN_TABS, SECURITY_HREF, SECURITY_LABEL, UPDATE_TAB, HubRow, HubSection, own_row
 from app.services.store_state import sells_to_resellers
 
 HOME = "home"
@@ -251,6 +251,8 @@ _GEARS: dict[str, tuple[tuple[str, ...], str, str]] = {
     "users": (_CUSTOMER_SETTINGS, "", ""),
     "resellers": (("system_settings",), "/resellers/settings", ""),
     "plans": (_CUSTOMER_SETTINGS, "", "delivery"),
+    "reseller_plans": (("system_settings",), "/resellers/settings", ""),
+    "payg": (("system_settings",), "/resellers/settings?section=payg", ""),
     "inbox": (_BOT_SETTINGS, "", "notifications"),
     "pg": (("system_settings",), "/settings", "bot"),
 }
@@ -396,7 +398,7 @@ _SECURITY_ROW = "security"
 # The owner's own pages, which no item of the sidebar registry leads to.
 _OWNER_ROWS = {
     **{tab.key: own_row(tab) for tab in OWN_TABS},
-    _SECURITY_ROW: HubRow("رمز و امنیت", "/security", "نام کاربری، رمز و ورود دومرحله‌ای", "shield"),
+    _SECURITY_ROW: HubRow(SECURITY_LABEL, SECURITY_HREF, "نام کاربری، رمز و ورود دومرحله‌ای", "shield"),
 }
 
 # Group, then per item: the row's own label (``""`` keeps the item's) and one line on what is inside.
@@ -415,7 +417,7 @@ _SETTINGS_ROWS: tuple[tuple[str, tuple[tuple[str, str, str], ...]], ...] = (
     ("سرور و نگهداری", (
         ("pg_overview", "پاسارگارد", "وضعیت سرور، نودها و ساختار"),
         (UPDATE_TAB.key, "", ""),
-        ("system_settings", "", "بکاپ، دامنه، ظاهر پنل و امنیت"),
+        ("system_settings", "", "بکاپ، دامنه، ظاهر پنل و پروکسی"),
         ("tools", "", "پاکسازی، سلامت سیستم و نگهداری"),
     )),
     ("پنل من", (

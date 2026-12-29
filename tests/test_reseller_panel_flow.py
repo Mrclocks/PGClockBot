@@ -16,6 +16,7 @@ DOORS = [
     "nv:res:grp:rewards",
     "nv:res:grp:reports",
     "nv:res:grp:account",
+    "inb:l",
     "nv:res:ra:res_settings",
 ]
 
@@ -84,6 +85,17 @@ class ShopHomeTests(_ShopFlow):
         await self.sim._tap(self.panel(), "nv:res:grp:daily")
         self.assert_one_screen()
         self.assertIn("پنل نماینده", self.title())
+
+
+    async def test_the_removed_entries_still_open_from_older_messages(self) -> None:
+        await self.open()
+        await self.sim._tap(self.panel(), "nv:res:grp:reps")
+        self.assertIn("پنل نماینده", self.title())
+        await self.sim._tap(self.panel(), "nv:res:ra:res_stats")
+        self.assert_one_screen()
+        self.assertIn("آمار", self.panel().text)
+        await self.back()
+        self.assertIn("گزارش‌ها", self.title())
 
 
 class ShopGroupTests(_ShopFlow):

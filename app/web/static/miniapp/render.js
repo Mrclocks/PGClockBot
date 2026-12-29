@@ -5,7 +5,7 @@
   const core = root.PGMini.core;
   const { esc, num, money, faDigits } = core;
   const { icon, factIcon, badge, countHtml, figureHtml, moneyHtml, rowHtml, tileHtml, listHtml, groupHtml, toolHtml, tagsHtml, choicesHtml, countLineHtml,
-    headHtml, headButtonHtml, tabsHtml, switchHtml, whoHtml, stateHtml, leftBarHtml, ringHtml } = root.PGMini.rows;
+    headHtml, headButtonHtml, tabsHtml, switchHtml, whoHtml, stateHtml, leftBarHtml, ringHtml, pickRowsHtml } = root.PGMini.rows;
 
   /** One choice out of a few, as chips on the page: a phone's own picker would leave the design. */
   function pickList(name, label, choices) {
@@ -86,8 +86,13 @@
   }
 
   /** One sentence in the panel's tinted box, with a neutral capsule at its end when something can be done. */
+  // A sentence longer than this would stand in a narrow column beside its button.
+  const NOTE_LONG = 48;
+
+  const noteLength = (text, buttonHtml) => (buttonHtml && String(text).length > NOTE_LONG ? " is-long" : "");
+
   function noteHtml(text, { danger, buttonHtml } = {}) {
-    return `<div class="${danger ? "error-box" : "note"}" role="${danger ? "alert" : "status"}"><div class="note-text"><p>${esc(text)}</p></div>${buttonHtml || ""}</div>`;
+    return `<div class="${danger ? "error-box" : "note"}${noteLength(text, buttonHtml)}" role="${danger ? "alert" : "status"}"><div class="note-text"><p>${esc(text)}</p></div>${buttonHtml || ""}</div>`;
   }
 
   function serviceErrorHtml(s) {
@@ -892,9 +897,10 @@
     return `<p class="muted sm">با روشن کردن هر گزینه، خرید تکرارشونده با قیمت فعلی از کیف پول انجام می‌شود. بستهٔ زمان یا حجم برای مورد تمام‌شده اولویت دارد؛ در غیر این صورت تمدید کامل انجام می‌شود.</p>
       ${data && data.needs_review ? `<p class="inline-error">سفارش #${num(data.pending_order_id)} نیاز به بررسی پشتیبانی دارد؛ اجرای خودکار متوقف است.</p>` : ""}
       ${actions.map((a) => `<form class="auto-form" data-form="automation" data-id="${sid}" data-auto-action="${esc(a.action)}">
-        <label class="check-row"><input type="checkbox" name="enabled"${a.enabled ? " checked" : ""}><span>${esc(a.label)}</span></label>
-        ${pickList("choice_id", `انتخاب پلن یا بسته برای ${a.label}`, (a.choices || []).map((c) =>
-          ({ value: Number(c.id) || 0, label: `${c.name}، ${money(c.price)}${c.other_category ? "، دستهٔ دیگر" : ""}`, on: Number(c.id) === Number(a.choice_id) })))}
+        <div class="card list-card" role="group" aria-label="${esc(`انتخاب پلن یا بسته برای ${a.label}`)}">
+          <label class="list-row check-row"><input type="checkbox" name="enabled"${a.enabled ? " checked" : ""}><span>${esc(a.label)}</span></label>
+          ${pickRowsHtml((a.choices || []).map((c) => ({ value: Number(c.id) || 0, label: `${c.name}${c.other_category ? "، دستهٔ دیگر" : ""}`, valueHtml: moneyHtml(c.price) })), a.choice_id, { name: "choice_id" })}
+        </div>
         ${(a.choices || []).some((c) => c.other_category) ? `<p class="muted sm">${esc(OTHER_CATEGORY_NOTE)}</p>` : ""}
         ${a.unavailable ? '<p class="inline-error">گزینهٔ قبلی حذف یا غیرفعال شده؛ پلن یا بستهٔ جدید انتخاب کنید.</p>' : ""}
         <button type="submit" class="btn block">${icon("save", 18)}ذخیره</button>
@@ -1493,8 +1499,10 @@
   function wheelFacts(w) {
     const facts = [];
     if (Number(w.free_spins_left) > 0) facts.push(`${num(w.free_spins_left)} چرخش رایگان دارید`);
-    else if (Number(w.spin_cost) > 0) facts.push(`هر چرخش ${num(w.spin_cost)} امتیاز · امتیاز شما ${num(w.points)}`);
-    else facts.push("چرخش رایگان است");
+    else {
+      if (Number(w.free_spins_daily) > 0) facts.push("چرخش رایگان امروز را زده‌اید");
+      facts.push(Number(w.spin_cost) > 0 ? `هر چرخش ${num(w.spin_cost)} امتیاز · امتیاز شما ${num(w.points)}` : "چرخش رایگان است");
+    }
     if (Number(w.daily_limit) > 0) facts.push(`امروز ${num(w.spins_today)} از ${num(w.daily_limit)} چرخش`);
     if (Number(w.min_wallet) > 0) facts.push(`حداقل موجودی ${money(w.min_wallet)} · موجودی شما ${money(w.wallet)}`);
     return facts;
@@ -1520,7 +1528,7 @@
     const segments = ((data && data.segments) || []).filter((seg) => seg && seg.id != null);
     const prizes = ((data && data.prizes) || []).filter(Boolean);
     const drawn = segments.length > 0;
-    const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => `<span class="chip-word">${esc(p)}</span>`).join("")}</div>` : "";
+    const prizeList = prizes.length ? `<div class="prize-list" aria-label="جایزه‌ها">${prizes.map((p) => `<span class="chip-word">${esc(faDigits(p))}</span>`).join("")}</div>` : "";
     const spinButton = !drawn && w.can_spin ? '<button type="button" class="btn ghost block" data-action="wheel-spin">' + icon("wheel", 18) + 'بچرخان</button>' : "";
     const blocked = w.can_spin ? "" : `<p role="status">${badge(w.block_reason || "الان امکان چرخش نیست.", "warn")}</p>`;
     return groupHtml(titled ? "گردونه شانس" : "", `<div class="card wheel-card">
@@ -1580,15 +1588,11 @@
 
   function wheelGiftPickerHtml(g) {
     const picked = Number(g.picked) || 0;
-    const options = g.services.map((s) => {
-      const id = Number(s.id) || 0;
-      const on = id === picked;
-      return `<button type="button" class="plan-option${on ? " is-selected" : ""}" role="radio" aria-checked="${on}" data-action="wheel-gift-pick" data-service="${id}">
-        <span class="plan-meta"><strong dir="ltr">${esc(s.name)}</strong></span></button>`;
-    }).join("");
+    const options = pickRowsHtml(g.services.map((s) => ({ value: Number(s.id) || 0, label: s.name, dir: "ltr" })), picked,
+      { action: "wheel-gift-pick", attr: "service" });
     return `<p class="muted sm">به کدام سرویس اضافه شود؟ بعد از اعمال، هدیه جابه‌جا نمی‌شود.</p>
       ${g.error ? wheelGiftNoticeHtml("is-danger", g.error) : ""}
-      <div class="plan-list result-gift-list" role="radiogroup" aria-label="سرویس‌ها">${options}</div>
+      <div class="card list-card result-gift-list" role="radiogroup" aria-label="سرویس‌ها">${options}</div>
       <button type="button" class="btn block" data-action="wheel-gift-apply"${picked ? "" : " disabled"}>${icon("check", 18)}اعمال روی سرویس</button>`;
   }
 
@@ -1620,7 +1624,7 @@
     const again = !pending && res.prize_type === "free_spin" && wheel && wheel.can_spin
       ? '<button type="button" class="btn block" data-action="wheel-spin-again">' + icon("refresh", 18) + 'دوباره بچرخان</button>' : "";
     const label = pending ? "بعداً" : (won ? "عالی" : "باشه");
-    const close = `<button type="button" class="btn ${again || pending || !won ? "ghost " : ""}block" data-action="close-sheet">${icon("check", 18)}${label}</button>`;
+    const close = `<button type="button" class="btn ${again || pending || !won ? "ghost " : ""}block" data-action="close-sheet">${icon(pending ? "clock" : "check", 18)}${label}</button>`;
     return `<div class="result-pop" role="status">${resultMarkHtml(won)}
         <span class="result-eyebrow">${eyebrow}</span>
         <strong class="result-title">${esc(faDigits(title))}</strong>
@@ -1783,7 +1787,7 @@
     const label = o.label || "دوباره";
     const button = retry ? `<button type="button" class="btn ghost sm" data-action="${esc(retry)}">${icon("refresh", 16)}${esc(label)}</button>` : "";
     const code = o.code ? `<p class="error-code" dir="ltr">${esc(o.code)}</p>` : "";
-    return `<div class="error-box" role="alert"><div class="note-text"><p>${esc(message)}</p>${code}</div>${button}</div>`;
+    return `<div class="error-box${noteLength(message, button)}" role="alert"><div class="note-text"><p>${esc(message)}</p>${code}</div>${button}</div>`;
   }
 
   /* ---------- reseller subscription ---------- */

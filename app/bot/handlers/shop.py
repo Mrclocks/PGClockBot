@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
 from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
-from app.services.catalog_descriptions import description_html, with_category_intro, with_descriptions
+from app.services.catalog_descriptions import category_plans_body, description_html, with_category_intro, with_descriptions
 from app.services.plan_hwid import plan_device_label
 from app.services.plan_start import customer_start_label
 from app.services.service_scope import list_customer_services
@@ -29,6 +29,7 @@ from app.services.plan_categories import (
     plans_in_category,
     shop_categories_for_menu,
     shop_category_map,
+    single_menu_category,
     uncategorized_fixed_plans,
 )
 from app.services.custom_plan_offer import available_custom_scope
@@ -104,7 +105,7 @@ router = Router(name="shop")
 logger = logging.getLogger(__name__)
 
 CUSTOM_UNAVAILABLE = "پلن دلخواه در دسترس نیست"
-CATEGORY_PICK_TEXT = "یکی از پلن‌ها را انتخاب کنید:"
+CATEGORY_PICK_TEXT = feedback.PICK_PLAN_BELOW
 CATEGORY_CUSTOM_ONLY_TEXT = "حجم و مدت سرویس را خودتان انتخاب کنید:"
 WHOLESALE_PICK_CATEGORY = "ابتدا دستهٔ سرویس را انتخاب کنید:"
 WHOLESALE_PICK_PLAN = "ابتدا نوع سرویس (پلن) را انتخاب کنید:"
@@ -351,16 +352,6 @@ def _shop_picker_copy(*, use_categories: bool) -> tuple[str, str]:
         "نوع پلن:",
     )
 
-def single_menu_category(categories: list | None, *, include_uncategorized: bool):
-    """The one category the shop menu would list, or None.
-
-    With a single category (and no «سایر» for plans without one) a category step only adds a
-    tap, so the shop opens on that category's plans instead.
-    """
-    cats = list(categories or [])
-    return cats[0] if len(cats) == 1 and not include_uncategorized else None
-
-
 async def _single_category_shop_screen(
     session: AsyncSession,
     ui: dict,
@@ -605,7 +596,9 @@ async def shop_category_pick(
     if callback.message:
         await safe_edit_text(
             callback.message,
-            format_message(title, _category_plans_body(cat_map.get(cat_id), plans)),
+            format_message(html.escape(title), category_plans_body(
+                cat_map.get(cat_id), plans, prompt=CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT,
+            )),
             reply_markup=kb.plans_keyboard(
                 plans,
                 ui,
@@ -617,12 +610,6 @@ async def shop_category_pick(
                 extra_rows=sale_rows,
             ),
         )
-
-def _category_plans_body(category: object | None, plans: list) -> str:
-    """Body of a category's plan list: the category's description, then the pick prompt and plan notes."""
-    body = with_descriptions(CATEGORY_PICK_TEXT if plans else CATEGORY_CUSTOM_ONLY_TEXT, plans)
-    note = description_html(category) if category is not None else ""
-    return f"{note}\n\n{body}" if note else body
 
 async def _category_sale_rows(
     session: AsyncSession, ui: dict, category_id: int | None, *, has_plans: bool

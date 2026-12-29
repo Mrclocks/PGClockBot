@@ -35,7 +35,7 @@ class MarketingHubKeyboardTests(unittest.TestCase):
     def test_hub_lists_discounts_codes_rewards_and_club_then_returns_home(self):
         self.assertEqual(
             _callbacks(admin_marketing_hub_keyboard({})),
-            ["dsc:l", "rnd:h", "drl:h", "nv:adm:gc", "nv:adm:cb", "rfg:h", "nv:adm:loy", "nv:adm:home"],
+            ["dsc:l", "rnd:h", "drl:h", "nv:adm:gc", "nv:adm:cb", "rfg:h", "adm:st:sub:loyalty:invite", "nv:adm:loy", "nv:adm:home"],
         )
 
     def test_user_behavior_and_trial_users_left_for_reports_and_users(self):

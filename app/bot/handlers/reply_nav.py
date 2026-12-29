@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import keyboards as kb
 from app.bot.reply_keyboards import CHILD_ACTIONS
+from app.bot.reseller_catalog import apply_home
 from app.bot import menu_nav as nav
 from app.bot.admin_menu_entries import ADMIN_HOME_CALLBACK, SETTINGS_GROUP_BY_SECTION
 from app.bot.form_wizard import BotContext
@@ -723,10 +724,6 @@ async def open_reseller_apply(
             await nav.set_nav_level(state, nav.NAV_RESELLER_APPLY, push=push)
         await show_child_home(message, session, db_user, reseller_owner_id)
         return
-    from app.bot.handlers.reseller import (
-        _resapply_home_keyboard,
-        _resapply_picker_copy,
-    )
     from app.bot.handlers.reseller_open_application import show_open_application
     from app.bot.menu_nav import build_main_reply_keyboard
     from app.services.resellers import list_active_reseller_plans
@@ -760,11 +757,9 @@ async def open_reseller_apply(
             reply_markup=main_kb,
         )
         return
-    title, body, _use_cats = await _resapply_picker_copy(session)
-    text = format_message(title, body)
+    text, inline = await apply_home(session, ui)
     if state is not None:
         await nav.set_nav_level(state, nav.NAV_RESELLER_APPLY, push=push)
-    inline = await _resapply_home_keyboard(session, ui)
     from app.bot.nav_inline import present_inline_only
 
     await present_inline_only(message, text=text, inline=inline)
@@ -2499,7 +2494,6 @@ async def reply_main_nav(
         "adm_st_notify",
         "adm_st_texts",
         "adm_st_trial",
-        "adm_st_loyalty",
         "adm_st_resellers",
         kb.REPLY_ACTION_REV_OK,
         kb.REPLY_ACTION_REV_NO,

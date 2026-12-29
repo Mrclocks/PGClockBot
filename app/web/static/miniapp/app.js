@@ -480,6 +480,7 @@
   function setPopTone(tone) {
     const pop = POP_TONES.has(tone) ? tone : "";
     els.sheet.classList.toggle("is-pop", !!pop);
+    els.sheet.classList.remove("is-still");
     if (pop) els.sheet.dataset.pop = pop;
     else delete els.sheet.dataset.pop;
   }
@@ -2420,8 +2421,14 @@
     return wr && wr === state.wheelResult && wr.seq === state.sheetSeq && state.sheet ? wr : null;
   }
 
+  /** The prize was shown already: its mark stands still and a long list of services keeps its place. */
   function redrawWheelResult(wr) {
+    const list = doc.querySelector(".result-gift-list");
+    const at = list ? list.scrollTop : 0;
+    els.sheet.classList.add("is-still");
     setSheetBody(wr.seq, R.wheelResultHtml(wr.result, wr.wheel, wr.gift));
+    const redrawn = at && doc.querySelector(".result-gift-list");
+    if (redrawn) redrawn.scrollTop = at;
   }
 
   async function loadWheelGiftServices(wr) {
