@@ -30,6 +30,8 @@ ERROR_MESSAGES = {
     "not_loaded": "اطلاعات این سرویس هنوز دریافت نشده؛ دکمه به‌روزرسانی را بزنید.",
     "upstream_unavailable": "دریافت اطلاعات سرویس ممکن نشد. کمی بعد دوباره تلاش کنید.",
 }
+# The panel has no user for the link's token: the link was revoked or the user is gone.
+LINK_REFUSED_CODE = "subscription_not_found"
 # Only when the panel did not answer; a 404, a denial or a mismatch means the
 # saved values may describe a service that no longer exists as shown.
 STORED_QUOTA_FALLBACK_CODES = frozenset({"timeout", "upstream_unavailable"})
@@ -143,7 +145,7 @@ async def fetch_subscription_info(
             info = service_info_error("timeout")
         except PasarGuardError as exc:
             code = (
-                "subscription_not_found"
+                LINK_REFUSED_CODE
                 if exc.status_code == 404
                 else "access_denied"
                 if exc.status_code in (401, 403)

@@ -87,7 +87,7 @@ from app.services.service_live_info import fetch_subscription_info, service_info
 from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
 from app.services.service_controls import service_controls
 from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
-from app.services.service_link_repair import ensure_saved_link, ensure_saved_links
+from app.services.service_link_repair import ensure_saved_link, ensure_saved_links, refresh_saved_link
 from app.services.service_link_reset import link_reset_button
 from app.services.service_reservations import shows_reservation_button
 from app.services.service_connection_info import connection_payload, with_first_connection
@@ -757,6 +757,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         )
         await ensure_saved_link(session, svc)
         info = await _fetch_pg_info(_service_sub_token(svc), subscription_url=svc.subscription_url, service_id=svc.id, expected_pg_user_id=svc.pg_user_id)
+        await refresh_saved_link(session, svc, info=info)
         if info.get("status") and "expire" in info:
             from app.services.bot_user_admin import sync_service_quota_cache
             sync_service_quota_cache(svc, info=info)
@@ -787,7 +788,7 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
         _require_commerce(user)
         shop_id = mini_scope(request).shop_id
         svc = await _owned_service_or_404(session, await session.get(UserService, service_id), user, shop_id=shop_id)
-        await ensure_saved_link(session, svc)
+        await refresh_saved_link(session, svc)
         url = absolutize_subscription_url(svc.subscription_url) or (
             (svc.subscription_url or "").strip()
         )
