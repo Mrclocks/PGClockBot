@@ -273,11 +273,16 @@ async def seed() -> None:
     from sqlalchemy import text
 
     from app.db.session import SessionLocal, init_db
-    from app.services.users import ensure_default_settings
+    from app.services.users import ensure_default_settings, set_settings_bulk
 
     await init_db()
     async with SessionLocal() as session:
         await ensure_default_settings(session)
+        # Changed texts, a long name and an order: «پیش‌فرض» is drawn beside each.
+        await set_settings_bulk(session, {
+            "btn_shop": "خرید سرویس ویژه", "btn_wallet": "کیف پول من", "delivery_title": "سرویس شما آماده شد", "force_join_msg": "اول عضو شوید.",
+            "screen_title_c_wallet": "کیف پول من", "loyalty_submenu_order": "loy_points,loy_referral", "menu_order": "wallet,shop,services",
+        })
         session.add_all(sample_rows())
         await session.commit()
         # Most of these models name their parent by id only: one flush per row keeps the order written above.
