@@ -252,17 +252,25 @@ open_pages() { # bot folder
 }
 
 stop_web_bot() { # state folder
-  local user token url info tokens
+  local user domain
   shut_pages "$FOLDER"
-  : >"$1/webhooks"
+  domain="$(config_value "$FOLDER/config.php" domainhosts)"
+  domain="${domain#*://}"
+  # With the whole address up to /cronbot/, another bot in a folder with a similar name keeps its lines.
   for user in www-data root; do
     crontab -u "$user" -l >"$WORK/crontab" 2>/dev/null || continue
     : >"$1/lines.$user"
-    LINES_OFF="$1/lines.$user" DOMAIN="$(config_value "$FOLDER/config.php" domainhosts)" FOLDER="$FOLDER" awk '
-      $0 !~ /^[[:space:]]*#/ && ((ENVIRON["DOMAIN"] != "" && index($0, ENVIRON["DOMAIN"])) || index($0, ENVIRON["FOLDER"] "/")) {
+    LINES_OFF="$1/lines.$user" ADDRESS="//${domain%/}/cronbot/" SCRIPTS="$FOLDER/cronbot/" awk '
+      $0 !~ /^[[:space:]]*#/ && (index($0, ENVIRON["ADDRESS"]) || index($0, ENVIRON["SCRIPTS"])) {
         print >ENVIRON["LINES_OFF"]; print "#pgclock# " $0; next }
       { print }' "$WORK/crontab" | crontab -u "$user" -
   done
+}
+
+# While a webhook is set, Telegram still counts the old bot as connected and the setup wizard refuses the import.
+stop_webhooks() { # state folder
+  local token url info tokens
+  : >"$1/webhooks"
   tokens="$(db_client mysql -N -B -e 'SELECT bot_token FROM botsaz' "$DB_NAME" 2>/dev/null || true)"
   while read -r token; do
     [[ "$token" =~ ^[0-9]+:[A-Za-z0-9_-]+$ ]] || continue
@@ -284,7 +292,13 @@ stop_bot() {
   state="$(state_of "$FOLDER")"
   if [ -n "$state" ]; then
     [ -e "$state/complete" ] || die "an earlier stop of this bot did not finish; run --undo and try again"
-    [ "$KIND" != web ] || shut_pages "$FOLDER" # an earlier release left the pages open
+    # Earlier releases left the pages of a web bot open, and the webhooks of Faoxima in Docker set.
+    [ "$KIND" != web ] || shut_pages "$FOLDER"
+    if [ "$KIND" = faoxima ] && [ ! -e "$state/webhooks" ]; then
+      rm -f "$state/complete"
+      stop_webhooks "$state"
+      : >"$state/complete"
+    fi
     say "The old bot was already stopped here."
     return
   fi
@@ -295,6 +309,7 @@ stop_bot() {
   if [ "$KIND" = web ]; then stop_web_bot "$state"
   elif [ -n "$APP" ]; then docker stop "$APP" >/dev/null
   else systemctl disable --now pasarguardbot; fi
+  [ "$KIND" = pasarguardbot ] || stop_webhooks "$state"
   sleep "$SETTLE_SEC"
   : >"$state/complete"
   say "The old bot is stopped. To start it again: run this script with --undo"
@@ -322,8 +337,24 @@ restore_cron() { # user, file with the lines
     { print }' "$WORK/crontab" | crontab -u "$1" -
 }
 
+restore_webhooks() { # state folder
+  local token url secret is_first=1
+  [ -r "$1/webhooks" ] || return 0
+  while read -r token url secret; do
+    [ -n "$url" ] || continue
+    if ! curl -fsS --max-time 20 -o /dev/null -K - <<<"url = \"$TELEGRAM_API/bot$token/setWebhook\"
+data-urlencode = \"url=$url\"${secret:+
+data-urlencode = \"secret_token=$secret\"}"; then
+      # The first one is the bot itself; a representative may have changed their token since.
+      [ "$is_first" = 0 ] || die "Telegram did not accept starting the bot; run --undo again"
+      say "Warning: Telegram did not accept one representative's bot; it has to be connected again by hand."
+    fi
+    is_first=0
+  done <"$1/webhooks"
+}
+
 undo_stop() {
-  local kind folder app user token url secret STATE
+  local kind folder app user STATE
   choose_state
   IFS='|' read -r kind folder app <"$STATE/stopped"
   if [ "$kind" = web ]; then
@@ -332,14 +363,9 @@ undo_stop() {
       restore_cron "$user" "$STATE/lines.$user"
       restore_cron "$user" "$STATE/crontab.$user" # the name an earlier release used
     done
-    while read -r token url secret; do
-      [ -n "$url" ] || continue
-      curl -fsS --max-time 20 -o /dev/null -K - <<<"url = \"$TELEGRAM_API/bot$token/setWebhook\"
-data-urlencode = \"url=$url\"${secret:+
-data-urlencode = \"secret_token=$secret\"}"
-    done <"$STATE/webhooks"
   elif [ -n "$app" ]; then docker start "$app" >/dev/null
   else systemctl enable --now pasarguardbot; fi
+  restore_webhooks "$STATE"
   rm -f "$STATE/stopped" "$STATE/complete" "$STATE/webhooks" "$STATE"/lines.* "$STATE"/crontab.*
   [ "$STATE" = "$STATE_DIR" ] || rmdir "$STATE" || true
   say "The old bot in $folder is running again."
