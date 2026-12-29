@@ -7,7 +7,8 @@ and nothing is refunded or deleted from here.
 
 The scan reads every active service from the panel in turn, so it also keeps each service's cached
 expiry, volume and status current from the record it already received. The expired-service cleanup
-and the customer lists rely on that cache; no extra panel call is made for it.
+and the customer lists rely on that cache; no extra panel call is made for it. A link saved at an
+address the panel no longer gives out is moved to the current one the same way.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from app.services.panel_alert_notifications import (
     scope_key,
 )
 from app.services.panel_removed_services import usable_when_removed_clause
+from app.services.service_link_address import link_moves, save_link_moves
 from app.services.service_live_info import validate_service_info
 
 logger = logging.getLogger(__name__)
@@ -149,6 +151,10 @@ async def scan_panel_presence(session: AsyncSession, *, limit: int = SCAN_BATCH_
             continue
         results.append(item)
     by_id = {int(service.id): service for service in services}
+    moved = await save_link_moves(session, link_moves([(by_id[item.service_id], item.record) for item in results]))
+    await session.commit()
+    if moved:
+        logger.info("moved %s saved subscription links to the panel's current address", moved)
     for result in results:
         # The cache change is written by the commit inside record_presence, together with the check time.
         _refresh_quota_cache(by_id[result.service_id], result.record)

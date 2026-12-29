@@ -976,11 +976,15 @@ class PasarGuardClient:
             "/api/users", params=params, cache_max_age=cache_max_age, last_good_ok=last_good_ok
         )
 
-    async def list_users_by_ids(self, ids: list[int]) -> Any:
-        """Users with these panel ids, read fresh for background jobs and kept out of the read cache."""
-        return await self.request(
-            "GET", "/api/users", params={"ids": list(ids), "limit": len(ids), "offset": 0}, use_cache=False,
-        )
+    async def list_users_by_ids(self, ids: list[int], *, with_links: bool = False) -> Any:
+        """Users with these panel ids, read fresh for background jobs and kept out of the read cache.
+
+        The panel leaves ``subscription_url`` empty in a list unless ``with_links`` asks for it.
+        """
+        params: dict[str, Any] = {"ids": list(ids), "limit": len(ids), "offset": 0}
+        if with_links:
+            params["load_sub"] = "true"
+        return await self.request("GET", "/api/users", params=params, use_cache=False)
 
     async def list_users_of_admin(self, username: str, *, limit: int, offset: int) -> Any:
         """One page of an admin's users, read fresh: who owns whom is about to change."""
