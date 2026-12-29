@@ -19,9 +19,6 @@
         <label class="form-field">نام دسته
           <input name="name" id="plan-category-name" required maxlength="128" placeholder="مثلاً ویژه / اقتصادی" />
         </label>
-        <label class="form-field">توضیح (اختیاری)
-          <input name="description" id="plan-category-desc" maxlength="255" placeholder="نمایش در ربات" />
-        </label>
         {% set plan_button_style = 'inherit' %}
         {% set button_style_name = 'button_style' %}
         {% set plan_style_options = category_style_options %}
@@ -29,6 +26,10 @@
         <div class="form-field plan-cat-color-field" id="plan-category-color-field">
           {% include "_plan_button_style_field.html" %}
         </div>
+        <label class="form-field ds-long-text">توضیح (اختیاری)
+          <textarea name="description" id="plan-category-desc" rows="5" maxlength="1000" dir="auto" placeholder="متنی که مشتری در این دسته می‌بیند" aria-describedby="plan-category-desc-hint"></textarea>
+          <small class="muted ds-count-foot"><span id="plan-category-desc-hint">هر خط جدا نمایش داده می‌شود.</span><span id="plan-category-desc-count"></span></small>
+        </label>
       </div>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">

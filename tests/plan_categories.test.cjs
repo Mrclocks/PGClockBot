@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { cleanName, readQuickResult, addCategory, arrivalId, NAME_MAX } = require("../app/web/static/plan-categories.js");
+const { cleanName, readQuickResult, addCategory, arrivalId, countLabel, NAME_MAX } = require("../app/web/static/plan-categories.js");
 
 // The name sent is trimmed; nothing usable means nothing is sent.
 assert.equal(cleanName("  ویژه "), "ویژه");
@@ -70,4 +70,6 @@ assert.equal(arrivalId("#plan-cat-0"), null);
 assert.equal(arrivalId("#plan-cat-12x"), null);
 assert.equal(arrivalId('#plan-cat-1"><img'), null);
 assert.equal(arrivalId(""), null);
+// The counter under the description is in Persian digits.
+assert.equal(countLabel(120, 1000), "۱۲۰ از ۱۰۰۰");
 console.log("plan_categories tests passed");

@@ -1206,3 +1206,5 @@ tests/test_shop_subscriptions.py
 # Lucky wheel: the daily free spins are given once a day, in full, and each shop's stay its own.
 tests/test_wheel_daily_free_spins.py
 tests/test_subscription_creation.py
+# A long category description: bounded, and another shop cannot change it.
+tests/test_category_long_description.py

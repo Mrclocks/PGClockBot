@@ -144,7 +144,7 @@ class PlanCategory(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(128))
-    description: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # ``description`` with its premium emoji, packed by rich_text when edited in the bot; used only
     # while its text still equals ``description`` (a web edit leaves it stale and ignored).
     description_rich: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
