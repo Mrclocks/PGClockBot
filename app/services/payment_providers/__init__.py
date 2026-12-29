@@ -58,6 +58,7 @@ def get_psp_adapter(provider: str, *, ui: dict, public_base_url: str) -> PspAdap
         )
     if name == "tonpays":
         return TonPaysAdapter(
+            legacy=ui.get("tonpays_version") == "1",
             api_key=str(ui.get("psp_merchant_id") or ""),
             webhook_secret=str(ui.get("tonpays_webhook_secret") or ""),
         )
