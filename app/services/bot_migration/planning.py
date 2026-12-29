@@ -29,6 +29,11 @@ from app.services.bot_migration.source_data import (
 
 Shop = int | None  # Telegram id of the representative who owns the shop; None = the main bot
 _LIKELY_SHARE = 0.5
+_PASARGUARD = "pasarguard"
+# A Marzban entry may be this very panel, upgraded to PasarGuard later. Any other software never is, even when
+# its users happen to have the same names.
+_MAYBE_PASARGUARD = frozenset({_PASARGUARD, "marzban", ""})
+_DEFAULT_PORTS = {"https": 443, "http": 80}
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +53,9 @@ class PanelMatch:
     services: int
     found: int
     selected: bool
+    # The old bot reached this panel at the address this install uses.
+    is_same_address: bool = False
+    is_supported: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,16 +101,41 @@ class MigrationPlan:
         found = []
         if any(self.price_of(rep) <= 0 for rep in self.representatives):
             found.append("قیمت هر گیگ نماینده را وارد کنید.")
-        if self.panels and not any(panel.selected for panel in self.panels):
+        if self.panels and not any(panel.is_supported for panel in self.panels):
+            found.append("ربات قبلی هیچ پنل پاسارگاردی نداشت؛ فقط سرویس‌های پاسارگارد منتقل می‌شوند.")
+        elif self.panels and not any(panel.selected for panel in self.panels):
             found.append("پنلی از ربات قبلی را انتخاب کنید که همین پنل پاسارگارد است.")
         return found
 
 
-def _host(url: str) -> str:
+def _address(url: str) -> tuple[str, int]:
+    """Host and port; ("", 0) for a text that is no address."""
     try:
-        return (urlsplit(url if "://" in url else f"https://{url}").hostname or "").lower()
+        parts = urlsplit(url if "://" in url else f"https://{url}")
+        return (parts.hostname or "").lower(), parts.port or _DEFAULT_PORTS.get(parts.scheme.lower(), 0)
     except ValueError:
-        return ""
+        return "", 0
+
+
+def _panels_at(own_url: str, addresses: dict[str, tuple[str, int]]) -> set[str]:
+    """The panels at this address. The port decides between panels of one host; a changed port alone does not matter."""
+    own = _address(own_url)
+    if not own[0]:
+        return set()
+    exact = {code for code, address in addresses.items() if address == own}
+    return exact or {code for code, address in addresses.items() if address[0] == own[0]}
+
+
+def _likely_panels(kinds: dict[str, str], same_address: set[str], shares: dict[str, float]) -> set[str]:
+    """The panels ticked for the operator: by address, else the only PasarGuard panel whose users are here.
+
+    Two panels that fit equally well are left for the operator, because users with the same name on both would
+    get each other's services.
+    """
+    if same_address:
+        return same_address
+    by_users = {code for code, share in shares.items() if kinds.get(code) == _PASARGUARD and share >= _LIKELY_SHARE}
+    return by_users if len(by_users) == 1 else set()
 
 
 def _panel_user(service: SourceService, panel: PanelSnapshot) -> dict[str, Any] | None:
@@ -118,22 +151,27 @@ def _match_panels(
     data: SourceData, panel: PanelSnapshot, panel_url: str, chosen: frozenset[str] | None
 ) -> list[PanelMatch]:
     names = {p.code: p.name for p in data.panels}
-    hosts = {p.code: _host(p.url) for p in data.panels}
+    kinds = {p.code: p.kind for p in data.panels}
     totals: Counter[str] = Counter()
     found: Counter[str] = Counter()
     for service in data.services:
         if not service.is_removed:
             totals[service.panel_code] += 1
             found[service.panel_code] += _panel_user(service, panel) is not None
-    own_host, matches = _host(panel_url), []
-    for code in dict.fromkeys([*names, *totals]):
-        total = totals[code]
-        likely = (bool(own_host) and hosts.get(code) == own_host) or (total > 0 and found[code] / total >= _LIKELY_SHARE)
-        matches.append(PanelMatch(
-            code=code, name=names.get(code) or code or "بدون نام", host=hosts.get(code, ""), services=total,
-            found=found[code], selected=likely if chosen is None else code in chosen,
-        ))
-    return matches
+    codes = dict.fromkeys([*names, *totals])
+    supported = {code for code in codes if kinds.get(code, "") in _MAYBE_PASARGUARD}
+    addresses = {p.code: _address(p.url) for p in data.panels if p.code in supported}
+    same_address = _panels_at(panel_url, addresses)
+    shares = {code: found[code] / totals[code] for code in supported if totals[code]}
+    picked = _likely_panels(kinds, same_address, shares) if chosen is None else chosen & supported
+    return [
+        PanelMatch(
+            code=code, name=names.get(code) or code or "بدون نام", host=addresses.get(code, ("", 0))[0],
+            services=totals[code], found=found[code], selected=code in picked, is_same_address=code in same_address,
+            is_supported=code in supported,
+        )
+        for code in codes
+    ]
 
 
 def _active_shops(data: SourceData) -> set[int]:

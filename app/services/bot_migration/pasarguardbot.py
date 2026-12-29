@@ -34,7 +34,7 @@ PASARGUARDBOT = "pasarguardbot"
 COLUMNS: dict[str, set[str]] = {
     "user": {"id", "status", "time_s", "ref", "number", "amount", "tested"},
     "services": {"code", "username", "in_panel", "panel_userid", "id", "createtime", "is_test"},
-    "panels": {"code", "name", "base_url", "subscription_settings"},
+    "panels": {"code", "name", "base_url", "panel_type", "subscription_settings"},
     "plans": {
         "id", "price", "storage", "duration", "panel_code", "ip_limit", "display_button_text", "data_limit_reset_strategy",
     },
@@ -254,7 +254,8 @@ def read_pasarguardbot(tables: Tables) -> SourceData:
     data.panels = [
         SourcePanel(
             code=clean(row.get("code")), name=clean(row.get("name")), url=clean(row.get("base_url"), limit=500),
-            kind="pasarguard",
+            # Releases before the column existed worked with PasarGuard only.
+            kind=clean(row.get("panel_type")).lower() or "pasarguard",
             group_ids=group_ids(json_object(row.get("subscription_settings")).get("default_group_ids")),
         )
         for row in rows["panels"]

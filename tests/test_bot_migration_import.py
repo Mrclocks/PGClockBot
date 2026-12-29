@@ -29,6 +29,7 @@ from app.db.models import (
     WalletTransaction,
 )
 from app.services.bot_migration.bundle import read_bundle
+from app.services.bot_migration.panel_access import PanelAccessError, check_panel_access
 from app.services.bot_migration.panel_snapshot import PanelReadError, PanelSnapshot, read_panel
 from app.services.bot_migration.planning import Choices, MigrationPlan, build_plan
 from app.services.bot_migration.report import issues_csv
@@ -115,6 +116,56 @@ class PlanningTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({p.code: p.selected for p in by_address.panels}, {"p1": True, "p2": False})
         by_match = build_plan(data, panel, Choices(), panel_url="https://10.0.0.1")
         self.assertEqual({p.code: (p.found, p.services, p.selected) for p in by_match.panels}, {"p1": (3, 4, True), "p2": (0, 1, False)})
+
+    def panels(self, tables: dict, panel: PanelSnapshot, url: str = "https://10.0.0.1", choices: Choices | None = None) -> dict:
+        plan = build_plan(source(tables), panel, choices or Choices(), panel_url=url)
+        return {p.code: (p.is_supported, p.selected) for p in plan.panels}
+
+    async def test_a_panel_of_other_software_is_never_taken_even_with_the_same_names(self) -> None:
+        panel = await read_panel(FakePanel("buyer_1", "shop_1", "other_1"))
+        for kind in ("x-ui_single", "Manualsale", "WGDashboard", "remnawave"):
+            tables = mirza_tables()
+            tables["marzban_panel"][1]["type"] = kind
+            with self.subTest(kind=kind):
+                everything = Choices(panel_codes=frozenset({"p1", "p2"}))
+                self.assertEqual(self.panels(tables, panel, choices=everything), {"p1": (True, True), "p2": (False, False)})
+        plan = build_plan(source(), panel, Choices(), panel_url=PANEL_URL)
+        self.assertNotIn("other_1", [s.source.username for s in plan.services])
+
+    async def test_two_panels_of_one_host_are_told_apart_by_port_or_left_to_the_operator(self) -> None:
+        panel = await read_panel(FakePanel("buyer_1", "shop_1", "gone_1", "other_1"))
+        tables = mirza_tables()
+        tables["marzban_panel"][1].update(type="pasarguard", url_panel="https://panel.example:9443")
+        self.assertEqual(self.panels(tables, panel, "https://panel.example:9443")["p1"], (True, False))
+        self.assertEqual({chosen for _, chosen in self.panels(tables, panel).values()}, {False}, "both fit, so nobody guesses")
+
+    async def test_a_marzban_entry_counts_only_with_the_same_address(self) -> None:
+        panel = await read_panel(FakePanel("buyer_1", "shop_1", "gone_1"))
+        tables = mirza_tables()
+        tables["marzban_panel"][0]["type"] = "marzban"
+        self.assertEqual(self.panels(tables, panel)["p1"], (True, False))
+        self.assertEqual(self.panels(tables, panel, PANEL_URL)["p1"], (True, True))
+
+    async def test_an_account_that_cannot_see_every_user_is_refused(self) -> None:
+        panel = FakePanel()
+        everything = {"users": {"read": True, "update": {"scope": 2}, "create": True, "set_owner": True}, "admins": {"create": True}}
+        cases = {
+            "own users only": ({"users": {**everything["users"], "read": {"scope": 1}}}, False),
+            "no grants": ({}, False),
+            "enough without representatives": ({"users": {"read": True, "update": True, "create": {"scope": 1}}}, True),
+        }
+        for name, (permissions, is_allowed) in cases.items():
+            panel.admin = {"username": "a", "role": {"id": 3, "permissions": permissions}}
+            with self.subTest(name=name):
+                if is_allowed:
+                    await check_panel_access(panel, has_representatives=False)
+                    with self.assertRaises(PanelAccessError):
+                        await check_panel_access(panel, has_representatives=True)
+                else:
+                    with self.assertRaises(PanelAccessError):
+                        await check_panel_access(panel, has_representatives=False)
+        panel.admin = {"username": "a", "role": {"id": 3, "permissions": everything}}
+        await check_panel_access(panel, has_representatives=True)
 
     async def test_the_import_waits_for_a_panel_and_a_price(self) -> None:
         plan = build_plan(source(), PanelSnapshot(), Choices(), panel_url="https://10.0.0.1")
@@ -245,7 +296,7 @@ class ImportTests(PostgresTestCase):
 
     async def test_the_operators_own_account_is_reused(self) -> None:
         async with self.Session() as session:
-            admin = BotUser(telegram_id=OWNER, referral_code=str(OWNER), role=Role.ADMIN.value)
+            admin = BotUser(telegram_id=OWNER, referral_code="ADMIN123", role=Role.ADMIN.value)
             session.add_all([admin, BotUser(telegram_id=77, referral_code=str(77), role=Role.ADMIN.value)])
             await session.flush()
             session.add(BotUserShop(bot_user_id=admin.id, shop_id=None))
@@ -254,6 +305,7 @@ class ImportTests(PostgresTestCase):
         async with self.Session() as session:
             row = await session.scalar(select(BotUser).where(BotUser.telegram_id == OWNER))
         self.assertEqual((row.role, row.wallet_balance), (Role.ADMIN.value, 1000))
+        self.assertEqual(row.referral_code, str(OWNER), "links shared from the old bot name the administrator too")
 
     async def test_a_failure_in_the_last_step_leaves_the_install_empty(self) -> None:
         with patch.object(_Writer, "verify", side_effect=RuntimeError("boom")), self.assertRaises(RuntimeError):

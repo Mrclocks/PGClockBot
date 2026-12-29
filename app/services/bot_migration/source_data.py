@@ -94,7 +94,7 @@ class SourcePanel:
     code: str
     name: str
     url: str
-    kind: str
+    kind: str  # the panel software in lower case; "" = the old bot does not say
     group_ids: list[int] = field(default_factory=list)
 
 

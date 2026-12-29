@@ -112,7 +112,7 @@
       <p class="muted setup-hint">کدام پنلِ ربات قبلی همین پنل پاسارگارد است؟</p>
       <div class="ds-rows">
         {% for panel in preview.panels %}
-        {{ ds_switch('panels', panel.name, num(panel.found) ~ ' از ' ~ num(panel.services) ~ ' سرویس در پنل پیدا شد', checked=panel.selected, value=panel.code) }}
+        {{ ds_switch('panels', panel.name, num(panel.found) ~ ' از ' ~ num(panel.services) ~ ' سرویس در پنل پیدا شد' ~ ('؛ آدرسش همین پنل است' if panel.is_same_address else ''), checked=panel.selected, value=panel.code) }}
         {% endfor %}
       </div>
       {% endif %}

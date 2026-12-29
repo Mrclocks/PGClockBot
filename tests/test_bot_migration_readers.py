@@ -185,6 +185,12 @@ class BundleTests(unittest.TestCase):
             with self.subTest(note=note):
                 self.assertIs(read_bundle(path).export.is_bot_stopped, expected)
 
+    def test_the_kind_of_a_pasarguardbot_panel_is_read(self) -> None:
+        tables = pasarguardbot_tables()
+        self.assertEqual(self.read_sql(tables).panels[0].kind, "pasarguard")
+        tables["panels"][0]["panel_type"] = "xui"
+        self.assertEqual(self.read_sql(tables).panels[0].kind, "xui")
+
     def test_a_packed_sql_file_is_read(self) -> None:
         path = self.folder / "db.sql.gz"
         path.write_bytes(gzip.compress(dump(mirza_tables()).encode()))

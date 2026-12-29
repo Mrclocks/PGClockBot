@@ -25,6 +25,7 @@ from app.config import get_settings
 from app.db.session import SessionLocal
 from app.services.backup_env import write_private_file
 from app.services.bot_migration.bundle import Bundle, BundleError, ExportInfo, read_bundle
+from app.services.bot_migration.panel_access import PanelAccessError, check_panel_access
 from app.services.bot_migration.panel_snapshot import PanelReadError, PanelSnapshot, read_panel
 from app.services.bot_migration.progress import (
     BUNDLE_FILE,
@@ -177,6 +178,7 @@ async def _prepare(choices: Choices) -> tuple[Bundle, PanelSnapshot, MigrationPl
     bundle = await asyncio.to_thread(read_bundle, BUNDLE_FILE)
     # The panel address was just typed into the wizard, so a client made before it must not be used.
     reset_pg()
+    await check_panel_access(get_pg(), has_representatives=bool(bundle.data.representatives))
     panel = await read_panel(get_pg())
     url = get_settings().pg_base_url or ""
     plan = await asyncio.to_thread(build_plan, bundle.data, panel, choices, panel_url=url)
@@ -193,7 +195,7 @@ def _preview(plan: MigrationPlan, panel: PanelSnapshot, choices: Choices) -> dic
         "orders": len(plan.orders), "topups": len(plan.topups),
         "credit_total": sum(amount for amount in balances if amount > 0),
         "debt_total": -sum(amount for amount in balances if amount < 0),
-        "panels": [asdict(match) for match in plan.panels],
+        "panels": [asdict(match) for match in plan.panels if match.is_supported],
         "groups": [{"id": gid, "name": name, "selected": gid in choices.group_ids} for gid, name in panel.groups.items()],
         "needs_groups": plan.needs_groups, "needs_price": needs_price, "gb_price": plan.gb_price,
         "blockers": plan.blockers,
@@ -208,7 +210,7 @@ async def _run(phase: str, state: dict[str, Any], work: Coroutine[Any, Any, dict
     """Run one step and save how it ended; a failure returns to the page before it with a safe message."""
     try:
         finished = await work
-    except (BundleError, PanelReadError, MigrationRefused, MigrationBusy) as exc:
+    except (BundleError, PanelAccessError, PanelReadError, MigrationRefused, MigrationBusy) as exc:
         error = str(exc)
     except PasarGuardError as exc:
         logger.warning("migration step %s: panel error", phase, exc_info=True)

@@ -172,6 +172,9 @@ class _Writer:
             }
             for user in new
         ])
+        for chunk in _chunks([{"id": uid, "referral_code": str(tid)} for tid, uid in self.user_ids.items()]):
+            # An administrator signed up here first; the invite links they shared from the old bot must work too.
+            await self.session.execute(update(BotUser), list(chunk))
         self.user_ids.update(zip((user.telegram_id for user in new), ids, strict=True))
         self.result.users = len(source)
         await self._attribution()
