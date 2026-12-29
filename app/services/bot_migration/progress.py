@@ -20,6 +20,7 @@ BUNDLE_FILE = FOLDER / "source.bin"
 STATE_FILE = FOLDER / "state.json"
 IDENTITY_FILE = FOLDER / "identity.json"
 REPORT_FILE = FOLDER / "report.csv"
+SHOP_WALLETS_FILE = FOLDER / "shop_wallets.json"
 
 EMPTY, UPLOADED, CHECKING, READY, IMPORTING, DONE = "empty", "uploaded", "checking", "ready", "importing", "done"
 RUNNING = frozenset({CHECKING, IMPORTING})

@@ -116,6 +116,41 @@
   </div>
 </form>
 
+{% if old_links is defined and old_links %}
+<form method="post" action="/settings/old-links" class="form-stack settings-form" id="old-links-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <section class="settings-group">
+  <h2 class="hub-group-title">لینک‌های ربات قبلی</h2>
+  <div class="card settings-card">
+    <p class="muted update-card-caption">{{ old_links.count | fa }} سرویس از ربات قبلی لینک اشتراک روی دامنهٔ همان ربات دارند. دامنه را وصل کنید تا همان لینک‌ها کار کنند.</p>
+    {% if old_links.error %}<div class="flash warn">{{ old_links.error }}</div>
+    {% elif old_links.connected %}<div class="flash ok">وصل است: <code dir="ltr">{{ old_links.connected }}</code></div>{% endif %}
+    <div class="settings-grid">
+      <div class="setting-item full">
+        <label>دامنهٔ ربات قبلی
+          <input name="old_domain" value="{{ old_links.domain }}" dir="ltr" required placeholder="bot.example.com" autocomplete="off" />
+          <small class="muted">DNS باید به IP همین سرور اشاره کند و پورت‌های ۸۰ و ۴۴۳ باز باشند.</small>
+        </label>
+      </div>
+      <div class="setting-item full">
+        <label>ایمیل Let's Encrypt
+          <input name="old_email" type="email" value="{{ old_links.email or st.email }}" dir="ltr" required placeholder="admin@example.com" />
+        </label>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit" class="btn" name="action" value="connect"{% if st.running %} disabled{% endif %}>{{ icon('globe', 'btn-ico') }}وصل کردن دامنه</button>
+      {% if old_links.connected %}
+      <button type="submit" class="btn btn-ghost" name="action" value="disconnect"{% if st.running %} disabled{% endif %} formnovalidate
+        data-confirm="لینک‌هایی که مشتری‌ها از ربات قبلی دارند دیگر باز نمی‌شود."
+        data-confirm-title="جدا کردن دامنه" data-confirm-warn="1" data-confirm-label="جدا کردن">{{ icon('power', 'btn-ico') }}جدا کردن دامنه</button>
+      {% endif %}
+    </div>
+  </div>
+  </section>
+</form>
+{% endif %}
+
 {% if st.has_cert %}
 <section class="settings-group">
 <h2 class="hub-group-title">جزئیات گواهی</h2>

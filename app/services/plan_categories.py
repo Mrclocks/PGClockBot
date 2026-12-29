@@ -21,6 +21,17 @@ AUDIENCE_USERS = "users"
 AUDIENCE_RESELLERS = "resellers"
 AUDIENCE_CHILDREN = "children"
 VALID_AUDIENCES = frozenset({AUDIENCE_USERS, AUDIENCE_RESELLERS, AUDIENCE_CHILDREN})
+# With the plans' own descriptions under it, a category screen still fits one Telegram message (4096).
+CATEGORY_DESCRIPTION_LIMIT = 1000
+
+
+def clean_category_description(raw: str | None) -> str | None:
+    """The description to store, or None when it is empty. A browser sends line breaks as CRLF; the bot shows and
+    counts them as one character."""
+    text = (raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(text) > CATEGORY_DESCRIPTION_LIMIT:
+        raise ValueError(f"توضیح دسته حداکثر {CATEGORY_DESCRIPTION_LIMIT} نویسه است")
+    return text or None
 
 
 def normalize_audience(raw: str | None, *, default: str = AUDIENCE_USERS) -> str:
@@ -275,9 +286,7 @@ async def create_category(
         raise ValueError("نام دسته‌بندی الزامی است")
     if len(cleaned) > 128:
         raise ValueError("نام دسته‌بندی خیلی طولانی است")
-    desc = (description or "").strip() or None
-    if desc and len(desc) > 255:
-        raise ValueError("توضیح خیلی طولانی است")
+    desc = clean_category_description(description)
     aud = normalize_audience(audience)
     # Only platform Owner may create reseller-audience labels (ResellerPlan packages).
     if aud == AUDIENCE_RESELLERS and not is_platform_admin(staff):
@@ -353,10 +362,7 @@ async def update_category(
                 raise ValueError("شناسه اموجی نامعتبر است")
             cat.icon_custom_emoji_id = icon_val
     if description is not None:
-        desc = description.strip() or None
-        if desc and len(desc) > 255:
-            raise ValueError("توضیح خیلی طولانی است")
-        cat.description = desc
+        cat.description = clean_category_description(description)
     if description_rich is not ...:
         cat.description_rich = description_rich
     if sort_order is not None:

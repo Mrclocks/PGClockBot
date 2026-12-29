@@ -18,10 +18,27 @@ class ReferralRequired(ValueError):
         self.invalid = invalid
 
 
+REFERRAL_PREFIX = "ref_"
+# Invite links people shared from the bot this shop was moved from: the referrer's Telegram id, which the move
+# keeps as their referral code. Mirza and Faoxima send it bare; PasarguardBot adds a signature, which guards
+# nothing here because the bare id is accepted as well.
+_MOVED_LINK = re.compile(r"([1-9]\d{4,15})(?:-[0-9A-Fa-f]{12})?")
+
+
+def referral_from_start_payload(payload: str | None) -> str | None:
+    """The referral text of a ``/start`` payload; None when the payload is something else."""
+    text = (payload or "").strip()
+    if text.startswith(REFERRAL_PREFIX):
+        return text[len(REFERRAL_PREFIX):].strip()
+    return text if _MOVED_LINK.fullmatch(text) else None
+
+
 def normalize_referral_code(raw: str | None) -> str:
     code = (raw or "").strip()
-    if code.lower().startswith("ref_"):
-        code = code[4:]
+    if code.lower().startswith(REFERRAL_PREFIX):
+        code = code[len(REFERRAL_PREFIX):]
+    if moved := _MOVED_LINK.fullmatch(code):
+        return moved.group(1)
     if not re.fullmatch(r"[A-Za-z0-9]{1,32}", code):
         return ""
     return code.upper()

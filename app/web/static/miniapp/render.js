@@ -711,6 +711,7 @@
   // How a plan compares to the service's own plan, as the bot labels it.
   const RENEWAL_RELATIONS = { current: ["پلن فعلی", "ok"], upgrade: ["ارتقا", ""], downgrade: ["تنزل", "warn"] };
   const OTHER_CATEGORY = "none";
+  const CATEGORY_CLIP = 300;
 
   function renewPlanButton(p, serviceId) {
     const relation = RENEWAL_RELATIONS[p.relation];
@@ -727,9 +728,15 @@
       <div class="plan-list">${list.map((p) => renewPlanButton(p, serviceId)).join("")}</div>`;
   }
 
+  /** The start of a category's description in the list; the category itself shows all of it, like the bot. */
+  function clipDescription(text) {
+    const chars = Array.from(String(text || "").trim());
+    return chars.length <= CATEGORY_CLIP ? chars.join("") : `${chars.slice(0, CATEGORY_CLIP - 1).join("").trimEnd()}…`;
+  }
+
   function renewCategoryButton(serviceId, key, name, count, description) {
     return `<button type="button" class="plan-option" data-action="renew-category" data-id="${Number(serviceId) || 0}" data-cat="${esc(key)}">
-        <span class="plan-meta"><strong>${esc(name)}</strong><span class="muted sm">${esc(num(count))} پلن</span>${description ? `<span class="muted sm pre-line">${esc(description)}</span>` : ""}</span>${icon("chevron", 16)}
+        <span class="plan-meta"><strong>${esc(name)}</strong><span class="muted sm">${esc(num(count))} پلن</span>${description ? `<span class="muted sm pre-line">${esc(clipDescription(description))}</span>` : ""}</span>${icon("chevron", 16)}
       </button>`;
   }
 

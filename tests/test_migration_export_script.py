@@ -50,6 +50,7 @@ while [ $# -gt 0 ]; do case "$1" in -T) cp "$2" "$FAKE/sent"; sent=1; shift ;; -
 if [ -n "$sent" ]; then printf 200; exit; fi
 config="$(cat)"; echo "$config" >>"$FAKE/telegram"
 [ -n "${FAKE_TELEGRAM_DOWN:-}" ] && exit 22
+[ -n "${FAKE_DEAD_TOKEN:-}" ] && [[ "$config" == *"$FAKE_DEAD_TOKEN"* ]] && exit 22
 [[ "$config" == *getWebhookInfo* ]] && echo '{"ok":true,"result":{"url":"https:\\/\\/old.example.com\\/index.php?secret=ab&x=1"}}'
 exit 0
 """
@@ -102,7 +103,7 @@ class ExportScriptTests(unittest.TestCase):
     def run_script(self, *args: str, folder: Path | None = None, answer: str = "", **extra: str) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "FAKE": str(self.fake), "FAKE_FOLDER": str(folder or ""),
-            "FAKE_SHOP_TOKEN": SHOP_TOKEN, "PGCLOCK_EXPORT_ANY_USER": "1", "PGCLOCK_EXPORT_WEB_ROOT": str(self.root / "www"),
+            "FAKE_SHOP_TOKEN": SHOP_TOKEN, "PGCLOCK_EXPORT_ANY_USER": "1", "PGCLOCK_EXPORT_SETTLE_SEC": "0", "PGCLOCK_EXPORT_WEB_ROOT": str(self.root / "www"),
             "PGCLOCK_EXPORT_OUT_DIR": str(self.root / "out"), "PGCLOCK_EXPORT_STATE_DIR": str(self.root / "state"),
             "PGCLOCK_EXPORT_PASARGUARDBOT_DIR": str(self.root / "pasarguardbot"), **extra,
         }
@@ -120,11 +121,19 @@ class ExportScriptTests(unittest.TestCase):
         bundle = self.exported()
         self.assertEqual((len(bundle.data.users), bundle.data.users[BUYER].balance), (6, 25000))
         self.assertEqual(bundle.data.representatives[REP].shop_balances, {SHOP_BUYER: 15000})
+        self.assertEqual(bundle.data.link_domain, "old.example.com")
         self.assertEqual((bundle.identity.token, bundle.identity.admin_ids), (MAIN_TOKEN, [OWNER]))
         self.assertNotIn("w0rd", done.stdout + done.stderr)
         self.assertNotIn(MAIN_TOKEN, done.stdout + done.stderr)
         self.assertNotIn("secrets_of_another_kind", (self.fake / "dumped").read_text(encoding="utf-8"))
         self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
+
+    def test_a_domain_the_bots_settings_tidy_in_a_second_line_is_still_read(self) -> None:
+        config = self.mirza() / "config.php"
+        with config.open("a", encoding="utf-8") as handle:
+            handle.write("$domainhosts                = rtrim(preg_replace('#^https?://#', '', $domainhosts), '/');\n")
+        self.assertEqual(self.run_script("--keep-running").returncode, 0)
+        self.assertEqual(self.exported().data.link_domain, "old.example.com")
 
     def test_what_is_sent_opens_with_the_code_and_only_with_it(self) -> None:
         self.mirza()
@@ -160,6 +169,30 @@ class ExportScriptTests(unittest.TestCase):
         self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
         self.assertEqual((self.fake / "telegram").read_text(encoding="utf-8").count(f'"url={WEBHOOK}"'), 2)
 
+    def test_a_stopped_bot_closes_every_page_but_the_subscription_links(self) -> None:
+        config = self.mirza() / "config.php"
+        config.chmod(0o640)
+        before = config.read_text(encoding="utf-8")
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        shut = config.read_text(encoding="utf-8")
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        self.assertEqual(config.read_text(encoding="utf-8"), shut, "closing twice changes nothing")
+        if php := shutil.which("php"):
+            for page, code in (("payment/zarinpal.php", 503), ("index.php", 503), ("sub/index.php", 200)):
+                script = "$_SERVER['SCRIPT_FILENAME'] = $argv[1]; http_response_code(200);" \
+                    "register_shutdown_function(fn () => print(http_response_code())); include $argv[2];"
+                done = subprocess.run([php, "-r", script, f"/www/bot/{page}", str(config)], capture_output=True, text=True, check=False)
+                with self.subTest(page=page):
+                    self.assertEqual(done.stdout[-3:], str(code), done.stderr)
+        self.assertEqual(self.run_script("--undo").returncode, 0)
+        self.assertEqual((config.read_text(encoding="utf-8"), config.stat().st_mode & 0o777), (before, 0o640))
+
+    def test_a_bot_with_an_unusual_config_is_not_called_stopped(self) -> None:
+        config = self.mirza() / "config.php"
+        config.write_text("\n" + config.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertNotEqual(self.run_script("--stop").returncode, 0)
+        self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
+
     def test_undo_gives_faoxima_its_webhook_secrets_back(self) -> None:
         """Without them the old bot would refuse every message although it runs again."""
         bot = self.mirza()
@@ -178,8 +211,71 @@ class ExportScriptTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("The old bot is stopped", done.stdout)
         self.assertEqual(list((self.root / "out").iterdir()), [])
+        again = self.run_script("--stop")
+        self.assertNotEqual(again.returncode, 0, "a half-finished stop must not pass for a stopped bot")
         self.assertEqual(self.run_script("--undo").returncode, 0)
         self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
+
+    def test_the_export_says_whether_the_old_bot_was_still_selling(self) -> None:
+        self.mirza()
+        for args, expected in (("--keep-running", False), ("--stop", True), ("--keep-running", True)):
+            with self.subTest(args=args):
+                done = self.run_script(args)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                bundle = self.exported()
+                self.assertEqual(bundle.export.is_bot_stopped, expected)
+                self.assertIsNotNone(bundle.export.exported_at)
+                for file in (self.root / "out").iterdir():
+                    file.unlink()
+
+    def test_a_second_bot_of_the_same_server_is_stopped_and_started_on_its_own(self) -> None:
+        first = self.mirza()
+        second = first.with_name("secondbot")
+        shutil.copytree(first, second)
+        config = second / "config.php"
+        config.write_text(config.read_text(encoding="utf-8").replace("old.example.com", "two.example.com"), encoding="utf-8")
+        both = CRON + "*/5 * * * * curl https://two.example.com/cronbot/b.php\n"
+        cron = self.fake / "cron.www-data"
+        cron.write_text(both, encoding="utf-8")
+        for number in ("1", "2"):
+            self.assertEqual(self.run_script("--stop", answer=f"{number}\n").returncode, 0)
+        self.assertEqual(cron.read_text(encoding="utf-8").count("#pgclock# "), 2)
+        cron.write_text(cron.read_text(encoding="utf-8") + "0 1 * * * /usr/bin/added-later\n", encoding="utf-8")
+        undone = self.run_script("--undo", answer="1\n")
+        self.assertEqual(undone.returncode, 0, undone.stderr)
+        text = cron.read_text(encoding="utf-8")
+        self.assertEqual(text.count("#pgclock# "), 1, "the other bot stays stopped")
+        self.assertIn("added-later", text)
+        self.assertEqual(self.run_script("--undo").returncode, 0)
+        self.assertEqual(cron.read_text(encoding="utf-8"), both + "0 1 * * * /usr/bin/added-later\n")
+
+    def test_a_bot_with_a_similar_address_keeps_its_cron_lines(self) -> None:
+        config = self.mirza() / "config.php"
+        config.write_text(config.read_text(encoding="utf-8").replace("'old.example.com'", "'old.example.com/shop'"), encoding="utf-8")
+        cron, own = self.fake / "cron.www-data", "* * * * * curl https://old.example.com/shop/cronbot/a.php\n"
+        other = own.replace("/shop/", "/shop2/")
+        cron.write_text(own + other, encoding="utf-8")
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        self.assertEqual(cron.read_text(encoding="utf-8"), f"#pgclock# {own}{other}")
+
+    def test_undo_goes_on_when_a_representative_changed_their_token(self) -> None:
+        self.mirza()
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        undone = self.run_script("--undo", FAKE_DEAD_TOKEN=SHOP_TOKEN)
+        self.assertEqual(undone.returncode, 0, undone.stderr)
+        self.assertIn("is running again", undone.stdout)
+        self.assertNotIn(SHOP_TOKEN, undone.stdout + undone.stderr)
+
+    def test_a_faoxima_bot_that_is_already_stopped_is_still_found(self) -> None:
+        bot = self.root / "faoxima"
+        bot.mkdir()
+        (bot / ".env").write_text(f"DB_NAME=faoxima_two\nTELEGRAM_BOT_TOKEN={MAIN_TOKEN}\n", encoding="utf-8")
+        (bot / "config.php").write_text("<?php\n", encoding="utf-8")
+        listed_when_stopped = DOCKER.replace('"ps "*ancestor=faoxima*)', '"ps "*-a*ancestor=faoxima*)')
+        self.command("docker", listed_when_stopped)
+        self.database({**mirza_tables(), "wallet_ledger": [{"id": 1}]})
+        done = self.run_script("--keep-running", folder=bot)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_a_database_password_arrives_whole(self) -> None:
         self.command("mariadb", '#!/bin/bash\nprintf %s "$MYSQL_PWD" >"$FAKE/password"\n' + DATABASE_CLIENT.split("\n", 1)[1])
@@ -208,7 +304,11 @@ class ExportScriptTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         bundle = self.exported()
         self.assertEqual((bundle.data.kind, bundle.identity.token), ("faoxima", MAIN_TOKEN))
+        stopped = (self.fake / "telegram").read_text(encoding="utf-8")
+        for token in (MAIN_TOKEN, SHOP_TOKEN):
+            self.assertIn(f"bot{token}/deleteWebhook", stopped, "the wizard refuses a bot whose webhook is still set")
         self.assertEqual(self.run_script("--undo", folder=bot).returncode, 0)
+        self.assertEqual((self.fake / "telegram").read_text(encoding="utf-8").count(f'"url={WEBHOOK}"'), 2)
         self.assertEqual((self.fake / "docker").read_text(encoding="utf-8").split("\n")[:2], ["stop faoxima-app-1", "start faoxima-app-1"])
 
     def test_pasarguardbot_in_docker_is_exported(self) -> None:

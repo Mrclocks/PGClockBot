@@ -81,7 +81,7 @@ OPERATIONS = {
     # Reads the panel for customer link changes whose answer was lost; needs no running bot.
     "service_link_resets",
     # Gives moved representatives their panel users; needs no running bot.
-    "shop_handover",
+    "shop_connect", "shop_handover",
     # Compares the bot with the panel after a restore; the bots only answer with a notice until then.
     "restore_review",
     # Gives a representative its account back when its removal was cut off; needs no running bot.

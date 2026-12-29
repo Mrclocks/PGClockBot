@@ -75,17 +75,19 @@
         button.textContent = form.getAttribute("data-migrate-busy");
       });
     });
-    const confirm = document.getElementById("setup-migrate-confirm");
+    const confirms = ["setup-migrate-confirm", "setup-migrate-stopped"].map(function (id) {
+      return document.getElementById(id);
+    }).filter(Boolean);
     const start = document.getElementById("setup-migrate-start");
-    if (confirm && start) {
+    if (confirms.length && start) {
       const options = document.getElementById("setup-migrate-options");
       const stale = document.getElementById("setup-migrate-stale");
       let isChanged = false;
       const sync = function () {
-        start.disabled = !canStart(confirm.checked, isChanged);
+        start.disabled = !canStart(confirms.every(function (box) { return box.checked; }), isChanged);
         if (stale) stale.hidden = !isChanged;
       };
-      confirm.addEventListener("change", sync);
+      confirms.forEach(function (box) { box.addEventListener("change", sync); });
       /* The import follows the last check, so an option changed since then needs a new check first. */
       if (options) options.addEventListener("input", function () { isChanged = true; sync(); });
       sync();
