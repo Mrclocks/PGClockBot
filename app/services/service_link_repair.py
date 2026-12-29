@@ -17,9 +17,10 @@ from typing import Any
 from urllib.parse import quote
 
 import httpx
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.db.models import UserService
 from app.services.db_safe import rollback_quiet
@@ -59,12 +60,18 @@ async def _read_link(pg: Any, service: UserService) -> PanelLink | None:
     return panel_link(user)
 
 
-async def _store(session: AsyncSession, service: UserService, link: PanelLink, *, revoked: bool = False) -> None:
-    """Save the link only while the row still holds the link that was read; ``revoked`` closes its old addresses."""
+async def _store(session: AsyncSession, service: UserService, link: PanelLink, *, revoked: bool = False) -> bool:
+    """Save the link only while the row still holds the link that was read; ``revoked`` closes its old addresses.
+
+    ``service`` then shows what the row holds. False when the service was handed to another customer while the
+    panel was read: the row's link is theirs, so it is not loaded for the customer who asked.
+    """
+    owner = UserService.bot_user_id == int(service.bot_user_id)
     result = await session.execute(
         update(UserService)
         .where(
             UserService.id == int(service.id),
+            owner,
             UserService.pg_user_id == int(service.pg_user_id),
             UserService.subscription_url.is_not_distinct_from(service.subscription_url),
             UserService.subscription_token.is_not_distinct_from(service.subscription_token),
@@ -75,7 +82,14 @@ async def _store(session: AsyncSession, service: UserService, link: PanelLink, *
     if revoked and result.rowcount:
         await forget_old_links(session, [int(service.pg_user_id)], scope=LinkScope(shop_id=service.shop_id))
     await session.commit()
-    await session.refresh(service, ["subscription_url", "subscription_token"])
+    saved = (await session.execute(
+        select(UserService.subscription_url, UserService.subscription_token).where(UserService.id == int(service.id), owner)
+    )).first()
+    if saved is None:
+        return False
+    set_committed_value(service, "subscription_url", saved.subscription_url)
+    set_committed_value(service, "subscription_token", saved.subscription_token)
+    return True
 
 
 async def ensure_saved_links(session: AsyncSession, services: Sequence[UserService]) -> None:
@@ -172,7 +186,7 @@ async def refresh_saved_link(
         )
         if change is None:
             return False
-        await _store(session, service, change.link, revoked=change.revoked)
+        return await _store(session, service, change.link, revoked=change.revoked)
     except CLIENT_ERRORS:
         logger.warning("subscription link not refreshed service=%s", service.id, exc_info=True)
         return False
@@ -181,4 +195,3 @@ async def refresh_saved_link(
         await rollback_quiet(session)
         await session.refresh(service)
         return False
-    return True

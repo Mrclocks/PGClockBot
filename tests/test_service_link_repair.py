@@ -209,6 +209,22 @@ class RefreshSavedLinkTests(LinkFixture):
         self.assertEqual((await self.refresh(panel))[1], "https://old.example/sub/RESET")
         self.assertEqual(await self.old_links(), {12, 13})
 
+    async def test_the_new_owners_link_is_never_shown_to_the_sender_of_a_transfer(self) -> None:
+        async def hand_over() -> None:
+            async with self.Session() as session:
+                service = await session.get(UserService, 12)
+                service.bot_user_id = SHOP
+                service.subscription_url, service.subscription_token = "https://new.example/sub/THEIRS", "THEIRS"
+                await session.commit()
+
+        panel = LivePanel("https://new.example/sub", on_read=hand_over)
+        async with self.Session() as session:
+            service = await session.get(UserService, 12)
+            with patch.object(service_link_repair, "get_pg", return_value=panel):
+                self.assertFalse(await refresh_saved_link(session, service))
+            self.assertEqual(service.subscription_url, OLD_URL)
+        self.assertEqual((await self._urls())[12], "https://new.example/sub/THEIRS")
+
     async def test_a_shops_service_is_read_with_the_shops_own_account(self) -> None:
         async with self.Session() as session:
             service = await session.get(UserService, 11)
