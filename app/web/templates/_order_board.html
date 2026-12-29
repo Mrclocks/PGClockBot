@@ -1,6 +1,8 @@
 {# An ordered choice: what is shown, in its order, and what is left out (order-board.js). The order is one field, so it is saved as
-   one value; ``active`` and ``pool`` are lists of {key, label, required}. An item that is ``required`` moves but never leaves. #}
+   one value; ``active`` and ``pool`` are lists of {key, label, required}. An item that is ``required`` moves but never leaves.
+   ``default`` is the order the bot ships with. #}
 {% from "_icons.html" import icon %}
+{% from "macros.html" import group_head, default_button %}
 {% macro order_controls(kind) -%}
 <div class="dnd-actions">
   {%- if kind == 'pool' %}
@@ -22,12 +24,12 @@
   {{ order_controls(kind) }}
 </li>
 {%- endmacro %}
-{% macro order_board(name, value, active, pool, active_title, pool_title, empty_text, prefix='') -%}
-<div class="dnd-cols" data-order-board>
+{% macro order_board(name, value, active, pool, active_title, pool_title, empty_text, default, prefix='') -%}
+<div class="dnd-cols" data-order-board data-shipped="{{ default | join(',') }}">
   <input type="hidden" name="{{ name }}" value="{{ value }}" data-order-value data-save-now />
   {% for kind in ('active', 'required', 'pool') %}<template data-order-controls="{{ kind }}">{{ order_controls(kind) }}</template>{% endfor %}
   <section class="settings-group">
-    <h2 class="hub-group-title">{{ active_title }}</h2>
+    {% call group_head(active_title) %}{{ default_button(active_title) }}{% endcall %}
     <div class="card dnd-card">
       <ul class="dnd-list" id="{{ prefix }}active-list" data-zone="active">
         {% for item in active %}{{ order_item(item, 'required' if item.required else 'active') }}{% endfor %}

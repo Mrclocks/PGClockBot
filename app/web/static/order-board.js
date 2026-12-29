@@ -29,6 +29,9 @@
     var pool = board.querySelector('[data-zone="pool"]');
     var empty = pool.querySelector(".pool-empty");
     var dragged = null;
+    var toDefault = board.querySelector("[data-put-default]");
+    // An item this shop is not offered is not on the board.
+    var shipped = board.dataset.shipped.split(",").filter(function (key) { return board.querySelector('.dnd-item[data-key="' + key + '"]'); });
 
     function itemsOf(list) { return Array.prototype.slice.call(list.querySelectorAll(".dnd-item")); }
     function orderNow() { return itemsOf(active).map(function (item) { return item.dataset.key; }); }
@@ -39,6 +42,9 @@
         board.querySelector('[data-order-controls="' + kind + '"]').content.firstElementChild.cloneNode(true));
       item.draggable = zone === "active";
     }
+
+    /** «پیش‌فرض» stands while the order is not the shipped one. */
+    function offerDefault() { toDefault.hidden = orderNow().join(",") === shipped.join(","); }
 
     /** Draws ``order``; an item already in its list keeps its buttons, so the focus stays on the one pressed. */
     function draw(order) {
@@ -56,9 +62,11 @@
         if (place !== item) active.insertBefore(item, place);
       });
       empty.hidden = itemsOf(pool).length > 0;
+      offerDefault();
     }
 
     function commit() {
+      offerDefault();
       var value = orderNow().join(",");
       if (value === field.value) return;
       field.value = value;
@@ -77,6 +85,7 @@
       commit();
     });
 
+    toDefault.addEventListener("click", function () { draw(shipped); commit(); });
     itemsOf(active).forEach(function (item) { item.draggable = true; });
     active.addEventListener("dragstart", function (event) {
       dragged = event.target.closest(".dnd-item");
@@ -106,6 +115,7 @@
     });
     // Before anything is touched the field says what is drawn, so an order the page corrected is not taken for a change.
     field.value = orderNow().join(",");
+    offerDefault();
   }
 
   root.document.querySelectorAll("[data-order-board]").forEach(attach);

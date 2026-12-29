@@ -27,21 +27,22 @@
       ${rows.switchHtml({ on, action: "staff-shortcut-pick", attrs: { id: item.id }, labelledby: name, disabled: !on && isFull })}</div>`;
   }
 
-  /** ``items`` in their own places; ``keys``: what is on, in its order. */
-  function shortcutsWindowHtml({ items, keys, limit, problem }) {
+  /** ``items`` in their own places; ``keys``: what is on, in its order; ``shipped``: what is on before any choice. */
+  function shortcutsWindowHtml({ items, keys, shipped, limit, problem }) {
     const chosen = keys.map((key) => items.find((item) => item.id === key));
     const others = items.filter((item) => !keys.includes(item.id));
     const list = [...chosen, ...others].map((item, i) => rowHtml(item, i < keys.length ? i : -1, keys.length, keys.length >= limit));
     return `${problem ? R.noteHtml(problem) : ""}
       <p class="lead">${esc(`تا ${num(limit)} میان‌بر، فقط برای خودتان. روشن‌ها بالا می‌آیند و هر تغییر همان لحظه ذخیره می‌شود.`)}</p>
-      ${rows.listHtml("", list, TITLE)}`;
+      ${rows.listHtml("", list, TITLE)}
+      <button type="button" class="btn ghost block" data-action="staff-shortcut-default"${keys.join() === shipped.join() ? " disabled" : ""}>${R.icon("refresh", 18)}پیش‌فرض</button>`;
   }
 
   /* ---------- the window ---------- */
 
   /** ``kit``: { host, openWindow, changed } of the desk. */
   function createShortcutsDesk({ host, openWindow, changed }) {
-    // The choice that is open: { seq, items, keys, saved, unseen, limit, problem, asked, turn }.
+    // The choice that is open: { seq, items, keys, shipped, saved, unseen, limit, problem, asked, turn }.
     let choice = null;
 
     const isOpen = (c) => !!c && c === choice && c.seq === host.state.sheetSeq;
@@ -61,7 +62,7 @@
       const byPlace = [...found.chosen, ...found.others].filter(isShown).sort((a, b) => a.place - b.place);
       const keys = found.chosen.filter(isShown).map((item) => item.id);
       choice = {
-        seq, items: byPlace, keys, saved: keys, limit: found.limit, problem: "", asked: 0, turn: Promise.resolve(),
+        seq, items: byPlace, keys, saved: keys, shipped: found.default_keys.filter((key) => byPlace.some((item) => item.id === key)), limit: found.limit, problem: "", asked: 0, turn: Promise.resolve(),
         // Chosen, but without a panel address there is nothing to open: kept as long as there is room.
         unseen: found.chosen.filter((item) => !isShown(item)).map((item) => item.id),
       };
@@ -151,9 +152,14 @@
       return saved;
     }
 
+    function putDefault() {
+      return isOpen(choice) && choice.keys.join() !== choice.shipped.join() ? change(choice.shipped) : undefined;
+    }
+
     const keyOf = (el) => String(el.getAttribute("data-id") || "");
     const actions = {
       "staff-shortcuts": () => open(),
+      "staff-shortcut-default": () => putDefault(),
       "staff-shortcut-pick": (el) => pick(keyOf(el)),
       "staff-shortcut-move": (el) => move(keyOf(el), Number(el.getAttribute("data-step"))),
     };

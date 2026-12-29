@@ -163,6 +163,7 @@ from app.services.setup_wizard import (
     setup_gate_cookie_max_age,
     setup_gate_ok,
 )
+from app.services.setting_defaults import text_default
 from app.services.shop_scope import is_platform_admin
 from app.services.shop_ended import SHOP_ENDED_WEB, shop_has_ended
 from app.services.tools_nav import tool_sections
@@ -198,6 +199,7 @@ templates.env.globals["date_calendar"] = browser_calendar
 templates.env.globals["psp_gateways_form_json"] = psp_gateways_form_json
 templates.env.globals["crypto_rate_view"] = crypto_rate_web_view
 templates.env.globals["miniapp_accent_presets"] = ACCENT_PRESETS
+templates.env.globals["setting_text_default"] = text_default
 templates.env.globals["setting_visibility"] = SETTING_VISIBILITY
 templates.env.globals["setting_risk_notes"] = SETTING_RISK_NOTES
 # Switches whose background work is heavy carry a «پر مصرف» tag (DESIGN_SYSTEM.md §6, heavy switch).

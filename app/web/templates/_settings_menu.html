@@ -21,7 +21,7 @@
       </div>
     </div>
   </section>
-  {{ order_board('menu_order', order_csv, items, pool, 'منوی فعال', 'مخزن', 'همه دکمه‌ها در منو هستند') }}
+  {{ order_board('menu_order', order_csv, items, pool, 'منوی فعال', 'مخزن', 'همه دکمه‌ها در منو هستند', default_order) }}
   <p class="muted update-card-caption">{{ shop_hidden_means }}</p>
   {% if child_item_means %}<p class="muted update-card-caption">{{ child_item_means }}</p>{% endif %}
   <div class="actions sticky-actions">

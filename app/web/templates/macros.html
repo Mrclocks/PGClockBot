@@ -341,6 +341,11 @@
 {%- endmacro %}
 
 {# The title of a group of the page: small and grey above its card; what stands at the other end comes from the caller. #}
+{# «پیش‌فرض» at the far end of a name, while its value is not the shipped one (DESIGN_SYSTEM.md §6-2, settings-defaults.js). #}
+{% macro default_button(name) -%}
+<button type="button" class="ds-mini" data-put-default hidden aria-label="برگشت «{{ name }}» به پیش‌فرض">پیش‌فرض</button>
+{%- endmacro %}
+
 {% macro group_head(text) -%}
 <header class="group-head"><h2 class="hub-group-title">{{ text }}</h2>{% if caller is defined %}{{ caller() }}{% endif %}</header>
 {%- endmacro %}

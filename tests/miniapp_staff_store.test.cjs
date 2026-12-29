@@ -37,7 +37,7 @@ const PAGES = {
   "child-plans/new": { item: null, categories: [], note: "گروه‌ها پیدا نشد", groups: [], permissions: [] },
   resellers: { items: [{ id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: null, sales: 5, state: "مسدود" }], total: 1, page: 1, has_more: false, sort: "s", sorts: [{ id: "s", label: "فروش" }] },
   "resellers/10": { id: 10, name: HOSTILE, tags: [], plan: HOSTILE, customers: 1, sales: 5, wallet: 0, is_payg: false, has_package: true, gigabytes: 0, users: 0, state: "مسدود", bot: "", pg_username: HOSTILE },
-  shortcuts: { limit: 2, chosen: [{ id: "plan", label: "پلن‌ها", path: "", place: 1 }], others: [{ id: "user", label: HOSTILE, path: "", place: 0 }, { id: "backup", label: "بکاپ", path: "/backup", place: 2 }] },
+  shortcuts: { limit: 2, default_keys: ["user"], chosen: [{ id: "plan", label: "پلن‌ها", path: "", place: 1 }], others: [{ id: "user", label: HOSTILE, path: "", place: 0 }, { id: "backup", label: "بکاپ", path: "/backup", place: 2 }] },
 };
 
 function me() {
@@ -433,6 +433,18 @@ test("the home shows the chosen shortcuts; a switch or an arrow is saved at once
   await act("staff-shortcut-pick", { "data-id": "plan" });
   assert.deepEqual(shortcutRows(sheet()), [["backup", true], ["user", false], ["plan", false]], "turned off, a row goes back to its own place");
   assert.deepEqual(posts().map(([, , body]) => Array.from(body.keys)), [["plan", "backup"], ["backup", "plan"], ["backup"]], "past the limit and past the top nothing is sent");
+});
+
+test("«پیش‌فرض» brings the first choice back, and is off while that is what is on", async () => {
+  const { act, posts, sheet } = await boot();
+  const isOff = () => /data-action="staff-shortcut-default" disabled/.test(sheet());
+  await act("staff-shortcuts");
+  assert.ok(!isOff());
+  await act("staff-shortcut-default");
+  assert.deepEqual(shortcutRows(sheet()), [["user", true], ["plan", false], ["backup", false]]);
+  assert.ok(isOff());
+  await act("staff-shortcut-default");
+  assert.deepEqual(posts().map(([, , body]) => Array.from(body.keys)), [["user"]], "a second tap has nothing to send");
 });
 
 test("a choice of shortcuts that was not saved goes back and says why", async () => {

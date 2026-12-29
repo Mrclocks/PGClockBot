@@ -10,12 +10,15 @@
   var list = form.querySelector("[data-shortcut-list]");
   var problem = form.querySelector("[data-shortcut-problem]");
   var most = Number(form.dataset.max);
+  var toDefault = form.querySelector("[data-shortcut-default]");
+  var shipped = form.dataset.shipped.split(",").filter(Boolean);
   var tiles = "";
   var turn = Promise.resolve();
   var asked = 0;
 
   function rows() { return Array.prototype.slice.call(list.children); }
   function box(row) { return row.querySelector("input"); }
+  function keyOf(row) { return box(row).value; }
   function chosen() { return rows().filter(function (row) { return box(row).checked; }); }
   function snapshot() { return { rows: rows(), on: chosen() }; }
 
@@ -25,6 +28,7 @@
   /** Arrows only where there is somewhere to go, and no switch to turn on past the limit. */
   function dress() {
     var on = chosen();
+    toDefault.disabled = on.map(keyOf).join(",") === shipped.join(",");
     rows().forEach(function (row) {
       var at = on.indexOf(row);
       box(row).disabled = at === -1 && on.length >= most;
@@ -50,14 +54,26 @@
     order.forEach(function (row) { row.style.transition = row.style.transform = ""; });
   }
 
+  /** The rows that are off, each in its own place. */
+  function waiting(on) {
+    return rows().filter(function (row) { return on.indexOf(row) === -1; }).sort(function (a, b) { return place(a) - place(b); });
+  }
+
   /** What is on stands first, the last one turned on at its end; the rest wait below in their own order. */
   function gather(changed) {
     var on = chosen().filter(function (row) { return row !== changed; });
     if (box(changed).checked) on.push(changed);
-    lay(on.concat(rows().filter(function (row) { return on.indexOf(row) === -1; })
-      .sort(function (a, b) { return place(a) - place(b); })));
+    lay(on.concat(waiting(on)));
     // Moving a node drops its focus.
     box(changed).focus({ preventScroll: true });
+  }
+
+  function putDefault() {
+    rows().forEach(function (row) { box(row).checked = shipped.indexOf(keyOf(row)) !== -1; });
+    var on = chosen().sort(function (a, b) { return shipped.indexOf(keyOf(a)) - shipped.indexOf(keyOf(b)); });
+    lay(on.concat(waiting(on)));
+    dress();
+    save();
   }
 
   function goBack() {
@@ -109,6 +125,7 @@
     return true;
   }
 
+  toDefault.addEventListener("click", putDefault);
   form.addEventListener("submit", function (event) { event.preventDefault(); });
   form.addEventListener("change", function (event) {
     gather(event.target.closest("[data-shortcut-row]"));

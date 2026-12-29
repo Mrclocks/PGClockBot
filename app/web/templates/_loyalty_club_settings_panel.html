@@ -33,7 +33,7 @@
     </div>
     {% set shown = [] %}{% for key in loyalty_submenu_active %}{% set _ = shown.append({'key': key, 'label': submenu_labels.get(key, key)}) %}{% endfor %}
     {% set hidden_items = [] %}{% for key in loyalty_submenu_pool %}{% set _ = hidden_items.append({'key': key, 'label': submenu_labels.get(key, key)}) %}{% endfor %}
-    {{ order_board('loyalty_submenu_order', loyalty_submenu_order, shown, hidden_items, 'دکمه‌های باشگاه در ربات', 'دکمه‌های پنهان', 'چیزی پنهان نیست', prefix='loyalty-') }}
+    {{ order_board('loyalty_submenu_order', loyalty_submenu_order, shown, hidden_items, 'دکمه‌های باشگاه در ربات', 'دکمه‌های پنهان', 'چیزی پنهان نیست', loyalty_submenu_default, prefix='loyalty-') }}
     <div class="actions sticky-actions">
       <button class="btn" type="submit">{{ icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
     </div>

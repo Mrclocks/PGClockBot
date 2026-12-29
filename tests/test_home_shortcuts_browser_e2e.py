@@ -112,6 +112,18 @@ class ShortcutWindowTests(BrowserTestCase):
     def rows(self) -> list[str]:
         return self.page.locator("[data-shortcut-row] input").evaluate_all("(boxes) => boxes.map((box) => box.value)")
 
+    def test_the_default_choice_comes_back_in_its_own_order(self) -> None:
+        button = self.page.locator("[data-shortcut-default]")
+        self.assertTrue(button.is_disabled())
+        self.switch("d")
+        self.switch("sale")
+        self.wait_for_tiles("user", "plan", "broadcast", "d")
+        button.evaluate("(b) => b.click()")
+        self.wait_for_tiles(*DEFAULT_KEYS)
+        self.assertEqual(self.saves[-1], list(DEFAULT_KEYS))
+        self.assertEqual(self.rows(), list(KEYS))
+        self.assertTrue(button.is_disabled())
+
     def test_what_is_on_stands_first_and_what_is_turned_off_returns_to_its_place(self) -> None:
         self.switch("d")
         self.switch("b")

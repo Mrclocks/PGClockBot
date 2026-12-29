@@ -1,5 +1,5 @@
 {% from "_list_input.html" import list_input %}
-{% from "macros.html" import setting_help, setting_guide_link, setting_guides %}
+{% from "macros.html" import setting_help, setting_guide_link, setting_guides, default_button %}
 {% from "_icons.html" import icon %}
 {% from "_upload_box.html" import upload_face %}
 {% set key = field[0] %}
@@ -8,6 +8,8 @@
 {% set help = field[3] if field|length > 3 else '' %}
 {% set options = field[4] if field|length > 4 else [] %}
 {% set val = values.get(key, '') %}
+{# The shipped text, for «پیش‌فرض» (settings-defaults.js); none for a setting that has no text to go back to. #}
+{% set shipped = setting_text_default(key) if setting_text_default is defined else none %}
 {# Full-span kinds + lone payment/text keys that look half-empty in a 2-col modal grid #}
 {% set full_kinds = ['textarea', 'image', 'toggle', 'btn_color', 'force_channels', 'connection_guides', 'payment_cards', 'payment_gateways', 'payment_crypto_wallets', 'crypto_asset_rates', 'psp_gateways'] %}
 {% set full_keys = [
@@ -226,7 +228,7 @@
   {{ list_input('s_' ~ key, label, val, kind='money' if key == 'wallet_topup_presets' else 'text', help=help, placeholder={'wallet_topup_presets': '50000', 'service_import_paths': '/sub', 'service_import_admins': 'admin'}.get(key, '')) }}
   {% elif kind == 'textarea' %}
   <label>{{ label }}
-    <textarea name="s_{{ key }}" rows="3"{% if key.startswith('terms_') %} data-empty-text="نوشته نشده"{% endif %}>{{ val }}</textarea>
+    <textarea name="s_{{ key }}" rows="3"{% if shipped is not none %} data-shipped="{{ shipped }}"{% endif %}{% if key.startswith('terms_') %} data-empty-text="نوشته نشده"{% endif %}>{{ val }}</textarea>
     {{ setting_help(help) }}
   </label>
   {% elif kind == 'number' %}
@@ -282,6 +284,12 @@
     />
     {{ setting_help(help) }}
   </label>
+  {% elif shipped is not none %}
+  <div class="form-field">
+    <span class="name-row"><label for="s-{{ key }}">{{ label }}</label>{{ default_button(label) }}</span>
+    <input name="s_{{ key }}" id="s-{{ key }}" value="{{ val }}" data-shipped="{{ shipped }}" />
+    {{ setting_help(help) }}
+  </div>
   {% else %}
   <label>{{ label }}
     <input name="s_{{ key }}" value="{{ val }}" />

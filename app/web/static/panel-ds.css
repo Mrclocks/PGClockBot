@@ -283,6 +283,11 @@
 .ds .ds-count-foot > :last-child { flex: none; }
 .ds .ds-count-foot > .is-full { color: var(--danger-text); }
 .ds .ds-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--lbl-h); }
+/* A name with «پیش‌فرض» at its far end: the button hangs into the gaps around the line, so nothing moves when it comes or goes. */
+.ds .name-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-width: 0; }
+.ds .name-row > :first-child { flex: 1 1 auto; min-width: 0; margin: 0; }
+.ds [data-put-default] { flex: none; margin-block: calc(-1 * var(--space-1)); }
+.ds .group-head:has(> [data-put-default]) { min-height: 0; }
 .ds .ds-req { color: var(--destructive-fg); font-weight: 700; }
 .ds .ds-unit { position: relative; display: block; }
 /* The unit sits inside the field on its left; the number starts from the right edge, like the text around it, so it

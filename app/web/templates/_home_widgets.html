@@ -111,7 +111,7 @@
 {% macro shortcut_window(shortcuts) -%}
 {%- if shortcuts and (shortcuts.chosen or shortcuts.others) %}
 {% call ds_modal('modal-home-shortcuts', 'edit', 'میان‌برها') %}
-<form class="ds-body" method="post" action="/home/shortcuts" data-home-shortcuts data-saves-itself data-max="{{ shortcuts.limit }}">
+<form class="ds-body" method="post" action="/home/shortcuts" data-home-shortcuts data-saves-itself data-max="{{ shortcuts.limit }}" data-shipped="{{ shortcuts.default_keys | join(',') }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <p class="ds-note" data-tone="warn" role="alert" data-shortcut-problem hidden>{{ ico('info') }}<span></span></p>
   <p class="muted shortcut-help">تا {{ shortcuts.limit | num }} میان‌بر، فقط برای خودتان. روشن‌ها بالا می‌آیند و هر تغییر همان لحظه ذخیره می‌شود.</p>
@@ -127,6 +127,9 @@
     </div>
     {%- endfor %}
   </div>
+  <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
+    <button type="button" class="btn btn-ghost" data-shortcut-default>{{ icon('refresh', 'btn-ico') }}پیش‌فرض</button>
+  </div></div>
 </form>
 {% endcall %}
 <script src="/static/home-shortcuts.js?v={{ asset_v('home-shortcuts.js') if asset_v is defined else app_version }}" defer{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

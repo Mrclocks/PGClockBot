@@ -60,7 +60,8 @@ async def shortcut_choice(session: AsyncSession, who: MiniStaff) -> dict[str, An
         # ``place`` is where a row goes back to when it is turned off.
         return [{**item, "place": places[item["id"]]} for item in shortcut_items(shortcuts)]
 
-    return {"chosen": rows(found.chosen), "others": rows(found.others), "limit": MAX_SHORTCUTS}
+    return {"chosen": rows(found.chosen), "others": rows(found.others), "limit": MAX_SHORTCUTS,
+            "default_keys": list(found.default_keys)}
 
 
 async def choose_shortcuts(session: AsyncSession, who: MiniStaff, keys: Iterable[str]) -> None:

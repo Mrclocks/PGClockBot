@@ -213,7 +213,8 @@
     /* The same glass as the dashboard's shapes and the bottom bar: the title and every button after it. */
     .page-head[data-page-head="capsule"] > .page-head-main,
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
-    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions, .page-more, .page-more > form) > .btn {
+    .page-head[data-page-head="capsule"] > .page-head-actions > .page-more > form > .btn,
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions, .page-more) > .btn {
       box-sizing: border-box;
       border: var(--dock-line) solid var(--dock-glass-line);
       background: var(--dock-glass-bg);
@@ -289,7 +290,8 @@
     }
     .page-head[data-page-head="capsule"] .btn > .act-ico { display: inline-block; flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
-    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions, .page-more, .page-more > form) > .btn {
+    .page-head[data-page-head="capsule"] > .page-head-actions > .page-more > form > .btn,
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions, .page-more) > .btn {
       box-sizing: border-box;
       height: var(--dock-h);
       min-height: 0;

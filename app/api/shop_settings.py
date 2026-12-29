@@ -21,6 +21,7 @@ from app.api.safe_next import safe_internal_next
 from app.services.gateway_enable_checks import payment_tab_error
 from app.services.image_signatures import matches_image_extension
 from app.services.blupal_webhook import webhook_url as blupal_webhook_url
+from app.services.setting_defaults import RESET_QUESTIONS
 from app.services.variza_webhook import webhook_url as variza_webhook_url
 from app.services.resellers import (
     RESELLER_SETTINGS_TABS,
@@ -79,7 +80,6 @@ from app.services.users import (
     PLAN_SCOPE_KEYS,
     PLATFORM_ONLY_SETTING_GROUPS,
     PLATFORM_ONLY_SETTING_KEYS,
-    RESETTABLE_SETTINGS_TABS,
     SECRET_KEYS,
     TAB_SETTING_GROUPS,
     TOGGLE_KEYS,
@@ -175,7 +175,8 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                         "required": False,
                     }
                 )
-        return {"items": items, "pool": pool, "order_csv": ",".join(order), "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS,
+        return {"items": items, "pool": pool, "order_csv": ",".join(order), "default_order": [*DEFAULT_ACTIVE_MENU_ORDER, CHILD_ITEM],
+                "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS,
                 "child_item_means": TEXT_CHILD_MEANS if CHILD_ITEM in catalog else ""}
 
     def _rid(staff: dict) -> int | None:
@@ -298,7 +299,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
             "saved_msg": request.query_params.get("msg") or "",
             "shop_mode": True,
             "settings_base": "/shop-settings",
-            "reset_tabs": RESETTABLE_SETTINGS_TABS,
+            "reset_question": RESET_QUESTIONS.get(tab, ""),
             "profile": profile,
         }
         # Single flash above page title (base.html)
@@ -494,7 +495,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
 
             await set_settings_bulk(session, default_menu_layout_settings(for_shop=True), reseller_id=rid)
             return _redirect_after_save(request, "/shop-settings?tab=menu", msg="چیدمان منو به پیش‌فرض برگشت.")
-        if form.get("reset_defaults") and tab in RESETTABLE_SETTINGS_TABS:
+        if form.get("reset_defaults") and tab in RESET_QUESTIONS:
             await set_settings_bulk(session, default_values_for_keys(known), reseller_id=rid)
             return _redirect_after_save(
                 request, f"/shop-settings?tab={tab}", msg="متن‌ها و رنگ‌های این بخش به پیش‌فرض برگشت."
