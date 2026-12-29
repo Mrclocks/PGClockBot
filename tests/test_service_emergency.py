@@ -22,6 +22,7 @@ from app.db.models import (
     UserService,
     WalletTransaction,
 )
+from app.services.panel_sidebar_cache import invalidate_sidebar_counts
 from app.services.pasarguard import PasarGuardError
 from app.services.service_emergency import (
     STATUS_APPLIED,
@@ -271,6 +272,9 @@ class EmergencyPlacementTests(unittest.TestCase):
 class EmergencyPageTests(RoutesHarness):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
+        # The sidebar cache outlives each test database and determines the waiting tab URL.
+        invalidate_sidebar_counts()
+        self.addCleanup(invalidate_sidebar_counts)
         self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
         async with self.Session() as session:
             session.add_all([BotUser(id=1, telegram_id=1001, referral_code="c1", full_name="<b>x</b>"),
