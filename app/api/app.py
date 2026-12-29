@@ -93,6 +93,8 @@ from app.api.ticket_canned_pages import register_ticket_canned_pages
 from app.api.tools_pages import register_tools_pages
 from app.api.trial_reset_pages import register_trial_reset_pages
 from app.api.trial_users_pages import register_trial_users_pages
+from app.api.old_link_pages import register_old_link_routes
+from app.api.old_links_settings_pages import register_old_links_settings
 from app.api.update_routes import register_update_routes
 from app.api.user_list_pages import register_user_list_pages
 from app.api.web_login import LoginFinisher, register_login_step_pages
@@ -1918,6 +1920,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_notify_bot_pages(app, get_db=get_db, require_admin=require_admin)
 
     register_platform_settings_pages(app, render=render, get_db=get_db, require_admin=require_admin)
+
+    register_old_links_settings(app, get_db=get_db, require_admin=require_admin)
+    register_old_link_routes(app, get_db=get_db)
 
     # Outermost, so no other middleware ever sees a compressed body.
     from starlette.middleware.gzip import GZipMiddleware

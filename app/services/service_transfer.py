@@ -38,7 +38,7 @@ from app.services.service_freeze import (
 from app.services.service_preferences import owner_reset_values
 from app.services.service_scope import service_shop_id
 from app.services.service_hold_guard import SERVICE_HELD_REFUSAL, is_service_admin_held
-from app.services.subscription_link_store import LinkScope, link_after_revoke, save_links
+from app.services.subscription_link_store import LinkScope, forget_old_links, link_after_revoke, save_links
 from app.services.service_transfer_settings import (
     DONE_ACTION,
     PERIOD,
@@ -282,6 +282,8 @@ async def rotate_subscription_link(session: AsyncSession, service: UserService, 
     link = await link_after_revoke(pg, int(service.pg_user_id), user)
     if link is not None:
         await save_links(session, {int(service.pg_user_id): link}, scope=LinkScope(shop_id=shop_id))
+    else:
+        await forget_old_links(session, [int(service.pg_user_id)], scope=LinkScope(shop_id=shop_id))
     await session.execute(
         update(ServiceTransfer).where(ServiceTransfer.id == int(transfer_id))
         .values(link_rotation_pending=False).execution_options(synchronize_session=False)

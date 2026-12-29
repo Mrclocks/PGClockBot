@@ -18,11 +18,23 @@ from sqlalchemy import func, select
 
 from app.api import setup_migration_pages
 from app.api.app import create_api_app
-from app.db.models import BotUser
+from app.db.models import BotUser, Setting, ShopWallet
 from app.services import setup_wizard
-from app.services.bot_migration import progress, runner, transfer
+from app.services.bot_migration import progress, runner, shop_files, transfer
+from app.services.bot_migration.writer import APPROVE_KEY
 from app.services.pasarguard import PasarGuardError
-from tests.bot_migration_support import MAIN_TOKEN, OWNER, PANEL_URL, FakePanel, dump, mirza_tables, write_mirza_archive
+from tests.bot_migration_support import (
+    MAIN_TOKEN,
+    OWNER,
+    PANEL_URL,
+    REP,
+    SHOP_BUYER,
+    FakePanel,
+    dump,
+    mirza_tables,
+    write_mirza_archive,
+    write_zip,
+)
 from tests.postgres_support import PostgresTestCase
 
 PAGE = "/setup/migrate"
@@ -51,15 +63,16 @@ class WizardCase(PostgresTestCase):
         self.export = write_mirza_archive(Path(folder.name) / "export.tar.gz")
         self.values: dict[str, str] = dict(CONNECTED)
         self.panel = FakePanel("buyer_1", "shop_1")
+        self.is_old_bot_on = False
         self._start_patches(Path(folder.name))
         self.app = create_api_app()
         self.client = self.browser("127.0.0.1")
         self.addAsyncCleanup(runner.wait_until_idle)
 
     def _start_patches(self, root: Path) -> None:
-        files = {name: self.folder / getattr(progress, name).name for name in ("BUNDLE_FILE", "STATE_FILE", "IDENTITY_FILE", "REPORT_FILE")}
+        files = {name: self.folder / getattr(progress, name).name for name in ("BUNDLE_FILE", "STATE_FILE", "IDENTITY_FILE", "REPORT_FILE", "SHOP_WALLETS_FILE")}
         patches = [patch.object(module, "FOLDER", self.folder) for module in (progress, runner)]
-        for module in (progress, runner, setup_migration_pages):
+        for module in (progress, runner, setup_migration_pages, shop_files):
             patches += [patch.object(module, name, path) for name, path in files.items() if hasattr(module, name)]
         patches += [
             patch.object(transfer, "TRANSFER_FILE", self.folder / "transfer.json"),
@@ -67,6 +80,7 @@ class WizardCase(PostgresTestCase):
             patch.object(setup_wizard, "SETUP_GATE_FILE", root / "gate"),
             patch.object(setup_wizard, "SETUP_ENTRY_FILE", root / "entry"),
             patch.object(runner, "SessionLocal", self.Session), patch.object(runner, "get_pg", lambda: self.panel),
+            patch.object(runner, "old_bot_listens", AsyncMock(side_effect=lambda _token: self.is_old_bot_on)),
             patch.object(runner, "reset_pg"), patch.object(runner, "ensure_web_secret", return_value="secret"),
             patch.object(runner, "get_settings", return_value=MagicMock(pg_base_url=PANEL_URL)),
             patch.object(progress, "current_setup_values", side_effect=lambda: dict(self.values)),
@@ -127,6 +141,82 @@ class WizardFlowTests(WizardCase):
         report = await self.client.get(f"{PAGE}/report")
         self.assertIn("gone_1", report.content.decode("utf-8-sig"))
 
+    async def shop_file(self, representative: object, files: dict[str, str]) -> str:
+        path = write_zip(self.folder.parent / "shop.zip", files)
+        response = await self.client.post(
+            f"{PAGE}/shop-file", data={"representative": str(representative)}, files={"file": ("shop.zip", path.read_bytes())},
+        )
+        return response.headers["location"]
+
+    async def test_a_backup_of_one_representatives_bot_goes_to_the_one_the_operator_picks(self) -> None:
+        write_zip(self.export, {"database.sql": dump(mirza_tables()), "pgclock_source.json": '{"bot_stopped": true}'})
+        await self.upload()
+        self.assertIn("@RepShopBot", (await self.client.get(PAGE)).text)
+        wallet = {f"data/{SHOP_BUYER}/{SHOP_BUYER}.json": '{"Balance": 15000}'}
+        self.assertIn("err=", await self.shop_file(OWNER, wallet), "not a representative without wallets")
+        self.assertIn("err=", await self.shop_file(REP, {"product.json": "{}"}), "a file without wallets")
+        self.assertIn("err=", await self.shop_file(REP, {f"data/{SHOP_BUYER}/{SHOP_BUYER}.json": "broken"}))
+        two = {f"{bot}/data/{SHOP_BUYER}/{SHOP_BUYER}.json": '{"Balance": 1}' for bot in ("a", "b")}
+        self.assertIn("err=", await self.shop_file(REP, two), "backups of two bots in one file")
+        self.assertIn("ok=", await self.shop_file(REP, wallet))
+        self.assertNotIn("setup-migrate-shops", (await self.client.get(PAGE)).text)
+
+        state = await self.check(gb_price="2000")
+        self.assertNotIn("shop_balances_missing", {issue["kind"] for issue in state["issues"]})
+        await self.client.post(f"{PAGE}/start", data={"confirm": "1"})
+        await runner.wait_until_idle()
+        self.assertEqual(progress.load_state()["result"]["balance_total"], 711000)
+        async with self.Session() as session:
+            self.assertEqual(await session.scalar(select(ShopWallet.balance)), 15000)
+        self.assertFalse((self.folder / "shop_wallets.json").exists())
+
+    async def test_representatives_are_approved_by_themselves_only_when_the_operator_asks(self) -> None:
+        await self.upload()
+        self.assertFalse((await self.check(gb_price="2000"))["preview"]["approve_representatives"])
+        state = await self.check(gb_price="2000", approve_representatives="1")
+        self.assertTrue(state["preview"]["approve_representatives"])
+        await self.client.post(f"{PAGE}/start", data={"confirm": "1"})
+        await runner.wait_until_idle()
+        async with self.Session() as session:
+            waiting = json.loads(await session.scalar(select(Setting.value).where(Setting.key == APPROVE_KEY)))
+        self.assertEqual(len(waiting), 2)
+
+    async def test_a_test_export_is_named_as_one(self) -> None:
+        for stopped, shown in ((False, True), (True, False)):
+            files = {"database.sql": dump(mirza_tables()), "pgclock_source.json": json.dumps({"bot_stopped": stopped})}
+            write_zip(self.export, files)
+            await self.upload()
+            with self.subTest(stopped=stopped):
+                self.assertEqual("این خروجی آزمایشی است" in (await self.client.get(PAGE)).text, shown)
+
+    async def start(self, **form: object) -> str:
+        response = await self.client.post(f"{PAGE}/start", data={"confirm": "1", **form})
+        await runner.wait_until_idle()
+        return response.headers["location"]
+
+    async def test_only_an_export_of_a_stopped_bot_is_imported(self) -> None:
+        write_zip(self.export, {"database.sql": dump(mirza_tables()), "pgclock_source.json": '{"bot_stopped": false}'})
+        await self.upload()
+        await self.check(gb_price="2000")
+        self.assertNotIn("setup-migrate-start", (await self.client.get(PAGE)).text)
+        self.assertIn("err=", await self.start(confirm_stopped="1"))
+        write_zip(self.export, {"database.sql": dump(mirza_tables())})
+        await self.upload()
+        await self.check(gb_price="2000")
+        self.assertIn("setup-migrate-stopped", (await self.client.get(PAGE)).text)
+        self.assertIn("err=", await self.start(), "the file does not say that the bot was stopped")
+        self.assertEqual(await self.people(), 0)
+        self.assertEqual(await self.start(confirm_stopped="1"), PAGE)
+        self.assertEqual(await self.people(), 6)
+
+    async def test_an_old_bot_that_still_receives_messages_stops_the_import(self) -> None:
+        await self.upload()
+        await self.check(gb_price="2000")
+        self.is_old_bot_on = True
+        await self.start()
+        state = progress.load_state()
+        self.assertEqual((state["phase"], state["error"], await self.people()), ("ready", runner.STILL_ON, 0))
+
     async def test_an_import_needs_the_confirmation_and_a_finished_check(self) -> None:
         await self.upload()
         early = await self.client.post(f"{PAGE}/start", data={"confirm": "1"})
@@ -151,6 +241,18 @@ class WizardFlowTests(WizardCase):
         self.assertEqual(state["phase"], "uploaded")
         self.assertTrue(state["error"])
         self.assertEqual((await self.check(gb_price="2000"))["phase"], "ready")
+
+    async def test_a_panel_that_goes_away_during_the_import_leaves_nothing_and_can_be_retried(self) -> None:
+        await self.upload()
+        await self.check(gb_price="2000")
+        with patch.object(self.panel, "get_users", AsyncMock(side_effect=PasarGuardError("gone", status_code=503))):
+            await self.client.post(f"{PAGE}/start", data={"confirm": "1"})
+            await runner.wait_until_idle()
+        state = progress.load_state()
+        self.assertEqual((state["phase"], bool(state["error"]), await self.people()), ("ready", True, 0))
+        await self.client.post(f"{PAGE}/start", data={"confirm": "1"})
+        await runner.wait_until_idle()
+        self.assertEqual((progress.load_state()["phase"], await self.people()), ("done", 6))
 
     async def test_a_step_cut_off_by_a_restart_can_be_started_again(self) -> None:
         await self.upload()

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -15,6 +16,7 @@ from app.services.numbers import normalize_digits, normalize_number_text, to_fa_
 
 MAX_MONEY = 2**31 - 1
 MAX_TELEGRAM_ID = 2**52
+BOT_TOKEN = re.compile(r"\d{6,12}:[A-Za-z0-9_-]{30,50}")
 _FIRST_PLAUSIBLE_YEAR = 2015
 _MILLISECONDS = 10**11
 _DATE = re.compile(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?")
@@ -44,24 +46,30 @@ class SourceService:
     panel_code: str
     panel_user_id: int | None = None
     product_name: str = ""
-    product_code: str | None = None
+    # What was sold, to tell plans of one name apart; None = the old bot does not say, 0 = unlimited.
+    volume_gb: float | None = None
+    duration_days: int | None = None
+    price: int | None = None
     created_at: datetime | None = None
     shop_owner_id: int | None = None
     is_trial: bool = False
     # The source bot marked it as removed or refunded, so it is not expected on the panel.
     is_removed: bool = False
+    # Its id in the old bot's own subscription links; "" = that bot has none.
+    link_id: str = ""
 
 
 @dataclass(slots=True)
 class SourceOrder:
     ref: str
-    kind: str  # purchase | renewal | addon
+    kind: str  # purchase | renewal | addon | unpriced (a purchase whose price nobody kept)
     owner_id: int
     amount: int
     at: datetime | None
     service_ref: str | None = None
     product_name: str = ""
     shop_owner_id: int | None = None
+    is_refunded: bool = False
 
 
 @dataclass(slots=True)
@@ -70,6 +78,7 @@ class SourceTopup:
     owner_id: int
     amount: int
     at: datetime | None
+    method: str  # a value of PaymentMethod
     shop_owner_id: int | None = None
 
 
@@ -81,10 +90,13 @@ class SourcePlan:
     duration_days: int
     data_limit_gb: float | None
     group_ids: list[int] = field(default_factory=list)
-    panel_code: str | None = None  # None = sold on every panel
-    category: str | None = None
-    device_limit: int = 0
+    panel_codes: frozenset[str] | None = None  # None = sold on every panel
+    categories: tuple[str, ...] = ()
+    device_limit: int = 0  # devices the panel lets connect (HWID); 0 = the old bot set none
     is_active: bool = True
+    # Why a plan the old bot sold must stay off here; empty = nothing special.
+    off_reason: str = ""
+    is_for_representatives: bool = False
     resets_volume: bool = False
 
 
@@ -93,8 +105,10 @@ class SourcePanel:
     code: str
     name: str
     url: str
-    kind: str
+    kind: str  # the panel software in lower case; "" = the old bot does not say
     group_ids: list[int] = field(default_factory=list)
+    # The old bot gave customers a link on its own domain instead of the panel's.
+    has_bot_links: bool = False
 
 
 @dataclass(slots=True)
@@ -104,6 +118,13 @@ class SourceRepresentative:
     credit_limit: int = 0
     gb_price: int = 0
     bot_username: str | None = None
+    # Sign-in of that bot; connected again once the owner approved the representative. Never logged or shown.
+    bot_token: str = field(default="", repr=False)
+    expires_at: datetime | None = None
+    # Why the owner should look before approving (suspended, expired, …); empty = nothing special.
+    hold_reason: str = ""
+    # Its bot's wallets are kept in files, and the export did not have them.
+    lacks_wallets: bool = False
     # Wallets of the customers of the representative's own bot: Telegram id -> balance.
     shop_balances: dict[int, int] = field(default_factory=dict)
     # Panel users the representative made for people the bot does not know: (panel code, panel user id).
@@ -122,6 +143,14 @@ class SourceCode:
     used_count: int = 0
     expires_at: datetime | None = None
     first_purchase_only: bool = False
+    max_uses_per_user: int | None = None
+    purchase_types: frozenset[str] = frozenset()  # keys of gift_codes.PURCHASE_TYPES; empty = all
+    # What a discount is limited to; None = no such limit.
+    plan_codes: frozenset[str] | None = None
+    panel_codes: frozenset[str] | None = None
+    categories: frozenset[str] | None = None
+    # Who used it and when, one entry per use.
+    uses: list[tuple[int, datetime | None]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -132,11 +161,15 @@ class SourceCard:
 
 @dataclass(slots=True)
 class Issue:
-    """One thing that did not move by itself; a row of the downloadable report."""
+    """One thing that did not move by itself; a row of the downloadable report.
+
+    ``count`` is how many rows of the old bot it stands for.
+    """
 
     kind: str
     subject: str
     detail: str
+    count: int = 1
 
 
 @dataclass(slots=True)
@@ -151,10 +184,26 @@ class SourceData:
     representatives: dict[int, SourceRepresentative] = field(default_factory=dict)
     codes: list[SourceCode] = field(default_factory=list)
     cards: list[SourceCard] = field(default_factory=list)
+    link_domain: str = ""  # where the old bot's own subscription links open
     issues: list[Issue] = field(default_factory=list)
+    _left_out: Counter[tuple[str, str]] = field(default_factory=Counter)
 
     def report(self, kind: str, subject: object, detail: str) -> None:
         self.issues.append(Issue(kind, str(subject), detail))
+
+    def report_many(self, kind: str, count: int, detail: str) -> None:
+        """One line for ``count`` rows of the same sort; nothing for zero."""
+        if count > 0:
+            self.issues.append(Issue(kind, str(count), detail, count))
+
+    def leave_out(self, kind: str, detail: str) -> None:
+        """Count a row that does not move, so no row disappears without a word; ``report_left_out`` lists the sums."""
+        self._left_out[(kind, detail)] += 1
+
+    def report_left_out(self) -> None:
+        for (kind, detail), count in self._left_out.items():
+            self.report_many(kind, count, detail)
+        self._left_out.clear()
 
 
 def clean(raw: object, *, limit: int = 255) -> str:
@@ -240,6 +289,12 @@ def json_value(raw: object) -> Any:
 def json_object(raw: object) -> dict[str, Any]:
     value = json_value(raw)
     return value if isinstance(value, dict) else {}
+
+
+def comma_list(raw: object) -> tuple[str, ...]:
+    """The distinct texts of a comma-separated column, in order."""
+    parts = (clean(part) for part in clean(raw, limit=2000).split(","))
+    return tuple(dict.fromkeys(part for part in parts if part))
 
 
 def group_ids(raw: object) -> list[int]:
