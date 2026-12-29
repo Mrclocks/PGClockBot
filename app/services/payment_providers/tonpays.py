@@ -15,7 +15,6 @@ from urllib.parse import quote, urlparse
 import httpx
 
 from app.services.payment_providers.base import CheckoutRequest, CheckoutResult, VerifyResult
-from app.services.redact import redact
 from app.services.outbound_proxy import ProxyRoute, route_http_client
 
 logger = logging.getLogger(__name__)
@@ -30,7 +29,6 @@ _API_BASE = f"https://{_TONPAYS_HOST}/api/v1/invoices"
 # Only these provider statuses mean the money is actually settled.
 _COMPLETED_STATUSES = frozenset({"completed"})
 _ORDER_ID_MAX_LENGTH = 20
-# Payment links TonPays hands out: its web page or its Telegram invoice bot.
 _CUSTOMER_UNAVAILABLE = "درگاه پرداخت در دسترس نیست؛ لطفاً بعداً تلاش کنید."
 _CUSTOMER_REQUEST_FAILED = "درخواست پرداخت ناموفق بود؛ لطفاً مجدداً تلاش کنید."
 _CUSTOMER_BAD_RESPONSE = "پاسخ نامعتبر از درگاه پرداخت دریافت شد."
@@ -41,7 +39,6 @@ _CUSTOMER_WRONG_INVOICE = "شناسه فاکتور با تسویه مطابقت 
 _CUSTOMER_INVALID_SIGNATURE = "امضای وب\u200cهوک نامعتبر است."
 _CUSTOMER_INVALID_PAYLOAD = "بدنه وب\u200cهوک نامعتبر است."
 
-_body_limit = 300
 _client: httpx.AsyncClient | None = None
 
 
@@ -60,18 +57,38 @@ async def close_client() -> None:
     _client = None
 
 
-def _snippet(text: object, *, limit: int = _body_limit, secrets: tuple[str, ...] = ()) -> str:
-    raw = "" if text is None else str(text)
-    raw = re.sub(r"<[^>]+>", "", raw)
-    for secret in secrets:
-        value = (secret or "").strip()
-        if len(value) >= 4:
-            raw = raw.replace(value, "<redacted>")
-    return redact(raw, limit=limit)
+def _log_failed(phase: str, response: httpx.Response) -> None:
+    # Provider messages and private checkout URLs must never reach application logs.
+    try:
+        body = response.json()
+    except ValueError:
+        body = {}
+    code = body.get("code") if isinstance(body, dict) else None
+    known = (
+        "invalid_api_key",
+        "not_authenticated",
+        "merchant_not_approved",
+        "merchant_suspended",
+        "merchant_inactive",
+        "account_banned",
+        "validation_failed",
+        "order_id_already_used",
+        "amount_below_minimum",
+        "amount_above_maximum",
+        "invoice_creation_disabled",
+        "payment_card_unavailable",
+        "not_found",
+        "rate_limited",
+    )
+    logger.warning(
+        "TonPays %s failed HTTP %s code=%s", phase, response.status_code, code if code in known else "unknown"
+    )
 
 
 def _safe_int(value: Any, *, field: str) -> int:
     if isinstance(value, bool) or value is None:
+        raise ValueError(f"{field} must be an integer")
+    if isinstance(value, str) and not re.fullmatch(r"[0-9]+", value.strip()):
         raise ValueError(f"{field} must be an integer")
     if isinstance(value, float) and not value.is_integer():
         raise ValueError(f"{field} must be an integer")
@@ -101,6 +118,7 @@ def _checkout_url(data: dict[str, Any], ref: str) -> str:
     bot = data.get("bot_invoice_url")
     if bot == f"https://t.me/TonPaysInvoiceApp?start={ref}":
         return bot
+    logger.warning("TonPays create: no trusted payment link matching invoice")
     raise ValueError(_CUSTOMER_BAD_RESPONSE)
 
 
@@ -109,24 +127,29 @@ def _v2_data(response: dict[str, Any]) -> dict[str, Any]:
     return data if response.get("success") is True and isinstance(data, dict) else {}
 
 
+def _rial(data: dict[str, Any], field: str) -> int | None:
+    try:
+        return _safe_int(data.get(field), field=field)
+    except ValueError:
+        logger.warning("TonPays invalid integer field: %s", field)
+        return None
+
+
 def _matches_amount(data: dict[str, Any], toman: int) -> bool:
-    return data.get("currency") == "IRR" and type(data.get("amount")) is int and data["amount"] == toman * 10
+    return data.get("currency") == "IRR" and _rial(data, "amount") == toman * 10
 
 
 def _verify_v2(data: dict[str, Any], ref: str, order: str | int | None, toman: int) -> VerifyResult:
     invoice = _v2_data(data)
+    if not invoice.get("status"):
+        logger.warning("TonPays verify: missing invoice status")
     if invoice.get("status") != "approved":
         return VerifyResult(False, ref, message=_CUSTOMER_NOT_PAID)
     if not order or invoice.get("order_id") != order or invoice.get("invoice_id") != ref:
         return VerifyResult(False, ref, message=_CUSTOMER_WRONG_INVOICE, review_reason="invoice_mismatch")
-    paid = invoice.get("paid_amount")
-    final = invoice.get("final_amount")
-    if (
-        not _matches_amount(invoice, toman)
-        or type(paid) is not int
-        or type(final) is not int
-        or not paid >= final >= toman * 10
-    ):
+    paid = _rial(invoice, "paid_amount")
+    final = _rial(invoice, "final_amount")
+    if not _matches_amount(invoice, toman) or paid is None or final is None or not paid >= final >= toman * 10:
         return VerifyResult(False, ref, message=_CUSTOMER_WRONG_AMOUNT, review_reason="amount_mismatch")
     return VerifyResult(True, ref, amount=toman, reference=ref, message="verified")
 
@@ -173,9 +196,6 @@ class TonPaysAdapter:
         self.api_key = (api_key or "").strip()
         self.webhook_secret = (webhook_secret or "").strip()
 
-    def _secrets(self, *extra: str) -> tuple[str, ...]:
-        return (self.api_key, self.webhook_secret, *(s for s in extra if s))
-
     @staticmethod
     def _headers(api_key: str) -> dict[str, str]:
         return {"X-API-Key": api_key, "Content-Type": "application/json"}
@@ -193,22 +213,26 @@ class TonPaysAdapter:
         try:
             resp = await _http().post(_INVOICES, json=payload, headers=self._headers(self.api_key))
         except httpx.HTTPError as exc:
-            raise ValueError(_CUSTOMER_NETWORK) from exc
+            logger.warning("TonPays create transport error: %s", type(exc).__name__)
+            raise ValueError(_CUSTOMER_NETWORK) from None
         if resp.status_code != 201:
-            logger.warning("TonPays creation failed HTTP %s", resp.status_code)
+            _log_failed("create", resp)
             raise ValueError(_CUSTOMER_REQUEST_FAILED)
         try:
             response = resp.json()
         except ValueError:
+            logger.warning("TonPays create: invalid JSON")
             raise ValueError(_CUSTOMER_BAD_RESPONSE) from None
         data = _v2_data(response) if isinstance(response, dict) else {}
         ref = data.get("invoice_id")
-        if (
-            not isinstance(ref, str)
-            or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", ref)
-            or data.get("order_id") != payload["order_id"]
-            or not _matches_amount(data, req.amount)
-        ):
+        if not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", ref):
+            logger.warning("TonPays create: missing or invalid invoice ID")
+            raise ValueError(_CUSTOMER_BAD_RESPONSE)
+        if data.get("order_id") != payload["order_id"]:
+            logger.warning("TonPays create: wrong order ID")
+            raise ValueError(_CUSTOMER_BAD_RESPONSE)
+        if not _matches_amount(data, req.amount):
+            logger.warning("TonPays create: wrong currency or amount")
             raise ValueError(_CUSTOMER_BAD_RESPONSE)
         return CheckoutResult(
             ref,
@@ -244,20 +268,17 @@ class TonPaysAdapter:
                 headers=self._headers(self.api_key),
             )
         except httpx.HTTPError as exc:
-            logger.warning(
-                "tonpays verify network error: %s",
-                _snippet(str(exc), secrets=self._secrets()),
-                extra={"provider": "tonpays", "event": "verify_network_error", "error": str(exc)[:200]},
-            )
+            logger.warning("TonPays verify transport error: %s", type(exc).__name__)
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_NETWORK)
         if resp.status_code >= 400:
-            logger.warning("TonPays inquiry failed HTTP %s", resp.status_code)
+            _log_failed("verify", resp)
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_REQUEST_FAILED)
         try:
-            data = resp.json() if resp.content else {}
+            data = resp.json()
         except ValueError:
-            return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
+            data = None
         if not isinstance(data, dict):
+            logger.warning("TonPays verify: invalid JSON object")
             return VerifyResult(ok=False, external_ref=invoice_ref, message=_CUSTOMER_BAD_RESPONSE)
 
         if not self.legacy:
@@ -286,7 +307,9 @@ class TonPaysAdapter:
 
         # request_amount is the order amount we sent; final_amount carries TonPays' unique
         # extra toman, so comparing it would send every paid invoice to review.
-        if "invoice_id" in result and result["invoice_id"] != invoice_ref:
+        returned = result.get("invoice_id")
+        returned_ref = "" if returned is None else str(returned).strip()
+        if returned_ref and returned_ref != invoice_ref:
             return VerifyResult(False, invoice_ref, message=_CUSTOMER_WRONG_INVOICE, review_reason="invoice_mismatch")
         paid_raw = result.get("request_amount")
         if paid_raw is None:

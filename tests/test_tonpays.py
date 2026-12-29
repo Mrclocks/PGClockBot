@@ -323,12 +323,12 @@ class TonPaysOrderIdTests(unittest.IsolatedAsyncioTestCase):
         with patch("app.services.payment_providers.tonpays._http", return_value=client):
             return await adapter.create_checkout(req)
 
-    async def _verify(self, data: dict, expected: str | None) -> object:
+    async def _verify(self, data: dict, expected: str | None, ref: str = "tp-777") -> object:
         client = httpx.AsyncClient(transport=httpx.MockTransport(lambda request: _response({"data": data})))
         adapter = TonPaysAdapter(api_key="key", legacy=True)
         with patch("app.services.payment_providers.tonpays._http", return_value=client):
             return await adapter.verify(
-                external_ref="tp-777", amount=70_000, callback_params={}, expected_invoice_id=expected
+                external_ref=ref, amount=70_000, callback_params={}, expected_invoice_id=expected
             )
 
     async def test_checkout_sends_our_order_id_and_keeps_the_gateway_invoice_id(self) -> None:
@@ -382,6 +382,14 @@ class TonPaysOrderIdTests(unittest.IsolatedAsyncioTestCase):
         result = await self._verify({**self.PAID, "order_id": "42-abcd1234"}, "42-abcd1234")
         self.assertTrue(result.ok)
 
+    async def test_legacy_invoice_id_normalization(self) -> None:
+        for value in (777, " 777 ", None, "", "   ", 778, 0, False):
+            with self.subTest(value=value):
+                result = await self._verify({**self.PAID, "invoice_id": value}, None, "777")
+                matches = value in (777, " 777 ", None, "", "   ")
+                self.assertEqual(result.ok, matches)
+                self.assertEqual(result.review_reason, "" if matches else "invoice_mismatch")
+
     async def test_different_legacy_invoice(self) -> None:
         result = await self._verify({**self.PAID, "invoice_id": "other"}, None)
         self.assertFalse(result.ok)
@@ -404,6 +412,39 @@ if __name__ == "__main__":
 
 
 class TonPaysV2Tests(unittest.IsolatedAsyncioTestCase):
+    async def test_creation_formats_and_private_logs(self) -> None:
+        adapter = TonPaysAdapter(api_key="private-key")
+        req = CheckoutRequest(1, 2, 70000, "IRT", "test", "https://bot.test/pay", "", {})
+        link = "https://pay.tonpays.org/i/TP-3SSCGYT3XR?t=private-token"
+        bot = "https://t.me/TonPaysInvoiceApp?start=TP-3SSCGYT3XR"
+
+        def respond(request: httpx.Request) -> httpx.Response:
+            if status == 403:
+                return _response({"code": "invalid_api_key", "message": "private-key " + link}, status)
+            return _response({"success": True, "data": {
+                "invoice_id": "TP-3SSCGYT3XR", "order_id": json.loads(request.content)["order_id"],
+                "currency": "IRR", "amount": amount, "web_invoice_url": web, "bot_invoice_url": telegram,
+            }}, status)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            with patch("app.services.payment_providers.tonpays._http", return_value=client):
+                status = 201
+                for amount, web, telegram in (("700000", link, bot), (700000.0, None, bot)):
+                    result = await adapter.create_checkout(req)
+                    self.assertEqual(result.checkout_url, web or telegram)
+                with self.assertLogs("app.services.payment_providers.tonpays", "WARNING") as logs:
+                    telegram = None
+                    for status, amount, web in (
+                        (403, 700000, link), (201, 700000.1, link), (201, 700000, link.replace("TP-", "other-")),
+                    ):
+                        with self.assertRaises(ValueError):
+                            await adapter.create_checkout(req)
+                messages = " ".join(logs.output)
+                self.assertIn("invalid_api_key", messages)
+                self.assertIn("no trusted payment link", messages)
+                self.assertNotIn("private-token", messages)
+                self.assertNotIn("private-key", messages)
+
     async def test_inquiry(self) -> None:
         invoice = {
             "status": "approved", "amount": 700000, "final_amount": 700370, "paid_amount": 700370,
@@ -417,17 +458,30 @@ class TonPaysV2Tests(unittest.IsolatedAsyncioTestCase):
 
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
             with patch("app.services.payment_providers.tonpays._http", return_value=client):
-                for change in (
-                    {}, {"invoice_id": "other"}, {"order_id": None}, {"order_id": "other"},
-                    {"amount": 70000}, {"amount": "700000"}, {"currency": "IRT"}, {"paid_amount": 700000},
-                    {"status": "need_action_less"}, {"status": "need_action_more"}, {"status": "processing"},
-                    {"status": "completed"}, {"status": "rejected"}, {"status": "expired"},
-                ):
+                cases = [
+                    ({}, True, ""),
+                    ({"amount": "700000", "paid_amount": 700370.0, "final_amount": "700370"}, True, ""),
+                    ({"amount": 700000.0}, True, ""),
+                    ({"invoice_id": "other"}, False, "invoice_mismatch"),
+                    ({"order_id": None}, False, "invoice_mismatch"),
+                    ({"order_id": "other"}, False, "invoice_mismatch"),
+                    ({"amount": 70000}, False, "amount_mismatch"),
+                    ({"amount": True}, False, "amount_mismatch"),
+                    ({"amount": "700_000"}, False, "amount_mismatch"),
+                    ({"currency": "IRT"}, False, "amount_mismatch"),
+                    ({"paid_amount": 700000}, False, "amount_mismatch"),
+                    ({"paid_amount": 700370.5}, False, "amount_mismatch"),
+                    ({"final_amount": None}, False, "amount_mismatch"),
+                ]
+                for state in ("need_action_less", "need_action_more", "processing", "completed", "rejected", "expired"):
+                    cases.append(({"status": state}, False, ""))
+                for change, ok, reason in cases:
                     with self.subTest(change=change):
                         current = {**invoice, **change}
                         result = await TonPaysAdapter(api_key="key").verify(
                             external_ref="TP-777", expected_invoice_id="o1", amount=70000, callback_params={}
                         )
-                        self.assertEqual(result.ok, not change)
+                        self.assertEqual(result.ok, ok)
+                        self.assertEqual(result.review_reason, reason)
                         if result.ok:
                             self.assertEqual(result.amount, 70000)
