@@ -1,7 +1,7 @@
 """Room for a category description of several lines.
 
-Revision ID: 0220_long_category_text
-Revises: 0219_wheel_free_spins_granted
+Revision ID: 0221_long_category_text
+Revises: 0220_old_service_links
 
 ``plan_categories.description`` becomes TEXT, like the description of a plan; its length is checked by the service.
 Idempotent. The downgrade keeps every row and the first 255 characters of a longer description.
@@ -14,8 +14,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0220_long_category_text"
-down_revision: Union[str, None] = "0219_wheel_free_spins_granted"
+revision: str = "0221_long_category_text"
+down_revision: Union[str, None] = "0220_old_service_links"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

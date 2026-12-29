@@ -69,7 +69,7 @@ class CategoryWindowTests(unittest.TestCase):
 
 class LongDescriptionMigrationTests(unittest.TestCase):
     def test_upgrade_twice_and_downgrade_keep_the_rows(self) -> None:
-        spec = importlib.util.spec_from_file_location("long_category_text", ROOT / "alembic/versions/0220_long_category_text.py")
+        spec = importlib.util.spec_from_file_location("long_category_text", ROOT / "alembic/versions/0221_long_category_text.py")
         migration = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(migration)
         engine = scoped_sync_engine()
