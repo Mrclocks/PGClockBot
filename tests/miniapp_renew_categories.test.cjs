@@ -71,6 +71,15 @@ test("a category lists its plans with their relation, and back returns to the ca
   assert.equal(calls.filter((u) => u.endsWith("/renewal-options")).length, 1, "the loaded choices are reused");
 });
 
+test("a long description is cut in the list and whole, with its lines, in the category", async () => {
+  const long = `خط اول\n${"x".repeat(900)}\nپایان`;
+  const [first, ...rest] = GROUPED.categories;
+  const { env, sheet } = await boot({ ...GROUPED, categories: [{ ...first, description: long }, ...rest] });
+  assert.ok(sheet().includes("خط اول\n") && sheet().includes("…") && !sheet().includes("پایان"));
+  env.mini.app.ACTIONS["renew-category"](trigger({ "data-id": 7, "data-cat": "10" }));
+  assert.ok(sheet().includes(long));
+});
+
 test("plans without a category are under «سایر»", async () => {
   const { env, sheet } = await boot(GROUPED);
   env.mini.app.ACTIONS["renew-category"](trigger({ "data-id": 7, "data-cat": "none" }));

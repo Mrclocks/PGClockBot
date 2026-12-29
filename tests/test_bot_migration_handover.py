@@ -47,11 +47,15 @@ class AdminPanel(FakePanel):
         return {"users": users[offset : offset + limit], "total": len(users)}
 
 
-class HandoverTests(PostgresTestCase):
+class HandoverCase(PostgresTestCase):
+    should_import = True
+
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
         shop_handover._retry_at.clear()
         self.panel = AdminPanel("buyer_1", "shop_1", "gone_1")
+        if not self.should_import:
+            return
         async with self.Session() as session:
             await write_plan(session, await plan_for(source(), self.panel), phone_secret=SECRET)
             self.rep_id = await session.scalar(select(BotUser.id).where(BotUser.telegram_id == REP))
@@ -69,6 +73,8 @@ class HandoverTests(PostgresTestCase):
                 await approve_application(session, application, reviewer_tg=1)
             return str(await session.scalar(select(ResellerProfile.pg_admin_username).where(ResellerProfile.user_id == self.rep_id)))
 
+
+class HandoverTests(HandoverCase):
     async def waiting(self) -> dict[str, list[int]]:
         async with self.Session() as session:
             return json.loads(await session.scalar(select(Setting.value).where(Setting.key == HANDOVER_KEY)))

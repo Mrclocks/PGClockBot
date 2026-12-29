@@ -9,16 +9,16 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-from sqlalchemy import Integer, String, Text, column, update, values
+from sqlalchemy import Integer, String, Text, column, delete, select, update, values
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import UserService
+from app.db.models import OldServiceLink, UserService
 from app.services.db_safe import rollback_quiet
 from app.services.panel_identity import still_on_panel
 from app.services.pasarguard import PasarGuardError, extract_sub_token, user_subscription_url
@@ -78,7 +78,7 @@ def _scope_clause(scope: LinkScope):
 
 
 async def save_links(session: AsyncSession, links: Mapping[int, PanelLink], *, scope: LinkScope) -> int:
-    """Write each panel user's link to its services in one statement; returns the rows changed."""
+    """Write each panel user's new link to its services and drop the older addresses; returns the rows changed."""
     if not links:
         return 0
     rows = values(
@@ -94,7 +94,19 @@ async def save_links(session: AsyncSession, links: Mapping[int, PanelLink], *, s
     if clause is not None:
         statement = statement.where(clause)
     result = await session.execute(statement)
+    await forget_old_links(session, links, scope=scope)
     return int(result.rowcount or 0)
+
+
+async def forget_old_links(session: AsyncSession, pg_user_ids: Iterable[int], *, scope: LinkScope) -> None:
+    """A revoked link must not live on through the address the service had in its old bot."""
+    services = select(UserService.id).where(UserService.pg_user_id.in_([int(pg_id) for pg_id in pg_user_ids]))
+    clause = _scope_clause(scope)
+    if clause is not None:
+        services = services.where(clause)
+    await session.execute(
+        delete(OldServiceLink).where(OldServiceLink.service_id.in_(services)).execution_options(synchronize_session=False)
+    )
 
 
 async def link_after_revoke(pg: Any, pg_user_id: int, revoke_response: object) -> PanelLink | None:
@@ -112,15 +124,21 @@ async def link_after_revoke(pg: Any, pg_user_id: int, revoke_response: object) -
         return None
 
 
-async def commit_links(session: AsyncSession | None, links: Mapping[int, PanelLink], *, scope: LinkScope) -> int:
+async def commit_links(
+    session: AsyncSession | None, links: Mapping[int, PanelLink], *, scope: LinkScope, unread: Iterable[int] = ()
+) -> int:
     """Save and commit the new links of revokes that already happened on the panel.
 
-    The revoke cannot be undone, so a failed write is logged and rolled back instead of raised.
+    ``unread`` are users whose link was revoked but whose new one could not be read. The revoke cannot be
+    undone, so a failed write is logged and rolled back instead of raised.
     """
-    if session is None or not links:
+    unread = list(unread)
+    if session is None or not (links or unread):
         return 0
     try:
         changed = await save_links(session, links, scope=scope)
+        if unread:
+            await forget_old_links(session, unread, scope=scope)
         await session.commit()
     except SQLAlchemyError:
         logger.warning("new subscription links not saved pg_users=%s", sorted(links), exc_info=True)
@@ -134,6 +152,6 @@ async def store_revoked_link(
 ) -> PanelLink | None:
     """After a revoke on the panel, save the new link on the user's services and commit."""
     link = await link_after_revoke(pg, pg_user_id, revoke_response)
-    if link is not None:
-        await commit_links(session, {int(pg_user_id): link}, scope=scope)
+    found = {int(pg_user_id): link} if link is not None else {}
+    await commit_links(session, found, scope=scope, unread=() if found else (int(pg_user_id),))
     return link

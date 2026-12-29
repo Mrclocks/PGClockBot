@@ -524,6 +524,15 @@ def _sudo_read_file(path: Path) -> bytes | None:
 
 
 def _copy_live_from_letsencrypt(name: str) -> str | None:
+    return _copy_lineage(name, LIVE_CERT, LIVE_KEY)
+
+
+def copy_lineage(domain: str, cert: Path, key: Path) -> bool:
+    """Copy the certificate this panel issued for ``domain`` to ``cert`` and ``key``."""
+    return _copy_lineage(f"pgclock-{normalize_domain(domain)}", cert, key) is not None
+
+
+def _copy_lineage(name: str, cert: Path, key: Path) -> str | None:
     live = Path("/etc/letsencrypt/live") / name
     fullchain = live / "fullchain.pem"
     privkey = live / "privkey.pem"
@@ -538,21 +547,21 @@ def _copy_live_from_letsencrypt(name: str) -> str | None:
         return None
     ensure_dirs()
     try:
-        shutil.copy2(fullchain, LIVE_CERT)
-        shutil.copy2(privkey, LIVE_KEY)
+        shutil.copy2(fullchain, cert)
+        shutil.copy2(privkey, key)
     except OSError:
         cert_bytes = _sudo_read_file(fullchain)
         key_bytes = _sudo_read_file(privkey)
         if not cert_bytes or not key_bytes:
             return None
-        LIVE_CERT.write_bytes(cert_bytes)
-        LIVE_KEY.write_bytes(key_bytes)
+        cert.write_bytes(cert_bytes)
+        key.write_bytes(key_bytes)
     try:
-        os.chmod(LIVE_KEY, 0o600)
-        os.chmod(LIVE_CERT, 0o644)
+        os.chmod(key, 0o600)
+        os.chmod(cert, 0o644)
     except OSError:
         pass
-    if not LIVE_CERT.is_file() or not LIVE_KEY.is_file():
+    if not cert.is_file() or not key.is_file():
         return None
     return str(live)
 

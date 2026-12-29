@@ -22,6 +22,7 @@ from app.bot.verbatim_input import NotVerbatimTextInput
 from app.db.models import BotUser, UserService
 from app.services.broadcast_failures import mark_reachable
 from app.services.formatting import service_card
+from app.services.referral_registration import referral_from_start_payload
 from app.services.referral_scope import is_referral_of_shop
 from app.services.share_links import PAYLOAD_KEY as SHARE_PAYLOAD_KEY, parse_share_payload
 from app.services.service_import_offer import is_offer_dismissed
@@ -219,7 +220,7 @@ async def cmd_start(
     # The typed /start goes with the next home, like a menu tap.
     note_throwaway(message)
     args = (command.args or "").strip()
-    if args.startswith("ref_"):
+    if referral_from_start_payload(args) is not None:
         await message.answer(
             # A referral made in another bot is not this shop's to confirm.
             "کد دعوت ثبت شد ✅" if is_referral_of_shop(db_user, reseller_owner_id) else "به ربات خوش آمدید."

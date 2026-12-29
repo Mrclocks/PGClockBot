@@ -416,6 +416,7 @@ async def bulk_pg_user_action(
     ids = parse_bulk_ids(user_ids)
     ok = fail = 0
     new_links: dict[int, PanelLink] = {}
+    unread_links: list[int] = []
 
     async def _load_user(uid: int) -> dict | None:
         if is_full_pg_owner(staff):
@@ -468,6 +469,8 @@ async def bulk_pg_user_action(
                 link = await link_after_revoke(pg, uid, await pg.revoke_sub_by_id(uid))
                 if link is not None:
                     new_links[uid] = link
+                else:
+                    unread_links.append(uid)
             elif action == "delete":
                 from app.services.bot_user_admin import (
                     detach_local_services_for_pg_user,
@@ -487,7 +490,7 @@ async def bulk_pg_user_action(
         except Exception:
             logger.debug("bulk pg user %s failed id=%s", action, uid, exc_info=True)
             fail += 1
-    await commit_links(session, new_links, scope=staff_link_scope(staff))
+    await commit_links(session, new_links, scope=staff_link_scope(staff), unread=unread_links)
     return ok, fail
 
 

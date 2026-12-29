@@ -28,6 +28,7 @@ from app.db.models import (
 from app.services.authz import authz_from_staff, can_shop
 from app.services.date_display import format_date
 from app.services.gift_plans import not_gift_order
+from app.services.moved_purchases import is_unpriced_purchase
 from app.services.numbers import to_fa_digits
 from app.services.shop_scope import is_platform_admin, shop_owner_id
 from app.services.staff_audit import StaffActor, add_staff_action
@@ -477,7 +478,7 @@ async def check_first_purchase(
                         OrderStatus.DELIVERED.value,
                     )
                 ),
-                Order.amount + Order.discount_amount > 0,
+                or_(Order.amount + Order.discount_amount > 0, is_unpriced_purchase()),
                 or_(Plan.is_trial.is_(False), Order.note.like("svc_addon:%")),
                 not_gift_order(),
             )
