@@ -158,6 +158,28 @@ class SettingsAutosaveTests(RoutesHarness):
         self.assertEqual(got["back"]["top"], got["start"]["top"])
         self.assertEqual(got["sent"], [shipped, "بخر"])
 
+    async def test_the_way_back_stands_in_the_field_and_waits_until_a_new_text_is_saved(self) -> None:
+        def steps(page: Page) -> dict:
+            changed, untouched = page.locator("[name=s_btn_shop]"), page.locator("[name=s_btn_wallet]")
+            inside = changed.evaluate("""(field) => { const box = field.getBoundingClientRect();
+              const way = field.parentNode.querySelector('[data-put-default]').getBoundingClientRect();
+              return { gaps: [way.top - box.top, box.bottom - way.bottom, way.left - box.left].map(Math.round),
+                clear: box.left + parseFloat(getComputedStyle(field).paddingLeft) - way.right }; }""")
+            untouched.fill("کیف")
+            typing = untouched.locator("xpath=..").locator("[data-put-default]").is_visible()
+            changed.fill(DEFAULT_SETTINGS["btn_shop"])
+            return {**inside, "typing": typing, "stays": changed.locator("xpath=..").locator("[data-put-default]").is_visible()}
+
+        async with async_sessionmaker(self.engine)() as session:
+            session.add(Setting(key="btn_shop", value="بخر"))
+            await session.commit()
+        clear_settings_cache()
+        got = await self.drive(steps, "/settings?tab=buttons")
+        self.assertEqual(len(set(got["gaps"])), 1, got["gaps"])
+        self.assertGreater(got["gaps"][0], 0)
+        self.assertGreaterEqual(got["clear"], 8, "a long text must end before the capsule")
+        self.assertEqual((got["typing"], got["stays"]), (False, True))
+
     async def test_a_long_text_shows_the_shipped_one_and_waits_for_save(self) -> None:
         def steps(page: Page) -> dict:
             page.evaluate(SERVER)
