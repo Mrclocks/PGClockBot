@@ -127,6 +127,13 @@ class ExportScriptTests(unittest.TestCase):
         self.assertNotIn("secrets_of_another_kind", (self.fake / "dumped").read_text(encoding="utf-8"))
         self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
 
+    def test_a_domain_the_bots_settings_tidy_in_a_second_line_is_still_read(self) -> None:
+        config = self.mirza() / "config.php"
+        with config.open("a", encoding="utf-8") as handle:
+            handle.write("$domainhosts                = rtrim(preg_replace('#^https?://#', '', $domainhosts), '/');\n")
+        self.assertEqual(self.run_script("--keep-running").returncode, 0)
+        self.assertEqual(self.exported().data.link_domain, "old.example.com")
+
     def test_what_is_sent_opens_with_the_code_and_only_with_it(self) -> None:
         self.mirza()
         code = "ab" * 32

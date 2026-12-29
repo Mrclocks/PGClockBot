@@ -59,7 +59,11 @@ done
 FOUND=()
 
 config_value() { # file, variable name: the quoted value of a PHP assignment
-  { grep -E "^[[:space:]]*\\\$$2[[:space:]]*=" "$1" || true; } | tail -n1 |
+  local lines quoted
+  lines="$(grep -E "^[[:space:]]*\\\$$2[[:space:]]*=" "$1" || true)"
+  # Faoxima tidies a value in a second line ($domainhosts = rtrim(...)); the text somebody typed is what counts.
+  quoted="$(grep -E "=[[:space:]]*['\"]" <<<"$lines" || true)"
+  tail -n1 <<<"${quoted:-$lines}" |
     sed -E "s/^[^=]*=[[:space:]]*//; t start; :start; s/^'([^']*)'.*$/\1/; t; s/^\"([^\"]*)\".*$/\1/; t; s/[[:space:]]*;.*$//"
 }
 
@@ -181,7 +185,7 @@ collect_files() {
   local stopped=false state domain=""
   state="$(state_of "$FOLDER")"
   [ -z "$state" ] || [ ! -e "$state/complete" ] || stopped=true
-  [ "$KIND" != web ] || domain="$(config_value "$FOLDER/config.php" domainhosts)"
+  [ "$KIND" = pasarguardbot ] || domain="$(config_value "$FOLDER/config.php" domainhosts)"
   printf '{"bot_token": %s, "bot_username": %s, "admin_ids": %s, "bot_stopped": %s, "exported_at": %s, "link_domain": %s}\n' \
     "$(json_text "$BOT_TOKEN")" "$(json_text "$BOT_NAME")" "$(json_text "$ADMINS")" "$stopped" "$EXPORTED_AT" "$(json_text "$domain")" \
     >"$WORK/files/pgclock_source.json"
