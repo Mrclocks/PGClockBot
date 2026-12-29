@@ -83,7 +83,12 @@ from app.services.miniapp_shop import (
 from app.services.miniapp_staff import StaffDenied, mini_staff
 from app.services.miniapp_staff_home import staff_nav, staff_work_counts
 from app.services.pasarguard import get_pg
-from app.services.service_live_info import fetch_subscription_info, service_info_error, validate_service_info
+from app.services.service_live_info import (
+    LINK_REFUSED_CODE,
+    fetch_subscription_info,
+    service_info_error,
+    validate_service_info,
+)
 from app.services.service_cancellations import CancellationOffer, cancellation_offer, request_cancellation
 from app.services.service_controls import service_controls
 from app.services.service_emergency import desk_policy, shows_button as emergency_shows_button
@@ -373,6 +378,14 @@ def _unavailable_service_row(svc: UserService) -> dict:
     }
 
 
+async def _service_info(svc: UserService) -> dict:
+    """The panel's answer for the link saved on the service right now."""
+    return await _fetch_pg_info(
+        _service_sub_token(svc), subscription_url=svc.subscription_url,
+        service_id=svc.id, expected_pg_user_id=getattr(svc, "pg_user_id", None),
+    )
+
+
 async def _fetch_service_infos(services: list[UserService]) -> list[dict | BaseException]:
     """Live info for each service with bounded panel concurrency and one overall deadline.
 
@@ -384,10 +397,7 @@ async def _fetch_service_infos(services: list[UserService]) -> list[dict | BaseE
 
     async def fetch(svc: UserService) -> dict:
         async with gate:
-            return await _fetch_pg_info(
-                _service_sub_token(svc), subscription_url=svc.subscription_url,
-                service_id=svc.id, expected_pg_user_id=getattr(svc, "pg_user_id", None),
-            )
+            return await _service_info(svc)
 
     tasks = [asyncio.create_task(fetch(svc)) for svc in services]
     if not tasks:
@@ -756,8 +766,9 @@ def register_miniapp_pages(app: FastAPI, *, render, get_db) -> None:
             session, await session.get(UserService, service_id), user, shop_id=shop_id, allow_held=True
         )
         await ensure_saved_link(session, svc)
-        info = await _fetch_pg_info(_service_sub_token(svc), subscription_url=svc.subscription_url, service_id=svc.id, expected_pg_user_id=svc.pg_user_id)
-        await refresh_saved_link(session, svc, info=info)
+        info = await _service_info(svc)
+        if await refresh_saved_link(session, svc, info=info) and info.get("error_code") == LINK_REFUSED_CODE:
+            info = await _service_info(svc)
         if info.get("status") and "expire" in info:
             from app.services.bot_user_admin import sync_service_quota_cache
             sync_service_quota_cache(svc, info=info)

@@ -91,3 +91,9 @@ class MiniAppServiceLinkTests(PostgresTestCase):
         page = await self.get("/api/mini/service/10", panel)
         self.assertEqual((page.status_code, page.json()["service"]["subscription_url"]), (200, SAVED))
         self.assertEqual(panel.reads, [])
+
+    async def test_a_link_revoked_on_the_panel_still_shows_the_service(self) -> None:
+        page = await self.get("/api/mini/service/10", Panel("https://old.example/sub", dead=("MINE",)))
+        row = page.json()["service"]
+        self.assertEqual((row["error"], row["status"], row["traffic_pct"]), (None, "active", 40))
+        self.assertEqual(row["subscription_url"], "https://old.example/sub/FRESH")
