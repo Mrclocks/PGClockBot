@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -132,11 +133,15 @@ class SourceCard:
 
 @dataclass(slots=True)
 class Issue:
-    """One thing that did not move by itself; a row of the downloadable report."""
+    """One thing that did not move by itself; a row of the downloadable report.
+
+    ``count`` is how many rows of the old bot it stands for.
+    """
 
     kind: str
     subject: str
     detail: str
+    count: int = 1
 
 
 @dataclass(slots=True)
@@ -152,9 +157,24 @@ class SourceData:
     codes: list[SourceCode] = field(default_factory=list)
     cards: list[SourceCard] = field(default_factory=list)
     issues: list[Issue] = field(default_factory=list)
+    _left_out: Counter[tuple[str, str]] = field(default_factory=Counter)
 
     def report(self, kind: str, subject: object, detail: str) -> None:
         self.issues.append(Issue(kind, str(subject), detail))
+
+    def report_many(self, kind: str, count: int, detail: str) -> None:
+        """One line for ``count`` rows of the same sort; nothing for zero."""
+        if count > 0:
+            self.issues.append(Issue(kind, str(count), detail, count))
+
+    def leave_out(self, kind: str, detail: str) -> None:
+        """Count a row that does not move, so no row disappears without a word; ``report_left_out`` lists the sums."""
+        self._left_out[(kind, detail)] += 1
+
+    def report_left_out(self) -> None:
+        for (kind, detail), count in self._left_out.items():
+            self.report_many(kind, count, detail)
+        self._left_out.clear()
 
 
 def clean(raw: object, *, limit: int = 255) -> str:

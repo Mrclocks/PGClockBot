@@ -54,6 +54,13 @@ COLUMNS: dict[str, set[str]] = {
     "discountsell": {"codeDiscount", "price", "limitDiscount", "usedDiscount", "usefirst", "time"},
     "card_number": {"cardnumber", "namecard"},
     "support_message": {"Tracking", "status"},
+    "cancel_service": {"id_user", "username", "status"},
+    "requestagent": {"id", "status"},
+    "queued_renewal": {"id", "id_user", "username", "price", "status"},
+    # Counted for the report only; these are set up here by hand.
+    "manualsell": set(),
+    "help": set(),
+    "channels": set(),
     # Only there to tell the two bots apart.
     "wallet_ledger": set(),
     "sale_ledger": set(),
@@ -63,9 +70,28 @@ _UNPAID = frozenset({"", "unpaid", "unsuccessful", "waiting", "reject", "rejecte
 _REMOVED = frozenset({
     "removebyadmin", "removedbyadmin", "removebyuser", "removedbyuser", "removetime", "removevolume",
 })
+_ACTIVE = frozenset({
+    "active", "paid", "end_of_time", "end_of_volume", "sendedwarn", "send_on_hold", "disabled", "disabledn",
+    "disablebyadmin", "unusedservice", "expired", "limited",
+})
+# The old bot had not settled these: status -> what it means.
+_ORDERS_IN_DOUBT = {
+    "nm_refund_pending": "درخواست برگشت پول داشت و هنوز بررسی نشده بود",
+    "refunded": "پولش برگشت خورده بود",
+    "processing": "ساخت سرویسش نیمه‌کاره مانده بود",
+    "manual_review": "منتظر بررسی دستی بود",
+}
 _PAID = "paid"
-_WAITING_PAYMENTS = frozenset({"waiting", "pending"})
-_NOT_TOPUPS = frozenset({"low balance by admin"})
+_WAITING_PAYMENTS = frozenset({
+    "waiting", "pending", "awaitinghash", "processing", "reconciling", "manual_review", "manualpending",
+    "requires_reconciliation",
+})
+_FAILED_PAYMENTS = frozenset({
+    "", "unpaid", "unsuccessful", "reject", "rejected", "expire", "expired", "cancelled", "canceled", "failed",
+})
+_WAITING_RENEWALS = frozenset({"pending", "processing", "retry", "reconciling"})
+_ANSWERED = frozenset({"accept", "reject"})
+_TAKEN_BY_ADMIN = "low balance by admin"
 _TRIAL_NAMES = ("سرویس تست", "usertest", "test service", "тестовый")
 _NORMAL_CUSTOMER = "f"
 _CREDIT_REPRESENTATIVE = "n2"
@@ -157,8 +183,13 @@ def _invoices(rows: list[Row], data: SourceData, shops: _Shops, panels: Mapping[
     for row in rows:
         status = _status(row, "Status")
         owner, username = telegram_id(row.get("id_user")), clean(row.get("username"), limit=128)
-        if status in _UNPAID or owner is None or not username:
+        if status in _UNPAID:
+            data.leave_out("unpaid_orders", "سفارش پرداخت نشده یا رد شده بود؛ سرویسی برایش ساخته نشده بود")
             continue
+        if owner is None or not username:
+            data.report("bad_service", username or clean(row.get("id_invoice")) or "-", "صاحب یا نام سرویس در ربات قبلی ثبت نشده بود")
+            continue
+        _report_order_status(status, owner, username, data)
         location = clean(row.get("Service_location"))
         own_code = clean(row.get("source_panel_code"))
         name = clean(row.get("name_product"), limit=200)
@@ -181,6 +212,14 @@ def _invoices(rows: list[Row], data: SourceData, shops: _Shops, panels: Mapping[
     return newest
 
 
+def _report_order_status(status: str, owner: int, username: str, data: SourceData) -> None:
+    """A paid order whose status needs a look; it still moves like any other."""
+    if status in _ORDERS_IN_DOUBT:
+        data.report("order_in_doubt", username, f"{_ORDERS_IN_DOUBT[status]} (کاربر {owner})")
+    elif status not in _ACTIVE | _REMOVED:
+        data.leave_out("unknown_status", f"سفارش با وضعیت ناشناختهٔ «{status[:40]}»؛ فروش حساب شد")
+
+
 def _keep_newest(newest: dict[str, SourceService], service: SourceService) -> None:
     current = newest.get(service.username)
     if current is None or (service.created_at and (not current.created_at or service.created_at >= current.created_at)):
@@ -198,7 +237,14 @@ def _later_orders(rows: list[Row], data: SourceData, by_username: Mapping[str, S
     for row in rows:
         kind = _later_order_kind(_status(row, "type"))
         owner = telegram_id(row.get("id_user"))
-        if kind is None or owner is None or _status(row, "status") not in {"", _PAID}:
+        if kind is None:
+            data.leave_out("service_events", "رویداد سرویس مثل تغییر لوکیشن، انتقال مالکیت یا هدیهٔ ادمین؛ خرید نبود")
+            continue
+        if _status(row, "status") not in {"", _PAID}:
+            data.leave_out("unpaid_orders", "تمدید یا افزایش پرداخت نشده بود")
+            continue
+        if owner is None:
+            data.leave_out("orphan_history", "تمدید یا افزایش بدون خریدار مشخص")
             continue
         service = by_username.get(clean(row.get("username"), limit=128))
         data.orders.append(SourceOrder(
@@ -213,13 +259,21 @@ def _payments(rows: list[Row], data: SourceData, shops: _Shops) -> None:
     for row in rows:
         owner, status = telegram_id(row.get("id_user")), _status(row, "payment_Status")
         amount = paid_amount(row.get("price"))
+        if status in _FAILED_PAYMENTS:
+            data.leave_out("failed_payments", "پرداخت ناموفق، ردشده یا نیمه‌کاره بود")
+            continue
         if owner is None or amount <= 0:
+            data.leave_out("orphan_history", "پرداخت بدون کاربر یا مبلغ معتبر")
             continue
         method = _status(row, "Payment_Method")
         ref = clean(row.get("id_order"), limit=64) or clean(row.get("id"), limit=64)
         if status in _WAITING_PAYMENTS:
             data.report("pending_payment", owner, f"پرداخت {ref} به مبلغ {toman(amount)} هنوز تأیید نشده بود")
-        elif status == _PAID and method not in _NOT_TOPUPS:
+        elif status != _PAID:
+            data.report("unknown_status", owner, f"پرداخت {ref} به مبلغ {toman(amount)} وضعیت ناشناخته داشت: «{status[:40]}»")
+        elif method == _TAKEN_BY_ADMIN:
+            data.leave_out("admin_adjustments", "کم‌کردن موجودی به دست ادمین؛ در موجودی فعلی حساب شده است")
+        else:
             data.topups.append(SourceTopup(
                 ref=ref, owner_id=owner, amount=amount, at=past_moment(row.get("time")),
                 shop_owner_id=shops.owner(row.get("bottype")),
@@ -236,6 +290,7 @@ def _plans(rows: list[Row], data: SourceData, panels: Mapping[str, str]) -> None
     for row in rows:
         name = clean(row.get("name_product"), limit=128)
         if not name:
+            data.leave_out("bad_plan", "پلن نام نداشت")
             continue
         if clean(row.get("agent")).lower() not in {"", _NORMAL_CUSTOMER}:
             for_representatives += 1
@@ -251,8 +306,7 @@ def _plans(rows: list[Row], data: SourceData, panels: Mapping[str, str]) -> None
             is_active=_status(row, "status_product") in {"", "active"} and clean(row.get("one_buy_status")) in {"", "0"},
             resets_volume=_status(row, "data_limit_reset") not in {"", "no_reset", "0"},
         ))
-    if for_representatives:
-        data.report("rep_products", for_representatives, "محصول ویژهٔ نماینده‌ها منتقل نشد؛ قیمت نماینده در پلن نمایندگی است")
+    data.report_many("rep_products", for_representatives, "محصول ویژهٔ نماینده‌ها منتقل نشد؛ قیمت نماینده در پلن نمایندگی است")
 
 
 def _representatives(
@@ -269,6 +323,7 @@ def _representatives(
     for row in bots:
         tid = telegram_id(row.get("id_user"))
         if tid is None or tid not in data.users:
+            data.report("shop_without_owner", f"@{_username(row.get('username')) or '-'}", "صاحب این ربات نماینده در ربات قبلی پیدا نشد")
             continue
         rep = data.representatives.setdefault(tid, SourceRepresentative(telegram_id=tid, label="نماینده"))
         rep.bot_username = _username(row.get("username"))
@@ -302,6 +357,28 @@ def _open_tickets(rows: list[Row]) -> int:
     return sum(1 for state in states.values() if state not in {"", "close", "closed", "answered"})
 
 
+def _open_requests(rows: Mapping[str, list[Row]], data: SourceData) -> None:
+    """What customers asked or paid for and the old bot had not finished."""
+    for row in rows["queued_renewal"]:
+        if _status(row, "status") in _WAITING_RENEWALS:
+            data.report("queued_renewal", clean(row.get("username"), limit=128),
+                        f"تمدید رزروشده به مبلغ {toman(paid_amount(row.get('price')))} پرداخت شده و هنوز اعمال نشده بود "
+                        f"(کاربر {clean(row.get('id_user'), limit=32)})")
+    for row in rows["cancel_service"]:
+        if _status(row, "status") not in _ANSWERED:
+            data.report("open_request", clean(row.get("username"), limit=128),
+                        f"درخواست حذف سرویس بی‌جواب مانده بود (کاربر {clean(row.get('id_user'), limit=32)})")
+    for row in rows["requestagent"]:
+        if _status(row, "status") not in _ANSWERED:
+            data.report("open_request", clean(row.get("id"), limit=32), "درخواست نمایندگی بی‌جواب مانده بود")
+
+
+def _made_by_hand(rows: Mapping[str, list[Row]], data: SourceData) -> None:
+    data.report_many("made_by_hand", len(rows["manualsell"]), "کانفیگ آمادهٔ فروش دستی؛ منتقل نمی‌شود")
+    data.report_many("made_by_hand", len(rows["help"]), "آموزش؛ در این پنل دوباره بسازید")
+    data.report_many("made_by_hand", len(rows["channels"]), "کانال عضویت اجباری؛ در این پنل دوباره تنظیم کنید")
+
+
 def read_mirza(tables: Tables, shop_balances: Mapping[str, Mapping[int, int]]) -> SourceData:
     """The bot's data; ``shop_balances`` maps a representative bot's folder name to its customers' wallets."""
     rows: defaultdict[str, list[Row]] = defaultdict(list, tables)
@@ -320,8 +397,10 @@ def read_mirza(tables: Tables, shop_balances: Mapping[str, Mapping[int, int]]) -
         SourceCard(number=clean(pick(row, "cardnumber")), holder=clean(row.get("namecard"), limit=128))
         for row in rows["card_number"]
     ]
-    if shops.unknown:
-        data.report("deleted_shop", shops.unknown, "ردیف از ربات نماینده‌ای بود که حذف شده؛ به ربات اصلی منتقل می‌شود")
-    if tickets := _open_tickets(rows["support_message"]):
-        data.report("open_tickets", tickets, "تیکت باز در ربات قبلی مانده است؛ تیکت‌ها منتقل نمی‌شوند")
+    _open_requests(rows, data)
+    _made_by_hand(rows, data)
+    data.report_many("deleted_shop", shops.unknown, "ردیف از ربات نماینده‌ای بود که حذف شده؛ به ربات اصلی منتقل می‌شود")
+    data.report_many("open_tickets", _open_tickets(rows["support_message"]),
+                     "تیکت باز در ربات قبلی مانده است؛ تیکت‌ها منتقل نمی‌شوند")
+    data.report_left_out()
     return data

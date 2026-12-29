@@ -15,12 +15,13 @@ import zipfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
-from typing import IO
+from typing import IO, Any
 
 from app.services.bot_migration import mirza, pasarguardbot
 from app.services.bot_migration.mysql_dump import DumpError, read_tables
-from app.services.bot_migration.source_data import SourceData, telegram_id, whole
+from app.services.bot_migration.source_data import SourceData, past_moment, telegram_id, whole
 
 MAX_SQL_BYTES = 4 * 1024 * 1024 * 1024
 MAX_SMALL_FILE_BYTES = 256 * 1024
@@ -50,10 +51,19 @@ class BotIdentity:
     admin_ids: list[int] = field(default_factory=list)
 
 
+@dataclass(frozen=True, slots=True)
+class ExportInfo:
+    """What the export command wrote about its run; None = the file does not say (a bot's own backup)."""
+
+    is_bot_stopped: bool | None = None
+    exported_at: datetime | None = None
+
+
 @dataclass(slots=True)
 class Bundle:
     data: SourceData
     identity: BotIdentity
+    export: ExportInfo = field(default_factory=ExportInfo)
 
 
 @dataclass(slots=True)
@@ -88,19 +98,35 @@ def _small_text(archive: _Archive, name: str) -> str:
         return handle.read(MAX_SMALL_FILE_BYTES).decode("utf-8", errors="replace")
 
 
-def _archive_identity(archive: _Archive) -> BotIdentity:
+def _source_note(archive: _Archive) -> dict[str, Any] | None:
+    """The note ``scripts/migration_export.sh`` puts beside the database."""
     for name in archive.names:
-        base = name.rsplit("/", 1)[-1]
-        if base == SOURCE_FILE:
-            try:
-                values = json.loads(_small_text(archive, name))
-            except ValueError:
-                continue
-            if isinstance(values, dict):
-                return _identity(values.get("bot_token"), values.get("bot_username"), values.get("admin_ids"))
-        if base == ".env":
+        if name.rsplit("/", 1)[-1] != SOURCE_FILE:
+            continue
+        try:
+            values = json.loads(_small_text(archive, name))
+        except ValueError:
+            continue
+        if isinstance(values, dict):
+            return values
+    return None
+
+
+def _archive_identity(archive: _Archive, note: dict[str, Any] | None) -> BotIdentity:
+    if note is not None:
+        return _identity(note.get("bot_token"), note.get("bot_username"), note.get("admin_ids"))
+    for name in archive.names:
+        if name.rsplit("/", 1)[-1] == ".env":
             return _env_identity(_small_text(archive, name))
     return BotIdentity()
+
+
+def _export_info(note: dict[str, Any] | None) -> ExportInfo:
+    stopped = note.get("bot_stopped") if note is not None else None
+    return ExportInfo(
+        is_bot_stopped=stopped if isinstance(stopped, bool) else None,
+        exported_at=past_moment(note.get("exported_at")) if note is not None else None,
+    )
 
 
 def _shop_balances(archive: _Archive) -> dict[str, dict[int, int]]:
@@ -212,9 +238,11 @@ def read_bundle(path: Path) -> Bundle:
                     return Bundle(_read_data(handle, {}), BotIdentity())
             if len(archive.names) > MAX_MEMBERS:
                 raise BundleError("تعداد فایل‌های این بکاپ بیش از حد مجاز است.")
-            identity, balances = _archive_identity(archive), _shop_balances(archive)
+            note = _source_note(archive)
+            identity, balances = _archive_identity(archive, note), _shop_balances(archive)
             with archive.open(_main_sql(archive.names)) as raw:
-                return Bundle(_read_data(io.BufferedReader(raw), balances), identity)  # type: ignore[arg-type]
+                data = _read_data(io.BufferedReader(raw), balances)  # type: ignore[arg-type]
+                return Bundle(data, identity, _export_info(note))
     except DumpError as exc:
         raise BundleError(str(exc)) from exc
     except (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, EOFError, OSError, NotImplementedError) as exc:

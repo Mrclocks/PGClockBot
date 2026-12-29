@@ -197,6 +197,7 @@ class _Writer:
 
     async def contacts_and_trials(self) -> None:
         contacts, trials = [], []
+        bad_phones = 0
         for tid, user in self.plan.users.items():
             uid, shop = self.user_ids[tid], self.shop_id(self.plan.home_shop[tid])
             if user.trial_used:
@@ -206,10 +207,14 @@ class _Writer:
             try:
                 hashed = hash_trial_phone(user.phone, secret=self.phone_secret, require_iran=False)
             except ValueError:
+                bad_phones += 1
                 continue
             contacts.append({"user_id": uid, "shop_key": shop or 0, "telegram_id": tid, "phone_hash": hashed})
         await _insert_missing(self.session, TrialClaim, trials)
         await _insert_missing(self.session, PurchaseContact, contacts)
+        if bad_phones:
+            self.result.issues.append(Issue(
+                "bad_phone", str(bad_phones), "شمارهٔ موبایل خوانده نشد؛ کاربر بدون شماره منتقل شد", bad_phones))
 
     async def balances(self) -> None:
         rows = [
@@ -337,6 +342,8 @@ class _Writer:
 
     async def cards(self) -> None:
         source = [card for card in self.plan.data.cards if validate_card_number(card.number) is None]
+        if invalid := len(self.plan.data.cards) - len(source):
+            self.result.issues.append(Issue("cards_skipped", to_fa_digits(invalid), "شمارهٔ کارت معتبر نبود", invalid))
         if not source:
             return
         saved = await self.session.scalar(select(Setting).where(Setting.key == KEY_CARDS))
@@ -344,7 +351,8 @@ class _Writer:
         # Off until the owner turns them on: money must never go to a card nobody looked at.
         cards += [{"number": card.number, "holder": card.holder, "enabled": False, "sort": 100 + i} for i, card in enumerate(source)]
         if len(cards) > MAX_ITEMS:
-            self.result.issues.append(Issue("cards_skipped", to_fa_digits(len(cards) - MAX_ITEMS), "کارت بیشتر از سقف این پنل بود"))
+            over = len(cards) - MAX_ITEMS
+            self.result.issues.append(Issue("cards_skipped", to_fa_digits(over), "کارت بیشتر از سقف این پنل بود", over))
         value = dump_payment_cards(cards)
         if saved is None:
             self.session.add(Setting(key=KEY_CARDS, value=value))

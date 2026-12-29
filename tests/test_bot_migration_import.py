@@ -71,6 +71,17 @@ def kinds(plan: MigrationPlan) -> dict[str, list[str]]:
 
 
 class PlanningTests(unittest.IsolatedAsyncioTestCase):
+    async def test_rows_that_lost_their_person_are_counted_not_dropped(self) -> None:
+        tables = mirza_tables()
+        tables["user"][1]["affiliates"] = "987654"
+        tables["Payment_report"].append({**tables["Payment_report"][0], "id": 7, "id_user": 555555})
+        tables["invoice"].append({**tables["invoice"][0], "id_invoice": "old", "time_sell": 1600000000})
+        tables["invoice"].append({**tables["invoice"][0], "id_invoice": "rm", "username": "rm_1", "Status": "removebyadmin"})
+        found = kinds(await plan_for(source(tables), FakePanel("buyer_1", "shop_1")))
+        for kind in ("orphan_history", "lost_referrer", "merged_services", "removed_services"):
+            with self.subTest(kind=kind):
+                self.assertEqual(found.get(kind), ["1"])
+
     async def test_services_are_linked_by_name_and_the_rest_is_listed_with_a_reason(self) -> None:
         plan = await plan_for(source(), FakePanel("buyer_1", "shop_1", "stranger"))
         self.assertEqual([(s.source.ref, s.panel_user["id"], s.shop) for s in plan.services], [("inv1", 11, None), ("inv2", 12, REP)])

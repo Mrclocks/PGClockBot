@@ -18,7 +18,9 @@ TELEGRAM_API="https://api.telegram.org"
 PBKDF2_ROUNDS=100000
 TABLES="user invoice service_other payment_report product marzban_panel botsaz discount discountsell
 card_number support_message wallet_ledger sale_ledger services panels plans transactions discount_codes
-manual_cards bot_resellers bot_reseller_services bot_reseller_grants bot_reseller_users reseller_accounts"
+manual_cards bot_resellers bot_reseller_services bot_reseller_grants bot_reseller_users reseller_accounts
+cancel_service requestagent queued_renewal manualsell help channels help_buttons
+cryptopayments stars_transactions tonpays_invoices ir_gateway_payments auto_cart referral_rewards pending_configs"
 
 TARGET="" CODE="" UNDO=0 STOP=""
 WORK="$(mktemp -d)"
@@ -66,7 +68,7 @@ url_text() { printf '%b' "${1//%/\\x}"; } # undo the %40 style of a database add
 has_docker() { command -v docker >/dev/null 2>&1 && docker ps >/dev/null 2>&1; }
 
 find_bots() {
-  local config folder app project db
+  local config folder app project db seen=$'\n'
   for config in "$WEB_ROOT"/config.php "$WEB_ROOT"/*/config.php; do
     [ -r "$config" ] || continue
     folder="$(dirname "$config")"
@@ -79,8 +81,11 @@ find_bots() {
       folder="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/www/faoxima"}}{{.Source}}{{end}}{{end}}' "$app")"
       project="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$app")"
       db="$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=db" | head -n1)"
-      [ -n "$folder" ] && [ -n "$db" ] && FOUND+=("faoxima|$folder|$app|$db")
-    done < <(docker ps --filter "ancestor=faoxima_app:latest" --format '{{.Names}}')
+      # Every extra bot of a Faoxima server has its own app container and folder; a one-off run repeats a folder.
+      [ -n "$folder" ] && [ -n "$db" ] && [[ "$seen" != *$'\n'"$folder"$'\n'* ]] || continue
+      seen+="$folder"$'\n'
+      FOUND+=("faoxima|$folder|$app|$db")
+    done < <(docker ps -a --filter "ancestor=faoxima_app:latest" --filter "label=com.docker.compose.oneoff=False" --format '{{.Names}}')
   fi
   if [ -r "$PASARGUARDBOT_DIR/.env" ]; then
     app="" db=""
@@ -168,8 +173,12 @@ dump_database() {
 json_text() { local text="${1//\\/}"; printf '"%s"' "${text//\"/}"; }
 
 collect_files() {
-  printf '{"bot_token": %s, "bot_username": %s, "admin_ids": %s}\n' \
-    "$(json_text "$BOT_TOKEN")" "$(json_text "$BOT_NAME")" "$(json_text "$ADMINS")" >"$WORK/files/pgclock_source.json"
+  local stopped=false state
+  state="$(state_of "$FOLDER")"
+  [ -z "$state" ] || [ ! -e "$state/complete" ] || stopped=true
+  printf '{"bot_token": %s, "bot_username": %s, "admin_ids": %s, "bot_stopped": %s, "exported_at": %s}\n' \
+    "$(json_text "$BOT_TOKEN")" "$(json_text "$BOT_NAME")" "$(json_text "$ADMINS")" "$stopped" "$EXPORTED_AT" \
+    >"$WORK/files/pgclock_source.json"
   if [ -d "$FOLDER/vpnbot" ]; then
     # Wallets of the representatives' own bots are kept in files, not in the database.
     (cd "$FOLDER" && find vpnbot -mindepth 1 -maxdepth 5 \( -name '*.json' -path '*/data/*' -o -name index.php \) -type f -print0 |
@@ -192,14 +201,32 @@ webhook_secret() { # token
   printf '%s' "${own:-$(printf '%s_faoxima_webhook_secret' "$1" | digest)}"
 }
 
-stop_web_bot() {
+# Several bots of one server can be stopped, so each has a state folder. Earlier releases of this script kept
+# a single one, straight in STATE_DIR.
+state_folders() {
+  local folder
+  for folder in "$STATE_DIR" "$STATE_DIR"/*/; do
+    [ ! -r "${folder%/}/stopped" ] || printf '%s\n' "${folder%/}"
+  done
+}
+
+state_of() { # bot folder: where its stopping was noted, or nothing
+  local state
+  while read -r state; do
+    [ "$(cut -d'|' -f2 "$state/stopped")" != "$1" ] || { printf '%s' "$state"; return; }
+  done < <(state_folders)
+}
+
+stop_web_bot() { # state folder
   local user token url info tokens
-  : >"$STATE_DIR/webhooks"
+  : >"$1/webhooks"
   for user in www-data root; do
-    crontab -u "$user" -l >"$STATE_DIR/crontab.$user" 2>/dev/null || { rm -f "$STATE_DIR/crontab.$user"; continue; }
-    DOMAIN="$(config_value "$FOLDER/config.php" domainhosts)" FOLDER="$FOLDER" awk '
-      $0 !~ /^[[:space:]]*#/ && ((ENVIRON["DOMAIN"] != "" && index($0, ENVIRON["DOMAIN"])) || index($0, ENVIRON["FOLDER"] "/")) { print "#pgclock# " $0; next }
-      { print }' "$STATE_DIR/crontab.$user" | crontab -u "$user" -
+    crontab -u "$user" -l >"$WORK/crontab" 2>/dev/null || continue
+    : >"$1/lines.$user"
+    LINES_OFF="$1/lines.$user" DOMAIN="$(config_value "$FOLDER/config.php" domainhosts)" FOLDER="$FOLDER" awk '
+      $0 !~ /^[[:space:]]*#/ && ((ENVIRON["DOMAIN"] != "" && index($0, ENVIRON["DOMAIN"])) || index($0, ENVIRON["FOLDER"] "/")) {
+        print >ENVIRON["LINES_OFF"]; print "#pgclock# " $0; next }
+      { print }' "$WORK/crontab" | crontab -u "$user" -
   done
   tokens="$(db_client mysql -N -B -e 'SELECT bot_token FROM botsaz' "$DB_NAME" 2>/dev/null || true)"
   while read -r token; do
@@ -211,40 +238,72 @@ stop_web_bot() {
     fi
     url="$(sed -nE 's/.*"url":"([^"]*)".*/\1/p' <<<"$info" | sed 's#\\/#/#g')"
     [ -n "$url" ] || continue
-    printf '%s %s %s\n' "$token" "$url" "$(webhook_secret "$token")" >>"$STATE_DIR/webhooks"
+    printf '%s %s %s\n' "$token" "$url" "$(webhook_secret "$token")" >>"$1/webhooks"
     telegram "$token" deleteWebhook >/dev/null || die "Telegram did not accept stopping the bot; run --undo and try again"
   done <<<"$BOT_TOKEN
 $tokens"
 }
 
 stop_bot() {
-  mkdir -p "$STATE_DIR"
-  [ ! -e "$STATE_DIR/stopped" ] || { say "The old bot was already stopped here."; return; }
+  local state
+  state="$(state_of "$FOLDER")"
+  if [ -n "$state" ]; then
+    [ -e "$state/complete" ] || die "an earlier stop of this bot did not finish; run --undo and try again"
+    say "The old bot was already stopped here."
+    return
+  fi
+  state="$STATE_DIR/$(printf '%s' "$FOLDER" | digest | cut -c1-16)"
+  mkdir -p "$state"
   say "Stopping the old bot..."
-  printf '%s|%s|%s\n' "$KIND" "$FOLDER" "$APP" >"$STATE_DIR/stopped"
-  if [ "$KIND" = web ]; then stop_web_bot
+  printf '%s|%s|%s\n' "$KIND" "$FOLDER" "$APP" >"$state/stopped"
+  if [ "$KIND" = web ]; then stop_web_bot "$state"
   elif [ -n "$APP" ]; then docker stop "$APP" >/dev/null
   else systemctl stop pasarguardbot; fi
+  : >"$state/complete"
   say "The old bot is stopped. To start it again: run this script with --undo"
 }
 
+choose_state() { # sets STATE to the stopped bot that starts again
+  local states=() index answer=1
+  mapfile -t states < <(state_folders)
+  [ "${#states[@]}" -gt 0 ] || die "no bot was stopped by this script"
+  if [ "${#states[@]}" -gt 1 ]; then
+    say "Several bots were stopped here:"
+    for index in "${!states[@]}"; do say "  $((index + 1))) $(cut -d'|' -f2 "${states[$index]}/stopped")"; done
+    read -r -p "Which one starts again? " answer
+  fi
+  [[ "$answer" =~ ^[0-9]+$ ]] && [ "$answer" -ge 1 ] && [ "$answer" -le "${#states[@]}" ] || die "not one of the choices"
+  STATE="${states[$((answer - 1))]}"
+}
+
+# Only the lines switched off for this bot come back; whatever else changed in the crontab since then stays.
+restore_cron() { # user, file with the lines
+  [ -r "$2" ] && crontab -u "$1" -l >"$WORK/crontab" 2>/dev/null || return 0
+  LINES_OFF="$2" awk '
+    BEGIN { while ((getline line < ENVIRON["LINES_OFF"]) > 0) off[line] = 1 }
+    index($0, "#pgclock# ") == 1 && (substr($0, 11) in off) { print substr($0, 11); next }
+    { print }' "$WORK/crontab" | crontab -u "$1" -
+}
+
 undo_stop() {
-  local kind folder app user token url secret
-  [ -r "$STATE_DIR/stopped" ] || die "no bot was stopped by this script"
-  IFS='|' read -r kind folder app <"$STATE_DIR/stopped"
+  local kind folder app user token url secret STATE
+  choose_state
+  IFS='|' read -r kind folder app <"$STATE/stopped"
   if [ "$kind" = web ]; then
     for user in www-data root; do
-      [ -r "$STATE_DIR/crontab.$user" ] && crontab -u "$user" "$STATE_DIR/crontab.$user"
+      restore_cron "$user" "$STATE/lines.$user"
+      restore_cron "$user" "$STATE/crontab.$user" # the name an earlier release used
     done
     while read -r token url secret; do
       [ -n "$url" ] || continue
       curl -fsS --max-time 20 -o /dev/null -K - <<<"url = \"$TELEGRAM_API/bot$token/setWebhook\"
 data-urlencode = \"url=$url\"${secret:+
 data-urlencode = \"secret_token=$secret\"}"
-    done <"$STATE_DIR/webhooks"
+    done <"$STATE/webhooks"
   elif [ -n "$app" ]; then docker start "$app" >/dev/null
   else systemctl start pasarguardbot; fi
-  rm -rf "$STATE_DIR"
+  rm -f "$STATE/stopped" "$STATE/complete" "$STATE/webhooks" "$STATE"/lines.* "$STATE"/crontab.*
+  [ "$STATE" = "$STATE_DIR" ] || rmdir "$STATE" || true
   say "The old bot in $folder is running again."
 }
 
@@ -292,6 +351,7 @@ main() {
   ask_stop
   [ "$STOP" = 0 ] || stop_bot
   mkdir "$WORK/files"
+  EXPORTED_AT="$(date +%s)"
   dump_database; collect_files
   local file; file="$OUT_DIR/pgclock-export-$(date +%Y%m%d-%H%M%S).tar.gz"
   tar -czf "$file" -C "$WORK/files" .

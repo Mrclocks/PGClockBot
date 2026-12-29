@@ -151,12 +151,19 @@ def _collect_users(plan: MigrationPlan, shops: set[int]) -> None:
         plan.users.setdefault(tid, SourceUser(telegram_id=tid, shop_owner_id=shop if shop in shops else None))
 
 
+def _check_referrers(plan: MigrationPlan) -> None:
+    lost = sum(1 for user in plan.users.values() if user.referrer_id is not None and user.referrer_id not in plan.users)
+    _report_many(plan, "lost_referrer", lost, "معرف این کاربر در ربات قبلی نبود؛ بدون معرف منتقل می‌شود")
+
+
 def _link_services(plan: MigrationPlan, panel: PanelSnapshot, shops: set[int]) -> None:
     selected = {match.code for match in plan.panels if match.selected}
     names = {match.code: match.name for match in plan.panels}
     claims: defaultdict[int, list[SourceService]] = defaultdict(list)
+    removed = merged = 0
     for service in plan.data.services:
         if service.is_removed:
+            removed += 1
             continue
         if service.panel_code not in selected:
             plan.issues.append(Issue("other_panel", service.username, f"روی پنل «{names.get(service.panel_code, '')}» بود (کاربر {service.owner_id})"))
@@ -172,9 +179,17 @@ def _link_services(plan: MigrationPlan, panel: PanelSnapshot, shops: set[int]) -
             listed = "، ".join(str(owner) for owner in sorted(owners))
             plan.issues.append(Issue("two_owners", claimed[0].username, f"در ربات قبلی به نام چند نفر ثبت بود: {listed}"))
             continue
+        merged += len(claimed) - 1
         newest = max(claimed, key=lambda s: (s.created_at is not None, s.created_at.timestamp() if s.created_at else 0))
         shop = newest.shop_owner_id if newest.shop_owner_id in shops else None
         plan.services.append(LinkedService(newest, panel.by_id[panel_id], shop))
+    _report_many(plan, "removed_services", removed, "در ربات قبلی حذف شده بود؛ فقط سابقهٔ خریدش می‌آید")
+    _report_many(plan, "merged_services", merged, "چند ردیف برای یک کاربر پنل بود؛ جدیدترین ردیف سرویس شد")
+
+
+def _report_many(plan: MigrationPlan, kind: str, count: int, detail: str) -> None:
+    if count > 0:
+        plan.issues.append(Issue(kind, str(count), detail, count))
 
 
 def _history(plan: MigrationPlan, shops: set[int]) -> None:
@@ -188,6 +203,8 @@ def _history(plan: MigrationPlan, shops: set[int]) -> None:
         return sorted(kept, key=lambda r: r.at.timestamp() if r.at else 0.0)
 
     plan.orders, plan.topups = keep(plan.data.orders), keep(plan.data.topups)
+    lost = len(plan.data.orders) + len(plan.data.topups) - len(plan.orders) - len(plan.topups)
+    _report_many(plan, "orphan_history", lost, "خرید یا پرداخت کسی که دیگر در فهرست کاربران ربات قبلی نبود")
 
 
 def _add_balance(plan: MigrationPlan, tid: int, shop: Shop, amount: int, *, may_owe: bool) -> None:
@@ -276,6 +293,7 @@ def build_plan(data: SourceData, panel: PanelSnapshot, choices: Choices, *, pane
     plan = MigrationPlan(data=data, panels=_match_panels(data, panel, panel_url, choices.panel_codes))
     plan.issues = list(data.issues)
     _collect_users(plan, shops)
+    _check_referrers(plan)
     _link_services(plan, panel, shops)
     _history(plan, shops)
     _balances(plan, set(data.representatives))

@@ -24,7 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import get_settings
 from app.db.session import SessionLocal
 from app.services.backup_env import write_private_file
-from app.services.bot_migration.bundle import Bundle, BundleError, read_bundle
+from app.services.bot_migration.bundle import Bundle, BundleError, ExportInfo, read_bundle
 from app.services.bot_migration.panel_snapshot import PanelReadError, PanelSnapshot, read_panel
 from app.services.bot_migration.progress import (
     BUNDLE_FILE,
@@ -85,13 +85,15 @@ async def current_state() -> dict[str, Any]:
     return state
 
 
-def _source_summary(data: SourceData) -> dict[str, Any]:
+def _source_summary(data: SourceData, export: ExportInfo) -> dict[str, Any]:
     owned = sum(user.balance for user in data.users.values())
     shops = sum(sum(rep.shop_balances.values()) for rep in data.representatives.values())
     return {
         "source": data.kind, "users": len(data.users), "balance_total": owned + shops,
         "services": sum(1 for service in data.services if not service.is_removed),
         "representatives": len(data.representatives), "plans": len(data.plans),
+        "is_bot_stopped": export.is_bot_stopped,
+        "exported_at": export.exported_at.isoformat() if export.exported_at else "",
     }
 
 
@@ -104,7 +106,7 @@ def _accept(received: Path) -> dict[str, Any]:
         "token": bundle.identity.token, "username": bundle.identity.username, "admin_ids": bundle.identity.admin_ids,
     }))
     state = {
-        "phase": UPLOADED, "summary": _source_summary(bundle.data), "has_identity": bool(bundle.identity.token),
+        "phase": UPLOADED, "summary": _source_summary(bundle.data, bundle.export), "has_identity": bool(bundle.identity.token),
         "received_at": datetime.now(timezone.utc).isoformat(),
     }
     write_state(state)

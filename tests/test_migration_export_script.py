@@ -178,8 +178,54 @@ class ExportScriptTests(unittest.TestCase):
         self.assertNotEqual(done.returncode, 0)
         self.assertNotIn("The old bot is stopped", done.stdout)
         self.assertEqual(list((self.root / "out").iterdir()), [])
+        again = self.run_script("--stop")
+        self.assertNotEqual(again.returncode, 0, "a half-finished stop must not pass for a stopped bot")
         self.assertEqual(self.run_script("--undo").returncode, 0)
         self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
+
+    def test_the_export_says_whether_the_old_bot_was_still_selling(self) -> None:
+        self.mirza()
+        for args, expected in (("--keep-running", False), ("--stop", True), ("--keep-running", True)):
+            with self.subTest(args=args):
+                done = self.run_script(args)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                bundle = self.exported()
+                self.assertEqual(bundle.export.is_bot_stopped, expected)
+                self.assertIsNotNone(bundle.export.exported_at)
+                for file in (self.root / "out").iterdir():
+                    file.unlink()
+
+    def test_a_second_bot_of_the_same_server_is_stopped_and_started_on_its_own(self) -> None:
+        first = self.mirza()
+        second = first.with_name("secondbot")
+        shutil.copytree(first, second)
+        config = second / "config.php"
+        config.write_text(config.read_text(encoding="utf-8").replace("old.example.com", "two.example.com"), encoding="utf-8")
+        both = CRON + "*/5 * * * * curl https://two.example.com/cronbot/b.php\n"
+        cron = self.fake / "cron.www-data"
+        cron.write_text(both, encoding="utf-8")
+        for number in ("1", "2"):
+            self.assertEqual(self.run_script("--stop", answer=f"{number}\n").returncode, 0)
+        self.assertEqual(cron.read_text(encoding="utf-8").count("#pgclock# "), 2)
+        cron.write_text(cron.read_text(encoding="utf-8") + "0 1 * * * /usr/bin/added-later\n", encoding="utf-8")
+        undone = self.run_script("--undo", answer="1\n")
+        self.assertEqual(undone.returncode, 0, undone.stderr)
+        text = cron.read_text(encoding="utf-8")
+        self.assertEqual(text.count("#pgclock# "), 1, "the other bot stays stopped")
+        self.assertIn("added-later", text)
+        self.assertEqual(self.run_script("--undo").returncode, 0)
+        self.assertEqual(cron.read_text(encoding="utf-8"), both + "0 1 * * * /usr/bin/added-later\n")
+
+    def test_a_faoxima_bot_that_is_already_stopped_is_still_found(self) -> None:
+        bot = self.root / "faoxima"
+        bot.mkdir()
+        (bot / ".env").write_text(f"DB_NAME=faoxima_two\nTELEGRAM_BOT_TOKEN={MAIN_TOKEN}\n", encoding="utf-8")
+        (bot / "config.php").write_text("<?php\n", encoding="utf-8")
+        listed_when_stopped = DOCKER.replace('"ps "*ancestor=faoxima*)', '"ps "*-a*ancestor=faoxima*)')
+        self.command("docker", listed_when_stopped)
+        self.database({**mirza_tables(), "wallet_ledger": [{"id": 1}]})
+        done = self.run_script("--keep-running", folder=bot)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_a_database_password_arrives_whole(self) -> None:
         self.command("mariadb", '#!/bin/bash\nprintf %s "$MYSQL_PWD" >"$FAKE/password"\n' + DATABASE_CLIENT.split("\n", 1)[1])

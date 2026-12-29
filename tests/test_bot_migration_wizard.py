@@ -22,7 +22,7 @@ from app.db.models import BotUser
 from app.services import setup_wizard
 from app.services.bot_migration import progress, runner, transfer
 from app.services.pasarguard import PasarGuardError
-from tests.bot_migration_support import MAIN_TOKEN, OWNER, PANEL_URL, FakePanel, dump, mirza_tables, write_mirza_archive
+from tests.bot_migration_support import MAIN_TOKEN, OWNER, PANEL_URL, FakePanel, dump, mirza_tables, write_mirza_archive, write_zip
 from tests.postgres_support import PostgresTestCase
 
 PAGE = "/setup/migrate"
@@ -126,6 +126,14 @@ class WizardFlowTests(WizardCase):
         self.assertIn("نماینده‌ها را زود تأیید کنید", page)
         report = await self.client.get(f"{PAGE}/report")
         self.assertIn("gone_1", report.content.decode("utf-8-sig"))
+
+    async def test_a_test_export_is_named_as_one(self) -> None:
+        for stopped, shown in ((False, True), (True, False)):
+            files = {"database.sql": dump(mirza_tables()), "pgclock_source.json": json.dumps({"bot_stopped": stopped})}
+            write_zip(self.export, files)
+            await self.upload()
+            with self.subTest(stopped=stopped):
+                self.assertEqual("این خروجی آزمایشی است" in (await self.client.get(PAGE)).text, shown)
 
     async def test_an_import_needs_the_confirmation_and_a_finished_check(self) -> None:
         await self.upload()

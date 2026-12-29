@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import gzip
 import io
+import json
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -11,6 +12,8 @@ from pathlib import Path
 
 from app.services.bot_migration.bundle import BundleError, read_bundle
 from app.services.bot_migration.mysql_dump import DumpError, read_tables
+from app.services.bot_migration.report import group_issues
+from app.services.bot_migration.source_data import SourceData
 from tests.bot_migration_support import (
     BUYER,
     CREDIT_REP,
@@ -75,7 +78,7 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(data.representatives[REP].shop_balances, {SHOP_BUYER: 15000})
         self.assertEqual(data.representatives[REP].gb_price, 2500)
         self.assertEqual(data.representatives[CREDIT_REP].credit_limit, 100000)
-        self.assertEqual([issue.kind for issue in data.issues], ["pending_payment"])
+        self.assertEqual([issue.kind for issue in data.issues], ["pending_payment", "unpaid_orders"])
 
     def test_the_wallets_of_a_representative_bot_are_reported_when_the_file_lacks_them(self) -> None:
         path = self.folder / "db.sql"
@@ -97,6 +100,90 @@ class BundleTests(unittest.TestCase):
         self.assertEqual((data.representatives[REP].gb_price, data.representatives[REP].panel_users), (1800, [("5", 12)]))
         self.assertEqual(data.representatives[1009].panel_admins, ["rep_admin"])
         self.assertEqual(data.plans[0].name, "۲۰ گیگ ۳۰ روزه")
+
+    def read_sql(self, tables: dict) -> SourceData:
+        path = self.folder / "tables.sql"
+        path.write_text(dump(tables), encoding="utf-8")
+        return read_bundle(path).data
+
+    def test_every_mirza_payment_is_moved_or_listed(self) -> None:
+        tables = {**mirza_tables(), "wallet_ledger": [{"id": 1}]}
+        paid = tables["Payment_report"][0]
+        waiting = ("waiting", "pending", "AwaitingHash", "processing", "reconciling", "manual_review", "ManualPending")
+        failed = ("Unpaid", "reject", "expire", "cancelled")
+        statuses = [*waiting, *failed, "something_new"]
+        tables["Payment_report"] = [
+            paid, {**paid, "id": 50, "Payment_Method": "low balance by admin"}, {**paid, "id": 51, "id_user": "x"},
+            *({**paid, "id": index, "id_order": f"o{index}", "payment_Status": status} for index, status in enumerate(statuses, start=60)),
+        ]
+        data = self.read_sql(tables)
+        counts = {group.kind: group.count for group in group_issues(data.issues)}
+        self.assertEqual(len(data.topups), 1)
+        self.assertEqual(
+            {kind: counts[kind] for kind in ("pending_payment", "failed_payments", "unknown_status", "admin_adjustments", "orphan_history")},
+            {"pending_payment": 7, "failed_payments": 4, "unknown_status": 1, "admin_adjustments": 1, "orphan_history": 1},
+        )
+
+    def test_mirza_orders_that_were_never_settled_are_listed(self) -> None:
+        tables = mirza_tables()
+        order = tables["invoice"][0]
+        tables["invoice"] = [
+            order, {**order, "id_invoice": "r1", "username": "refund_1", "Status": "nm_refund_pending"},
+            {**order, "id_invoice": "n1", "username": "new_1", "Status": "brand_new"},
+            {**order, "id_invoice": "b1", "username": ""}, {**order, "id_invoice": "u1", "Status": "Unpaid"},
+        ]
+        tables["service_other"].append({**tables["service_other"][0], "id": 9, "type": "change_location"})
+        tables["cancel_service"] = [{"id_user": BUYER, "username": "Buyer_1", "status": "waiting"},
+                                    {"id_user": BUYER, "username": "done_1", "status": "accept"}]
+        tables["queued_renewal"] = [{"id": 1, "id_user": BUYER, "username": "Buyer_1", "price": 40000, "status": "pending"},
+                                    {"id": 2, "id_user": BUYER, "username": "Buyer_1", "price": 40000, "status": "applied"}]
+        data = self.read_sql(tables)
+        counts = {group.kind: group.count for group in group_issues(data.issues)}
+        self.assertEqual([service.username for service in data.services], ["Buyer_1", "refund_1", "new_1"])
+        for kind in ("order_in_doubt", "unknown_status", "bad_service", "unpaid_orders", "service_events", "open_request", "queued_renewal"):
+            with self.subTest(kind=kind):
+                self.assertEqual(counts.get(kind), 1)
+
+    def test_every_way_of_paying_in_pasarguardbot_is_moved_or_listed(self) -> None:
+        tables = pasarguardbot_tables()
+        online = {"user_id": BUYER, "amount": 70000, "created_at": 1705000000, "paid_at": 1705000100}
+        tables["transactions"].append({**tables["transactions"][0], "id": 10, "status": "needs_fix"})
+        tables["cryptopayments"] = [
+            {"order_id": 1, "user_id": BUYER, "amount_irt": 90000, "status": "Paid", "createtime": 1705000000, "paytime": 1705000100},
+            {"order_id": 2, "user_id": BUYER, "amount_irt": 90000, "status": "Pending", "createtime": 1705000000, "paytime": None},
+        ]
+        tables["stars_transactions"] = [{"id": 1, "status": "approved", **online}]
+        tables["tonpays_invoices"] = [{"id": 1, "status": "completed", **online}, {"id": 2, "status": "need_action", **online}]
+        tables["ir_gateway_payments"] = [
+            {"id": 1, "status": "completed", "sandbox": 0, **online}, {"id": 2, "status": "completed", "sandbox": 1, **online},
+            {"id": 3, "status": "canceled", "sandbox": 0, **online},
+        ]
+        # A paid automatic card payment is in ``transactions`` too, so it must not count twice.
+        tables["auto_cart"] = [{"code": 1, "id": BUYER, "first_amount": 60000, "status": 1}, {"code": 2, "id": BUYER, "first_amount": 1, "status": 0}]
+        tables["referral_rewards"] = [
+            {"referrer_id": OWNER, "reward_amount": 3000, "status": "available"},
+            {"referrer_id": OWNER, "reward_amount": 2000, "status": "requested"},
+            {"referrer_id": OWNER, "reward_amount": 9000, "status": "paid"},
+        ]
+        data = self.read_sql(tables)
+        counts = {group.kind: group.count for group in group_issues(data.issues)}
+        self.assertEqual([top.ref for top in data.topups], ["9", "crypto-1", "stars-1", "tonpays-1", "gateway-1"])
+        self.assertEqual(
+            counts, {"pending_payment": 2, "open_invoices": 2, "test_payments": 1, "failed_payments": 1, "referral_income": 1})
+        (income,) = [issue for issue in data.issues if issue.kind == "referral_income"]
+        self.assertIn("۵,۰۰۰", income.detail)
+
+    def test_a_counted_line_shows_how_many_rows_it_stands_for(self) -> None:
+        tables = {**mirza_tables(), "support_message": [{"Tracking": n, "status": "Unseen"} for n in range(3)]}
+        groups = {group.kind: group for group in group_issues(self.read_sql(tables).issues)}
+        self.assertEqual(groups["open_tickets"].count, 3)
+        self.assertTrue(groups["open_tickets"].example)
+
+    def test_only_a_file_of_the_export_command_says_if_the_bot_was_stopped(self) -> None:
+        for note, expected in (({"bot_stopped": True}, True), ({"bot_stopped": False}, False), ({"bot_stopped": "yes"}, None), ({}, None)):
+            path = write_zip(self.folder / "n.zip", {"database.sql": dump(mirza_tables()), "pgclock_source.json": json.dumps(note)})
+            with self.subTest(note=note):
+                self.assertIs(read_bundle(path).export.is_bot_stopped, expected)
 
     def test_a_packed_sql_file_is_read(self) -> None:
         path = self.folder / "db.sql.gz"
