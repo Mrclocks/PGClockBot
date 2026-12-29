@@ -11,7 +11,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -24,6 +24,7 @@ from app.services.backup import MAX_UPLOAD_BYTES
 from app.services.bot_migration import runner
 from app.services.bot_migration.bundle import BundleError
 from app.services.bot_migration.progress import EMPTY, REPORT_FILE, RUNNING, panel_connected
+from app.services.bot_migration.source_data import telegram_id
 from app.services.bot_migration.transfer import TransferCode, TransferRefused, ensure_code, open_sealed, sender_known
 from app.services.setup_wizard import begin_setup, extend_setup_gate, is_local_setup_client, wizard_panel_url_hint
 from app.services.update_channel import github_raw_url
@@ -74,7 +75,9 @@ async def _file_chunks(file: UploadFile) -> AsyncIterator[bytes]:
         yield chunk
 
 
-async def _take(chunks: AsyncIterator[bytes], seal: str | None = None) -> str:
+async def _take(
+    chunks: AsyncIterator[bytes], seal: str | None = None, *, accept: Callable[[Path], Awaitable[None]] = runner.accept_file,
+) -> str:
     """Receive a file (sealed when ``seal`` is given) and hand it to the migration; an error text or ""."""
     received = opened = await asyncio.to_thread(runner.new_receive_path)
     try:
@@ -82,7 +85,7 @@ async def _take(chunks: AsyncIterator[bytes], seal: str | None = None) -> str:
         if seal is not None:
             opened = received.with_suffix(".open")
             await asyncio.to_thread(open_sealed, received, opened, seal)
-        await runner.accept_file(opened)
+        await accept(opened)
     except (_TooLarge, BundleError, TransferRefused, runner.MigrationBusy) as exc:
         return str(exc)
     except OSError:
@@ -126,7 +129,31 @@ def _page_context(request: Request, state: dict[str, Any], secure: bool) -> dict
     }
 
 
+def _register_file_routes(app: FastAPI) -> None:
+    @app.post(MIGRATE_PAGE + "/upload")
+    async def setup_migrate_upload(file: UploadFile = File(...)) -> Response:
+        error = await _take(_file_chunks(file))
+        return _back(err=error) if error else _back(ok="فایل خوانده شد.")
+
+    @app.post(MIGRATE_PAGE + "/shop-file")
+    async def setup_migrate_shop_file(file: UploadFile = File(...), representative: str = Form("")) -> Response:
+        chosen = telegram_id(representative)
+        if chosen is None:
+            return _back(err="نماینده را انتخاب کنید.")
+        error = await _take(_file_chunks(file), accept=lambda path: runner.accept_shop_file(path, chosen))
+        return _back(err=error) if error else _back(ok="موجودی مشتری‌های این نماینده اضافه شد.")
+
+    @app.post(RECEIVE_PATH)
+    async def setup_migrate_receive(request: Request) -> Response:
+        if not is_migration_sender(request):
+            return JSONResponse({"ok": False}, status_code=403)
+        error = await _take(request.stream(), seal=request.headers.get(SEAL_HEADER) or "")
+        return JSONResponse({"ok": not error, "error": error}, status_code=422 if error else 200)
+
+
 def register_setup_migration_pages(app: FastAPI, *, render: Callable, cookie_secure: Callable[[Request], bool]) -> None:
+    _register_file_routes(app)
+
     @app.get(MIGRATE_PAGE, response_class=HTMLResponse)
     async def setup_migrate_page(request: Request) -> Response:
         begin_setup()
@@ -138,24 +165,13 @@ def register_setup_migration_pages(app: FastAPI, *, render: Callable, cookie_sec
         _keep_gate_open(request, response, secure=secure)
         return response
 
-    @app.post(MIGRATE_PAGE + "/upload")
-    async def setup_migrate_upload(file: UploadFile = File(...)) -> Response:
-        error = await _take(_file_chunks(file))
-        return _back(err=error) if error else _back(ok="فایل خوانده شد.")
-
-    @app.post(RECEIVE_PATH)
-    async def setup_migrate_receive(request: Request) -> Response:
-        if not is_migration_sender(request):
-            return JSONResponse({"ok": False}, status_code=403)
-        error = await _take(request.stream(), seal=request.headers.get(SEAL_HEADER) or "")
-        return JSONResponse({"ok": not error, "error": error}, status_code=422 if error else 200)
-
     @app.post(MIGRATE_PAGE + "/check")
     async def setup_migrate_check(
         panels: list[str] = Form(default=[]), groups: list[str] = Form(default=[]), gb_price: str = Form(""),
+        approve_representatives: str = Form(""),
     ) -> Response:
         try:
-            await runner.start_check(runner.parse_choices(panels, groups, gb_price))
+            await runner.start_check(runner.parse_choices(panels, groups, gb_price, approve_representatives))
         except ValueError as exc:
             return _back(err=str(exc))
         return _back()

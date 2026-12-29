@@ -16,6 +16,7 @@ from app.services.numbers import normalize_digits, normalize_number_text, to_fa_
 
 MAX_MONEY = 2**31 - 1
 MAX_TELEGRAM_ID = 2**52
+BOT_TOKEN = re.compile(r"\d{6,12}:[A-Za-z0-9_-]{30,50}")
 _FIRST_PLAUSIBLE_YEAR = 2015
 _MILLISECONDS = 10**11
 _DATE = re.compile(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?")
@@ -113,6 +114,13 @@ class SourceRepresentative:
     credit_limit: int = 0
     gb_price: int = 0
     bot_username: str | None = None
+    # Sign-in of that bot; connected again once the owner approved the representative. Never logged or shown.
+    bot_token: str = field(default="", repr=False)
+    expires_at: datetime | None = None
+    # Why the owner should look before approving (suspended, expired, …); empty = nothing special.
+    hold_reason: str = ""
+    # Its bot's wallets are kept in files, and the export did not have them.
+    lacks_wallets: bool = False
     # Wallets of the customers of the representative's own bot: Telegram id -> balance.
     shop_balances: dict[int, int] = field(default_factory=dict)
     # Panel users the representative made for people the bot does not know: (panel code, panel user id).

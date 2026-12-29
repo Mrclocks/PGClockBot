@@ -21,7 +21,7 @@ from typing import IO, Any
 
 from app.services.bot_migration import mirza, pasarguardbot
 from app.services.bot_migration.mysql_dump import DumpError, read_tables
-from app.services.bot_migration.source_data import SourceData, past_moment, telegram_id, whole
+from app.services.bot_migration.source_data import BOT_TOKEN, SourceData, json_value, past_moment, telegram_id, whole
 
 MAX_SQL_BYTES = 4 * 1024 * 1024 * 1024
 MAX_SMALL_FILE_BYTES = 256 * 1024
@@ -30,11 +30,14 @@ SOURCE_FILE = "pgclock_source.json"
 
 UNKNOWN_FILE = "این فایل شناخته نشد؛ فایل دیتابیس (‎.sql) یا بکاپ (‎.zip) ربات قبلی را بدهید."
 UNKNOWN_BOT = "دیتابیس این فایل مال میرزا، فاکسیما یا PasarguardBot نیست."
+NO_SHOP_WALLETS = "کیف پول مشتری‌ها در این فایل نبود؛ بکاپ ربات همان نماینده را بدهید."
+DAMAGED_FILE = "فایل خراب است یا کامل آپلود نشده؛ دوباره امتحان کنید."
+_DAMAGED = (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, EOFError, OSError, NotImplementedError)
 NO_USERS = "در این فایل هیچ کاربری پیدا نشد؛ بکاپ کامل بگیرید."
 
 _SHOP_WALLET = re.compile(r"(?:^|/)vpnbot/([^/]+)/data/(\d{1,20})/\2\.json$")
+_ONE_SHOP_WALLET = re.compile(r"^(?:.*/)?data/(\d{1,20})/\1\.json$")
 _ENV_LINE = re.compile(r"^\s*(?:export\s+)?([A-Z_][A-Z0-9_]*)\s*=\s*(.*?)\s*$")
-_BOT_TOKEN = re.compile(r"\d{6,12}:[A-Za-z0-9_-]{30,50}")
 _BOT_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
 
 
@@ -77,7 +80,7 @@ def _identity(token: object, username: object, admins: object) -> BotIdentity:
     ids = [found for part in re.split(r"[\s,;|\[\]]+", str(admins or "").strip("'\"")) if (found := telegram_id(part))]
     raw = str(token or "").strip().strip("'\"")
     return BotIdentity(
-        token=raw if _BOT_TOKEN.fullmatch(raw) else "", username=name if _BOT_NAME.fullmatch(name) else "",
+        token=raw if BOT_TOKEN.fullmatch(raw) else "", username=name if _BOT_NAME.fullmatch(name) else "",
         admin_ids=list(dict.fromkeys(ids)),
     )
 
@@ -152,6 +155,28 @@ def _shop_balances(archive: _Archive) -> dict[str, dict[int, int]]:
             if folder and "." not in folder:
                 found.setdefault(folder.lower(), {})
     return found
+
+
+def read_shop_wallets(path: Path) -> dict[int, int]:
+    """The customers' wallets in a backup of a single representative's bot."""
+    try:
+        with _open_archive(path) as archive:
+            if archive is None or len(archive.names) > MAX_MEMBERS:
+                raise BundleError(NO_SHOP_WALLETS)
+            members = [(name, found) for name in archive.names if (found := _ONE_SHOP_WALLET.match(name))]
+            if not members:
+                raise BundleError(NO_SHOP_WALLETS)
+            if len({name[: -len(f"{found[1]}/{found[1]}.json")] for name, found in members}) > 1:
+                raise BundleError("این فایل مال چند ربات است؛ بکاپ همان یک نماینده را بدهید.")
+            wallets: dict[int, int] = {}
+            for name, found in members:
+                tid, content = telegram_id(found[1]), json_value(_small_text(archive, name))
+                if tid is None or not isinstance(content, dict):
+                    raise BundleError("یکی از کیف پول‌های این بکاپ خوانده نشد؛ فایل سالم بدهید.")
+                wallets[tid] = whole(content.get("Balance"))
+            return wallets
+    except _DAMAGED as exc:
+        raise BundleError(DAMAGED_FILE) from exc
 
 
 def _main_sql(names: dict[str, int]) -> str:
@@ -245,5 +270,5 @@ def read_bundle(path: Path) -> Bundle:
                 return Bundle(data, identity, _export_info(note))
     except DumpError as exc:
         raise BundleError(str(exc)) from exc
-    except (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, EOFError, OSError, NotImplementedError) as exc:
-        raise BundleError("فایل خراب است یا کامل آپلود نشده؛ دوباره امتحان کنید.") from exc
+    except _DAMAGED as exc:
+        raise BundleError(DAMAGED_FILE) from exc

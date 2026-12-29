@@ -25,6 +25,25 @@
 <div class="flash warn">این فایل نمی‌گوید ربات قبلی خاموش بوده است. فروش‌های بعد از گرفتن فایل منتقل نمی‌شوند.</div>
 {% endif %}
 {%- endmacro %}
+{% macro shop_files(shops) -%}
+{% if shops %}
+<form class="auth-form auth-form--card" method="post" action="/setup/migrate/shop-file" enctype="multipart/form-data" data-migrate-busy="در حال آپلود…" id="setup-migrate-shops">
+  <h2 class="setup-title">موجودی مشتری‌های نماینده‌ها</h2>
+  <p class="muted setup-hint">موجودی مشتری‌های این ربات‌ها در فایل نبود. بکاپ هر ربات را جدا بدهید؛ بدون آن، موجودی‌ها منتقل نمی‌شود.</p>
+  <label>ربات نماینده
+    <select name="representative" required>
+      <option value="">انتخاب کنید</option>
+      {% for shop in shops %}<option value="{{ shop.id }}">{{ shop.name }}</option>{% endfor %}
+    </select>
+  </label>
+  <label class="upload-box">
+    <input type="file" name="file" accept=".zip,.gz,.tar,.tgz" required data-migrate-file />
+    {{ upload_face('بکاپ ربات نماینده', '<span dir="ltr">.zip</span> یا <span dir="ltr">.tar.gz</span>' | safe, 'انتخاب فایل', kind='file') }}
+  </label>
+  <button class="btn btn-ghost btn-block" type="submit">{{ icon('upload', 'btn-ico') }}افزودن موجودی‌ها</button>
+</form>
+{% endif %}
+{%- endmacro %}
 {% block auth %}
 {% set phase = state.phase %}
 {% set names = {'mirza': 'میرزا', 'faoxima': 'فاکسیما', 'pasarguardbot': 'PasarguardBot'} %}
@@ -67,7 +86,7 @@
         {{ line('جمع موجودی', toman(result.balance_total)) }}
         {{ line('پلن', num(result.plans)) }}
         {{ line('خرید و پرداخت', num((result.orders or 0) + (result.topups or 0))) }}
-        {% if result.representatives %}{{ line('نماینده', num(result.representatives), 'در «نماینده‌ها › درخواست‌ها» منتظر تأیید شماست') }}{% endif %}
+        {% if result.representatives %}{{ line('نماینده', num(result.representatives), 'بعد از راه‌اندازی خودکار تأیید می‌شوند' if state.approves_representatives else 'در «نماینده‌ها › درخواست‌ها» منتظر تأیید شماست') }}{% endif %}
         {% if result.codes %}{{ line('کد هدیه و تخفیف', num(result.codes), 'خاموش منتقل شد') }}{% endif %}
         {% if result.cards %}{{ line('کارت بانکی', num(result.cards), 'خاموش منتقل شد') }}{% endif %}
       </ul>
@@ -76,8 +95,12 @@
       <p class="muted setup-hint">کارهای بعد از انتقال:</p>
       <ul class="setup-hint" id="setup-migrate-next">
         {% if result.representatives %}
+        {% if state.approves_representatives %}
+        <li>نماینده‌هایی را که در «نماینده‌ها › درخواست‌ها» مانده‌اند خودتان بررسی کنید.</li>
+        {% else %}
         <li>نماینده‌ها را زود تأیید کنید؛ تا آن موقع مشتری‌هایشان سرویسشان را در ربات نمی‌بینند.</li>
-        <li>هر نماینده ربات خودش را دوباره وصل کند.</li>
+        {% endif %}
+        <li>ربات هر نماینده بعد از تأیید خودکار وصل می‌شود؛ اگر نشد، خودش توکن را ثبت کند.</li>
         {% endif %}
         {% if result.codes or result.cards %}<li>کدها و کارت‌های بانکی خاموش‌اند؛ خودتان روشن کنید.</li>{% endif %}
         <li>قیمت و گروه پلن‌ها را نگاه کنید.</li>
@@ -106,6 +129,7 @@
       {% if has_report and state.issues %}<a class="btn btn-ghost btn-block" href="/setup/migrate/report" download>{{ icon('download', 'btn-ico') }}دریافت فهرست کامل</a>{% endif %}
     </div>
 
+    {{ shop_files((state.summary or {}).missing_shops) }}
     <form class="auth-form auth-form--card" method="post" action="/setup/migrate/check" id="setup-migrate-options" data-migrate-busy="در حال بررسی…">
       <h2 class="setup-title">تنظیم انتقال</h2>
       {% if preview.panels %}
@@ -129,6 +153,9 @@
         <input name="gb_price" type="number" min="1" inputmode="numeric" dir="ltr" value="{{ preview.gb_price or '' }}" required />
         <small class="muted">از موجودی نماینده برای هر گیگ کم می‌شود.</small>
       </label>
+      {% endif %}
+      {% if preview.applications %}
+      <div class="ds-rows">{{ ds_switch('approve_representatives', 'تأیید خودکار نماینده‌ها', 'بعد از انتقال، بدون بررسی تک‌تک فعال می‌شوند. متوقف‌شده‌ها منتظر شما می‌مانند.', checked=preview.approve_representatives) }}</div>
       {% endif %}
       <button class="btn btn-ghost btn-block" type="submit">{{ icon('refresh', 'btn-ico') }}بررسی دوباره با این تنظیم‌ها</button>
     </form>
@@ -165,6 +192,7 @@
       <a class="btn btn-block" href="/setup?step=1">{{ icon('chev', 'btn-ico') }}ادامهٔ راه‌اندازی</a>
       {% endif %}
     </div>
+    {{ shop_files(summary.missing_shops) }}
     <form method="post" action="/setup/migrate/reset"><button class="btn btn-ghost btn-block" type="submit">{{ icon('upload', 'btn-ico') }}دادن فایل دیگر</button></form>
 
     {% else %}

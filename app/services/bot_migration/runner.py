@@ -24,7 +24,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import get_settings
 from app.db.session import SessionLocal
 from app.services.backup_env import write_private_file
-from app.services.bot_migration.bundle import Bundle, BundleError, ExportInfo, read_bundle
+from app.services.bot_migration.bundle import Bundle, BundleError, ExportInfo, read_bundle, read_shop_wallets
 from app.services.bot_migration.panel_access import PanelAccessError, check_panel_access
 from app.services.bot_migration.panel_snapshot import PanelReadError, PanelSnapshot, read_panel
 from app.services.bot_migration.progress import (
@@ -39,6 +39,7 @@ from app.services.bot_migration.progress import (
     READY,
     REPORT_FILE,
     RUNNING,
+    SHOP_WALLETS_FILE,
     STATE_FILE,
     UPLOADED,
     load_state,
@@ -47,6 +48,7 @@ from app.services.bot_migration.progress import (
 )
 from app.services.bot_migration.planning import Choices, MigrationPlan, build_plan
 from app.services.bot_migration.report import group_issues, issues_csv
+from app.services.bot_migration.shop_files import add_shop_wallets, load_shop_wallets, missing_shops, save_shop_wallets
 from app.services.bot_migration.source_data import MAX_MONEY, SourceData
 from app.services.bot_migration.transfer import drop_code
 from app.services.bot_migration.writer import MigrationRefused, assert_empty_install, migration_done, write_plan
@@ -94,6 +96,7 @@ def _source_summary(data: SourceData, export: ExportInfo) -> dict[str, Any]:
         "services": sum(1 for service in data.services if not service.is_removed),
         "representatives": len(data.representatives), "plans": len(data.plans),
         "is_bot_stopped": export.is_bot_stopped,
+        "missing_shops": missing_shops(data),
         "exported_at": export.exported_at.isoformat() if export.exported_at else "",
     }
 
@@ -103,6 +106,7 @@ def _accept(received: Path) -> dict[str, Any]:
     FOLDER.mkdir(parents=True, exist_ok=True)
     os.replace(received, BUNDLE_FILE)
     BUNDLE_FILE.chmod(0o600)
+    SHOP_WALLETS_FILE.unlink(missing_ok=True)
     write_private_file(IDENTITY_FILE, json.dumps({
         "token": bundle.identity.token, "username": bundle.identity.username, "admin_ids": bundle.identity.admin_ids,
     }))
@@ -128,6 +132,30 @@ async def accept_file(received: Path) -> None:
         await asyncio.to_thread(received.unlink, missing_ok=True)
 
 
+def _accept_shop(received: Path, representative: int, state: dict[str, Any]) -> None:
+    summary = state.get("summary") or {}
+    waiting = summary.get("missing_shops") or []
+    if all(shop["id"] != representative for shop in waiting):
+        raise BundleError("نماینده را از فهرست انتخاب کنید.")
+    wallets = read_shop_wallets(received)
+    save_shop_wallets(representative, wallets)
+    left = [shop for shop in waiting if shop["id"] != representative]
+    total = int(summary.get("balance_total") or 0) + sum(wallets.values())
+    # What an earlier check showed no longer holds.
+    write_state({**state, "phase": UPLOADED, "error": "", "summary": {**summary, "missing_shops": left, "balance_total": total}})
+
+
+async def accept_shop_file(received: Path, representative: int) -> None:
+    """Add the wallets of one representative's bot, which came as a file of its own."""
+    async with _changing:
+        if is_running():
+            raise MigrationBusy(BUSY)
+        state = await current_state()
+        if state["phase"] not in {UPLOADED, READY}:
+            raise MigrationBusy("اول فایل ربات قبلی را بدهید.")
+        await asyncio.to_thread(_accept_shop, received, representative, state)
+
+
 def new_receive_path() -> Path:
     """A private place for a file that is still arriving."""
     FOLDER.mkdir(parents=True, exist_ok=True)
@@ -151,7 +179,7 @@ async def wait_until_idle() -> None:
         await asyncio.wait({_task})
 
 
-def parse_choices(panel_codes: list[str], groups: list[str], gb_price: str) -> Choices:
+def parse_choices(panel_codes: list[str], groups: list[str], gb_price: str, approve: str = "") -> Choices:
     """The check form's fields; ``ValueError`` with a safe message for a bad price."""
     text = (gb_price or "").strip().replace(",", "").replace("٬", "")
     if text and not text.isdecimal():
@@ -162,6 +190,7 @@ def parse_choices(panel_codes: list[str], groups: list[str], gb_price: str) -> C
     return Choices(
         panel_codes=frozenset(panel_codes) if panel_codes else None,
         group_ids=tuple(sorted({int(gid) for gid in groups if gid.isdecimal() and len(gid) < 10})), gb_price=price,
+        approve_representatives=approve == "1",
     )
 
 
@@ -170,12 +199,13 @@ def _saved_choices(state: dict[str, Any]) -> Choices:
     codes = saved.get("panel_codes")
     return Choices(
         panel_codes=frozenset(codes) if codes is not None else None, group_ids=tuple(saved.get("group_ids") or ()),
-        gb_price=int(saved.get("gb_price") or 0),
+        gb_price=int(saved.get("gb_price") or 0), approve_representatives=saved.get("approve_representatives") is True,
     )
 
 
 async def _prepare(choices: Choices) -> tuple[Bundle, PanelSnapshot, MigrationPlan]:
     bundle = await asyncio.to_thread(read_bundle, BUNDLE_FILE)
+    add_shop_wallets(bundle.data, await asyncio.to_thread(load_shop_wallets))
     # The panel address was just typed into the wizard, so a client made before it must not be used.
     reset_pg()
     await check_panel_access(get_pg(), has_representatives=bool(bundle.data.representatives))
@@ -198,6 +228,7 @@ def _preview(plan: MigrationPlan, panel: PanelSnapshot, choices: Choices) -> dic
         "panels": [asdict(match) for match in plan.panels if match.is_supported],
         "groups": [{"id": gid, "name": name, "selected": gid in choices.group_ids} for gid, name in panel.groups.items()],
         "needs_groups": plan.needs_groups, "needs_price": needs_price, "gb_price": plan.gb_price,
+        "approve_representatives": plan.approve_representatives,
         "blockers": plan.blockers,
     }
 
@@ -232,14 +263,15 @@ async def _check(state: dict[str, Any], choices: Choices) -> dict[str, Any]:
     codes = [match.code for match in plan.panels if match.selected]
     return {
         **state, "phase": READY, "error": "", "preview": _preview(plan, panel, choices), "issues": _issue_rows(plan.issues),
-        "choices": {"panel_codes": codes, "group_ids": list(choices.group_ids), "gb_price": choices.gb_price},
+        "choices": {"panel_codes": codes, "group_ids": list(choices.group_ids), "gb_price": choices.gb_price,
+                    "approve_representatives": choices.approve_representatives},
     }
 
 
 def _finish_files(state: dict[str, Any]) -> None:
     """The customer data and the token of the old bot do not stay on this server's disk."""
     write_state(state)
-    for path in (BUNDLE_FILE, IDENTITY_FILE):
+    for path in (BUNDLE_FILE, IDENTITY_FILE, SHOP_WALLETS_FILE):
         path.unlink(missing_ok=True)
     drop_code()
 
@@ -253,7 +285,7 @@ async def _import(state: dict[str, Any], choices: Choices) -> dict[str, Any]:
     async with SessionLocal() as session:
         result = await write_plan(session, plan, phone_secret=ensure_web_secret(), progress=progress)
     await asyncio.to_thread(write_private_file, REPORT_FILE, issues_csv(result.issues))
-    finished = {"phase": DONE, "result": result.counts(), "issues": _issue_rows(result.issues)}
+    finished = {"phase": DONE, "result": result.counts(), "issues": _issue_rows(result.issues), "approves_representatives": plan.approve_representatives}
     await asyncio.to_thread(_finish_files, finished)
     return finished
 
@@ -290,5 +322,5 @@ async def start_over() -> None:
             raise MigrationBusy(BUSY)
         if (await current_state())["phase"] == DONE:
             raise MigrationBusy("مهاجرت انجام شده است.")
-        for path in (BUNDLE_FILE, IDENTITY_FILE, REPORT_FILE, STATE_FILE):
+        for path in (BUNDLE_FILE, IDENTITY_FILE, SHOP_WALLETS_FILE, REPORT_FILE, STATE_FILE):
             await asyncio.to_thread(path.unlink, missing_ok=True)

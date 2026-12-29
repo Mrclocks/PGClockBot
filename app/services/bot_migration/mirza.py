@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Mapping
+from datetime import datetime, timezone
 
 from app.services.bot_migration.mirza_codes import FAOXIMA, read_codes
 from app.services.bot_migration.mysql_dump import Row, Tables
 from app.services.bot_migration.payment_methods import payment_method
 from app.services.bot_migration.source_data import (
+    BOT_TOKEN,
     SourceCard,
     SourceData,
     SourceOrder,
@@ -23,6 +25,7 @@ from app.services.bot_migration.source_data import (
     group_ids,
     json_object,
     json_value,
+    moment,
     number,
     paid_amount,
     past_moment,
@@ -37,7 +40,7 @@ MIRZA = "mirza"
 COLUMNS: dict[str, set[str]] = {
     "user": {
         "id", "username", "number", "Balance", "User_Status", "description_blocking", "agent", "affiliates",
-        "register", "maxbuyagent", "bottype", "limit_usertest",
+        "register", "maxbuyagent", "bottype", "limit_usertest", "expire",
     },
     "invoice": {
         "id_invoice", "id_user", "username", "Service_location", "source_panel_code", "time_sell", "name_product",
@@ -374,8 +377,11 @@ def _representatives(
         if tid is None or kind in {"", "0", _NORMAL_CUSTOMER}:
             continue
         credit = max(0, whole(row.get("maxbuyagent"))) if kind == _CREDIT_REPRESENTATIVE else 0
+        expires_at = moment(row.get("expire"))
+        is_over = expires_at is not None and expires_at <= datetime.now(timezone.utc)
         data.representatives[tid] = SourceRepresentative(
             telegram_id=tid, label="نمایندهٔ اعتباری" if kind == _CREDIT_REPRESENTATIVE else "نماینده", credit_limit=credit,
+            expires_at=expires_at, hold_reason="مدت نمایندگی‌اش تمام شده بود" if is_over else "",
         )
     for row in bots:
         tid = telegram_id(row.get("id_user"))
@@ -384,13 +390,14 @@ def _representatives(
             continue
         rep = data.representatives.setdefault(tid, SourceRepresentative(telegram_id=tid, label="نماینده"))
         rep.bot_username = _username(row.get("username"))
+        token = clean(row.get("bot_token"))
+        rep.bot_token = token if BOT_TOKEN.fullmatch(token) else ""
         rep.gb_price = paid_amount(json_object(row.get("setting")).get("minpricevolume"))
         folder = f"{clean(row.get('id_user'))}{clean(row.get('username'))}".lower()
         if folder in balances:
             rep.shop_balances = dict(balances[folder])
         else:
-            data.report("shop_balances_missing", f"@{rep.bot_username or tid}",
-                        "موجودی مشتری‌های ربات این نماینده در فایل نبود؛ با دستور سرور قبلی خروجی بگیرید")
+            rep.lacks_wallets = True
 
 
 def _open_tickets(rows: list[Row]) -> int:

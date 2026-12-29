@@ -231,6 +231,12 @@ def _open_requests(rows: defaultdict[str, list[Row]], data: SourceData) -> None:
             data.leave_out("open_request", "درخواست فروش حجمی بی‌جواب مانده بود")
 
 
+_HOLD_REASONS = {
+    "suspended": "مدیر ربات قبلی او را تعلیق کرده بود",
+    "frozen": "موجودی‌اش تمام شده و کاربرانش در پنل خاموش بودند؛ بعد از شارژ، کاربرانش را در پنل روشن کنید",
+}
+
+
 def _gb_prices(rows: defaultdict[str, list[Row]]) -> dict[str, int]:
     """Reseller row id -> the highest price per GB agreed with them."""
     base = {clean(row.get("id")): paid_amount(row.get("price_per_gb")) for row in rows["bot_reseller_services"]}
@@ -244,6 +250,12 @@ def _gb_prices(rows: defaultdict[str, list[Row]]) -> dict[str, int]:
     return prices
 
 
+def _on_hold(status: str) -> str:
+    if status in {"", "active"}:
+        return ""
+    return _HOLD_REASONS.get(status, f"وضعیتش در ربات قبلی «{status[:32]}» بود")
+
+
 def _representatives(rows: defaultdict[str, list[Row]], data: SourceData) -> None:
     prices, by_row_id = _gb_prices(rows), {}
     for row in rows["bot_resellers"]:
@@ -251,7 +263,10 @@ def _representatives(rows: defaultdict[str, list[Row]], data: SourceData) -> Non
         if tid is None:
             data.report("bad_user", clean(row.get("telegram_id"), limit=64) or "-", "آیدی عددی این نماینده معتبر نیست")
             continue
-        rep = SourceRepresentative(telegram_id=tid, label="فروشندهٔ حجمی", gb_price=prices.get(clean(row.get("id")), 0))
+        rep = SourceRepresentative(
+            telegram_id=tid, label="فروشندهٔ حجمی", gb_price=prices.get(clean(row.get("id")), 0),
+            hold_reason=_on_hold(clean(row.get("status")).lower()),
+        )
         data.representatives[tid] = by_row_id[clean(row.get("id"))] = rep
     for row in rows["bot_reseller_users"]:
         rep, panel_user = by_row_id.get(clean(row.get("reseller_id"))), whole(row.get("panel_user_id"))

@@ -12,7 +12,10 @@ from pathlib import Path
 
 from app.services.bot_migration.bundle import BundleError, read_bundle
 from app.services.bot_migration.mysql_dump import DumpError, read_tables
+from app.services.bot_migration.panel_snapshot import PanelSnapshot
+from app.services.bot_migration.planning import Choices, build_plan
 from app.services.bot_migration.report import group_issues
+from app.services.bot_migration.shop_files import missing_shops
 from app.services.bot_migration.source_data import SourceData
 from tests.bot_migration_support import (
     BUYER,
@@ -81,9 +84,10 @@ class BundleTests(unittest.TestCase):
         self.assertEqual([issue.kind for issue in data.issues], ["pending_payment", "unpaid_orders"])
 
     def test_the_wallets_of_a_representative_bot_are_reported_when_the_file_lacks_them(self) -> None:
-        path = self.folder / "db.sql"
-        path.write_text(dump(mirza_tables()), encoding="utf-8")
-        self.assertIn("shop_balances_missing", [issue.kind for issue in read_bundle(path).data.issues])
+        data = self.read_sql(mirza_tables())
+        self.assertEqual([shop["id"] for shop in missing_shops(data)], [REP])
+        plan = build_plan(data, PanelSnapshot(), Choices())
+        self.assertIn("shop_balances_missing", [issue.kind for issue in plan.issues])
 
     def test_faoxima_is_recognised_by_its_ledgers_and_read_from_its_backup(self) -> None:
         text = dump({**mirza_tables(), "wallet_ledger": [{"id": 1}]})
@@ -144,6 +148,21 @@ class BundleTests(unittest.TestCase):
         for kind in ("order_in_doubt", "unknown_status", "bad_service", "unpaid_orders", "service_events", "open_request", "queued_renewal"):
             with self.subTest(kind=kind):
                 self.assertEqual(counts.get(kind), 1)
+
+    def test_a_representative_the_old_bot_stopped_is_marked(self) -> None:
+        tables = mirza_tables()
+        for user, expire in ((tables["user"][2], 1700000000), (tables["user"][4], 4000000000)):
+            user["expire"] = expire
+        tables["user"][0]["expire"] = None
+        reps = self.read_sql(tables).representatives
+        self.assertTrue(reps[REP].hold_reason)
+        self.assertEqual((reps[CREDIT_REP].hold_reason, reps[CREDIT_REP].expires_at is None), ("", True), "an absurd date is none")
+        self.assertNotIn(reps[REP].bot_token, repr(reps[REP]))
+        for status, is_held in (("active", False), ("frozen", True), ("suspended", True), ("odd", True)):
+            old = pasarguardbot_tables()
+            old["bot_resellers"][0]["status"] = status
+            with self.subTest(status=status):
+                self.assertEqual(bool(self.read_sql(old).representatives[REP].hold_reason), is_held)
 
     def test_a_refunded_order_is_kept_but_is_no_sale(self) -> None:
         tables = mirza_tables()

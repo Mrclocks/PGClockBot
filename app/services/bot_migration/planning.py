@@ -27,6 +27,7 @@ from app.services.bot_migration.source_data import (
     SourceUser,
     toman,
 )
+from app.services.date_display import format_date
 
 Shop = int | None  # Telegram id of the representative who owns the shop; None = the main bot
 _LIKELY_SHARE = 0.5
@@ -44,6 +45,8 @@ class Choices:
     panel_codes: frozenset[str] | None = None
     group_ids: tuple[int, ...] = ()
     gb_price: int = 0
+    # Approve the moved representatives right after the import, without the owner opening each request.
+    approve_representatives: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +88,7 @@ class MigrationPlan:
     handover: dict[int, list[int]] = field(default_factory=dict)
     issues: list[Issue] = field(default_factory=list)
     needs_groups: bool = False
+    approve_representatives: bool = False
     gb_price: int = 0
 
     def price_of(self, rep: SourceRepresentative) -> int:
@@ -334,12 +338,22 @@ def _suggested_price(representatives: Iterable[SourceRepresentative]) -> int:
 
 def _representatives(plan: MigrationPlan, choices: Choices, panel: PanelSnapshot) -> None:
     selected = {match.code for match in plan.panels if match.selected}
+    plan.approve_representatives = choices.approve_representatives
     for tid, rep in plan.data.representatives.items():
+        if rep.lacks_wallets:
+            plan.issues.append(Issue(
+                "shop_balances_missing", f"@{rep.bot_username or tid}",
+                "موجودی مشتری‌های ربات این نماینده در فایل نبود؛ بکاپ ربات او را در همین صفحه بدهید"))
         if rep.panel_admins:
             admins = "، ".join(rep.panel_admins)
             plan.issues.append(Issue("rep_has_admin", str(tid), f"ادمین پاسارگارد دارد ({admins})؛ از «اعطای نماینده به ادمین موجود» وصلش کنید"))
             continue
         plan.representatives.append(rep)
+        if rep.hold_reason:
+            plan.issues.append(Issue("rep_on_hold", str(tid), f"{rep.hold_reason}؛ خودکار تأیید نمی‌شود"))
+        elif rep.expires_at is not None:
+            plan.issues.append(Issue(
+                "rep_expiry", str(tid), f"نمایندگی‌اش تا {format_date(rep.expires_at)} بود؛ نمایندهٔ حجمی اینجا تاریخ پایان ندارد"))
         plan.handover[tid] = [
             panel_id for code, panel_id in rep.panel_users if code in selected and panel_id in panel.by_id
         ]

@@ -17,6 +17,8 @@ KINDS: dict[str, tuple[str, bool]] = {
     "bad_balance": ("موجودی نامعتبر", True),
     "rep_debt": ("بدهی نماینده", True),
     "rep_has_admin": ("نماینده با ادمین پاسارگارد", True),
+    "rep_on_hold": ("نمایندهٔ متوقف‌شده", True),
+    "rep_expiry": ("نمایندگی مدت‌دار", True),
     "shop_balances_missing": ("موجودی مشتری‌های ربات نماینده", True),
     "pending_payment": ("پرداخت تأییدنشده", True),
     "queued_renewal": ("تمدید رزروشدهٔ اعمال‌نشده", True),

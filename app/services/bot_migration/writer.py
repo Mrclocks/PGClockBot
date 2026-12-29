@@ -53,16 +53,20 @@ from app.services.bot_migration.planning import MigrationPlan, Shop
 from app.services.bot_migration.source_data import Issue, SourcePlan, SourceRepresentative, SourceService, toman
 from app.services.bot_user_admin import sync_service_quota_cache
 from app.services.color_tags import DEFAULT_COLOR_TAG
+from app.services.date_display import format_date
 from app.services.device_limit import HwidPolicy, is_valid_device_count
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import extract_sub_token, user_subscription_url
 from app.services.payment_destinations import KEY_CARDS, MAX_ITEMS, dump_payment_cards, parse_payment_cards, validate_card_number
 from app.services.resellers import DEFAULT_FEATURE_PERMS
+from app.services.secret_box import seal_bot_token
 from app.services.trial_contact import hash_trial_phone
 from app.services.wallet import OpeningBalance, set_opening_balances
 
 DONE_KEY = "bot_migration_done"
 HANDOVER_KEY = "bot_migration_handover"
+BOTS_KEY = "bot_migration_bots"  # user id -> sealed token of the bot to connect after approval
+APPROVE_KEY = "bot_migration_approve"  # applications to approve without asking again
 REMARK = "migrated"
 OPENING_REASON = "انتقال موجودی از ربات قبلی"
 MOVED_PLAN_NAME = "منتقل‌شده از ربات قبلی"
@@ -337,7 +341,7 @@ class _Writer:
         prices = sorted({self.plan.price_of(rep) for rep in reps})
         ids = await _insert_ids(self.session, ResellerPlan, [_representative_plan(price, len(prices)) for price in prices])
         plan_ids = dict(zip(prices, ids, strict=True))
-        await _insert(self.session, ResellerApplication, [
+        application_ids = await _insert_ids(self.session, ResellerApplication, [
             {
                 "user_id": self.user_ids[rep.telegram_id], "plan_id": plan_ids[self.plan.price_of(rep)],
                 "status": ResellerApplicationStatus.AWAITING_APPROVAL.value, "note": _representative_note(rep),
@@ -348,7 +352,19 @@ class _Writer:
         handover = {str(self.user_ids[tid]): ids for tid, ids in self.plan.handover.items()}
         if handover:
             self.session.add(Setting(key=HANDOVER_KEY, value=json.dumps(handover)))
+        self._shops_to_connect(application_ids)
         self.result.representatives = len(reps)
+
+    def _shops_to_connect(self, application_ids: list[int]) -> None:
+        reps = self.plan.representatives
+        tokens = {str(self.user_ids[rep.telegram_id]): seal_bot_token(rep.bot_token) for rep in reps if rep.bot_token}
+        if not all(tokens.values()):
+            raise MigrationRefused("رمزنگاری توکن ربات نماینده‌ها ممکن نشد؛ هیچ چیزی ذخیره نشد.")
+        if tokens:
+            self.session.add(Setting(key=BOTS_KEY, value=json.dumps(tokens)))
+        approve = [aid for aid, rep in zip(application_ids, reps, strict=True) if not rep.hold_reason]
+        if self.plan.approve_representatives and approve:
+            self.session.add(Setting(key=APPROVE_KEY, value=json.dumps(approve)))
 
     async def _credit_lines(self) -> None:
         """A representative who may owe keeps that right; a debt above it is covered, so the shop is not stopped."""
@@ -462,6 +478,10 @@ def _representative_note(rep: SourceRepresentative) -> str:
     parts = [f"منتقل‌شده از ربات قبلی · {rep.label}"]
     if rep.bot_username:
         parts.append(f"ربات @{rep.bot_username}")
+    if rep.expires_at:
+        parts.append(f"پایان نمایندگی {format_date(rep.expires_at)}")
+    if rep.hold_reason:
+        parts.append(rep.hold_reason)
     return " · ".join(parts)
 
 
