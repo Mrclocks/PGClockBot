@@ -57,6 +57,7 @@ from app.services.service_actions_page import (
     normalize_service_action_values,
     service_actions_context,
 )
+from app.services.setting_defaults import RESET_QUESTIONS
 from app.services.settings_hub import (
     SYSTEM_LIST_TAB,
 )
@@ -80,7 +81,6 @@ from app.services.system_health import check_pasarguard
 from app.services.users import (
     PANEL_SETTINGS_KEYS,
     PANEL_SETTINGS_TABS,
-    RESETTABLE_SETTINGS_TABS,
     SETTING_GROUPS,
     SETTINGS_DOMAIN_REDIRECTS,
     SETTINGS_TABS,
@@ -154,7 +154,8 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                         "required": False,
                     }
                 )
-        return {"items": items, "pool": pool, "order_csv": ",".join(order), "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS}
+        return {"items": items, "pool": pool, "order_csv": ",".join(order), "default_order": DEFAULT_ACTIVE_MENU_ORDER,
+                "shop_hidden_means": TEXT_SHOP_HIDDEN_MEANS}
 
     async def _save_menu_layout(session: AsyncSession, form, *, reseller_id: int | None = None) -> None:
         from app.bot.keyboards import DEFAULT_MENU_ORDER, sync_show_flags_for_order
@@ -267,7 +268,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             "is_area_list": is_area_list,
             "is_panel_settings": tab in PANEL_SETTINGS_KEYS,
             "panel_tab_label": dict(PANEL_SETTINGS_TABS).get(tab),
-            "reset_tabs": RESETTABLE_SETTINGS_TABS,
+            "reset_question": RESET_QUESTIONS.get(tab, ""),
             "saved": request.query_params.get("saved") == "1",
             "saved_msg": request.query_params.get("msg") or "",
         }
@@ -915,7 +916,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         known = keys_for_tab(tab)
         if tab == "menu":
             known = known | {"menu_order"}
-        if form.get("reset_defaults") and tab in RESETTABLE_SETTINGS_TABS:
+        if form.get("reset_defaults") and tab in RESET_QUESTIONS:
             await set_settings_bulk(session, default_values_for_keys(known))
             return RedirectResponse(
                 f"/settings?tab={tab}&saved=1&msg=" + quote("متن‌ها و رنگ‌های این بخش به پیش‌فرض برگشت."),

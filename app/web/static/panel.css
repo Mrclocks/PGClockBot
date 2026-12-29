@@ -1637,6 +1637,8 @@ select option { background: var(--card); color: var(--foreground); font-weight: 
   cursor: pointer;
 }
 /* An option is one line; a name longer than the menu ends with «…» and is whole in its title. */
+/* The choice the bot ships with says so, so there is a way back to it. */
+.ui-select-menu button > small { flex: none; font-size: var(--fs-1); }
 .ui-select-option-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-select-menu button:focus,
 .ui-select-menu button:focus-visible,
@@ -7874,22 +7876,6 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 }
 .sales-plot-wrap { padding-bottom: var(--axis-h); } /* the day names under the plot: 10 of air and one line */
 .home-sales-card.is-empty .sales-plot-wrap { padding-bottom: 0; }
-
-/* «بازگردانی همه به پیش‌فرض»: the icon matches the size of the other settings icons. */
-.settings-reset-btn { display: inline-flex; align-items: center; gap: var(--space-1); }
-.settings-reset-btn .ico {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  stroke: currentColor;
-  fill: none;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-@media (max-width: 640px) {
-  .settings-reset-btn { width: 100%; justify-content: center; min-height: var(--btn-h); }
-}
 
 /* ---- Bot and PasarGuard overviews: server meters, live traffic ---- */
 .ov-live { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); white-space: nowrap; }

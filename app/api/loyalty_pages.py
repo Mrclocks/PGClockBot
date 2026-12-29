@@ -121,6 +121,7 @@ def _submenu_pool_context(order_csv: str) -> dict[str, object]:
         "loyalty_submenu_order": ",".join(active) if active else ",".join(DEFAULT_SUBMENU_ORDER),
         "loyalty_submenu_active": active or list(DEFAULT_SUBMENU_ORDER),
         "loyalty_submenu_pool": pool if active else [],
+        "loyalty_submenu_default": DEFAULT_SUBMENU_ORDER,
     }
 
 

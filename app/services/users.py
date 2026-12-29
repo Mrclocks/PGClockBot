@@ -2601,14 +2601,12 @@ def keys_for_tab(tab: str) -> set[str]:
     return keys
 
 
-# Tabs whose texts and colors the web panel can put back to the shipped defaults in one step.
-RESETTABLE_SETTINGS_TABS = frozenset({"welcome", "messages", "buttons", "colors", "menu", SCREEN_TEXT_TAB})
-# A reset brings back the shipped texts, never a placeholder shop name.
-RESET_KEEPS_KEYS = frozenset({"shop_title"})
+# A reset brings back the shipped texts and colors, never a placeholder shop name or other top-up amounts.
+RESET_KEEPS_KEYS = frozenset({"shop_title", "wallet_topup_presets"})
 
 
 def default_values_for_keys(keys: set[str]) -> dict[str, str]:
-    """Shipped defaults for ``keys``; switches, images and the shop name keep their current value."""
+    """Shipped defaults for ``keys``; switches, images and ``RESET_KEEPS_KEYS`` keep their current value."""
     return {
         key: str(DEFAULT_SETTINGS.get(key, ""))
         for key in keys

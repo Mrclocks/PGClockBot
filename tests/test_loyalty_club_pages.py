@@ -22,7 +22,7 @@ from app.services.loyalty_sections import (
     club_pages_for,
     legacy_club_href,
 )
-from app.services.lucky_wheel import SETTING_SUBMENU_ORDER
+from app.services.lucky_wheel import DEFAULT_SUBMENU_ORDER, SETTING_SUBMENU_ORDER
 from app.services.marketing_nav import marketing_hub_sections, marketing_sections
 from app.services.users import clear_settings_cache
 from tests.postgres_support import add_shop_users, scoped_async_engine
@@ -111,7 +111,9 @@ class ClubPageRouteTests(RoutesHarness):
                         self.assertNotIn(other, html)
 
     async def test_the_submenu_order_lives_on_the_settings_page_not_the_wheel(self) -> None:
-        self.assertIn('name="loyalty_submenu_order"', (await self.get("/loyalty?tab=settings")).text)
+        page = (await self.get("/loyalty?tab=settings")).text
+        self.assertIn('name="loyalty_submenu_order"', page)
+        self.assertIn(f'data-shipped="{",".join(DEFAULT_SUBMENU_ORDER)}"', page)
         self.assertNotIn('name="loyalty_submenu_order"', (await self.get("/loyalty?tab=wheel")).text)
 
 

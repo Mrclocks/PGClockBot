@@ -1,14 +1,12 @@
 {% from "_icons.html" import icon %}
-{# «Back to defaults» for one settings tab. Expects: tab, reset_action, reset_tabs; optional reset_confirm. #}
-{% if reset_tabs and tab in reset_tabs %}
-<form method="post" action="{{ reset_action }}" class="settings-reset-form"
-      data-confirm="{{ reset_confirm|default('متن‌ها و رنگ‌های این بخش به پیش‌فرض برگردد؟ تغییرهای شما پاک می‌شود.') }}"
-      data-confirm-title="بازگردانی به پیش‌فرض" data-confirm-danger="1" data-confirm-label="بازگردانی">
+{# «برگشت همه به پیش‌فرض» of one settings page: a row of «⋯» in its header. Expects reset_action and reset_question, the
+   question that names what is lost (setting_defaults.py); nothing is drawn on a page without one. #}
+{% if reset_question %}
+<form method="post" action="{{ reset_action }}"
+      data-confirm="{{ reset_question }}"
+      data-confirm-title="برگشت همه به پیش‌فرض" data-confirm-danger="1" data-confirm-label="برگشت به پیش‌فرض">
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
   <input type="hidden" name="reset_defaults" value="1">
-  <button class="btn btn-ghost settings-reset-btn" type="submit">
-    {{ icon('refresh', 'ico') }}
-    <span>بازگردانی همه به پیش‌فرض</span>
-  </button>
+  <button class="btn btn-danger" type="submit">{{ icon('refresh', 'more-ico') }}برگشت همه به پیش‌فرض</button>
 </form>
 {% endif %}

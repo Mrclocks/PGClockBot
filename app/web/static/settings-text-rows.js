@@ -52,15 +52,26 @@
       '<button type="button" class="icon-btn" data-modal-close aria-label="بستن"></button></div></div>' +
       '<form method="post" class="form-stack ds-body" novalidate><div class="flash err" id="settings-text-form-err" role="alert" hidden></div>' +
       '<div data-text-place></div><div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">' +
-      '<button type="submit" class="btn"><span>ذخیره</span></button></div></div></form></div>';
+      '<button type="submit" class="btn"><span>ذخیره</span></button><button type="button" class="btn btn-ghost" data-text-default><span>پیش‌فرض</span></button></div></div></form></div>';
     box.querySelector(".icon-btn").appendChild(icon("M6 6l12 12M18 6L6 18"));
     var send = box.querySelector('[type="submit"]');
     send.insertBefore(icon("M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6"), send.firstChild);
+    var toDefault = box.querySelector("[data-text-default]");
+    toDefault.insertBefore(icon("M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"), toDefault.firstChild);
     doc.body.appendChild(box);
+    toDefault.addEventListener("click", function () {
+      open.field.value = open.field.dataset.shipped;
+      open.field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     box.querySelector("form").addEventListener("submit", submit);
     // However the window is closed, the field goes home; a text that was not saved is what it was.
     new MutationObserver(function () { if (box.hidden && open) giveBack(); }).observe(box, { attributes: true, attributeFilter: ["hidden"] });
     return box;
+  }
+
+  /** «پیش‌فرض» puts the shipped text in the field, to be read and saved; nothing to do while it is already there. */
+  function offerDefault() {
+    if (open) modal().querySelector("[data-text-default]").disabled = open.field.value === open.field.dataset.shipped;
   }
 
   function closeOf(box) { return box.querySelector(".icon-btn"); }
@@ -107,6 +118,9 @@
     open = { form: form, home: item, label: label, field: field, row: row, saved: field.value };
     box.querySelector("h2").textContent = title;
     box.querySelector(".flash.err").hidden = true;
+    // Decided when the window opens, so the foot does not change under the finger while a text is typed.
+    box.querySelector("[data-text-default]").hidden = !("shipped" in field.dataset) || field.value === field.dataset.shipped;
+    offerDefault();
     label.hidden = false;
     box.querySelector("[data-text-place]").appendChild(label);
     root.openModal(box, { from: row });
@@ -140,6 +154,7 @@
       row.addEventListener("click", function () { show(form, item, label, field, row, title); });
       // «برگردان» puts the former text back in the field.
       field.addEventListener("change", function () { if (!open) refresh(row, field); });
+      field.addEventListener("input", offerDefault);
     });
   }
 

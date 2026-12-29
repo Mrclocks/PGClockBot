@@ -168,13 +168,15 @@
     var saved = null;
     var queue = Promise.resolve();
     var waiting = [];
+    // On their way to the server: no button is asked for them.
+    var underway = [];
 
     function now() { return Array.from(new FormData(form).entries()); }
     // Taken at the first touch: a script may still be filling the fields when the page opens.
     function remember() { if (!saved) saved = now(); }
     /** Each button shows while something in its own part of the form waits for it. */
     function place() {
-      var pending = saved ? waiting.concat(typedNames(saved, now(), names)) : [];
+      var pending = saved ? waiting.concat(typedNames(saved, now(), names.concat(underway))) : [];
       bars.forEach(function (bar) {
         var part = (bars.length > 1 && bar.closest(".ds-sec")) || form;
         bar.hidden = !Array.prototype.some.call(form.elements, function (field) {
@@ -185,6 +187,7 @@
 
     /** ``quiet``: the caller shows a refusal itself, and keeps what was typed. */
     function save(name, values, canUndo, quiet) {
+      underway.push(name);
       queue = queue.then(function () {
         var before = valuesOf(saved, name);
         return post(form, withField(saved, name, values)).then(function (result) {
@@ -192,7 +195,7 @@
           if (result.answer === "ok") {
             saved = withField(saved, name, values);
             form.dispatchEvent(new CustomEvent("panel:setting-saved", { detail: { name: name, values: values } }));
-            toast(canUndo ? TEXT.saved : TEXT.undone, "ok", canUndo && function () { show(form, name, before); save(name, before, false); });
+            toast(canUndo ? TEXT.saved : TEXT.undone, "ok", canUndo && function () { save(name, before, false); show(form, name, before); });
           } else if (quiet) {
             return result;
           } else if (result.answer === "err") {
@@ -203,6 +206,9 @@
           }
           return result;
         });
+      }).finally(function () {
+        underway.splice(underway.indexOf(name), 1);
+        place();
       });
       return queue;
     }
@@ -227,14 +233,19 @@
       }, 0);
     });
     place();
-    savers.set(form, function (name, values) { remember(); return save(name, values, true, true); });
+    savers.set(form, {
+      save: function (name, values) { remember(); return save(name, values, true, true); },
+      put: function (name, value) { remember(); var done = save(name, [value], true); show(form, name, [value]); return done; },
+    });
   }
 
   // A long text is edited in a window of its own and saved by the same way (settings-text-rows.js).
   root.panelAutosave = {
     unknownText: TEXT.unknown,
     canSave: function (form) { return savers.has(form); },
-    save: function (form, name, values) { return savers.get(form)(name, values); },
+    save: function (form, name, values) { return savers.get(form).save(name, values); },
+    // A value chosen for the field and not typed in it («پیش‌فرض», settings-defaults.js): saved at once, like a switch.
+    put: function (form, name, value) { return savers.get(form).put(name, value); },
   };
 
   function attachWithin(scope) {

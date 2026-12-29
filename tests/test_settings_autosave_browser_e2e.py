@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db.models import Setting
-from app.services.users import clear_settings_cache
+from app.services.users import DEFAULT_SETTINGS, clear_settings_cache
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 from tests.test_users_table_browser_e2e import _drive
 
@@ -129,6 +129,82 @@ class SettingsAutosaveTests(RoutesHarness):
         self.assertEqual((got["moved"], got["back"]), (moved, before))
         self.assertEqual(got["orders"][2:], [",".join(moved), ",".join(before)])
         self.assertFalse(got["bar"])
+
+    async def test_a_changed_name_goes_back_to_the_shipped_one_without_moving_the_page(self) -> None:
+        def steps(page: Page) -> dict:
+            page.evaluate(SERVER)
+            state = """() => { const field = document.querySelector('[name=s_btn_shop]'); const box = field.closest('.setting-item');
+              return { text: field.value, offered: box.querySelector('[data-put-default]').checkVisibility(), top: field.getBoundingClientRect().top + scrollY,
+                others: [...document.querySelectorAll('[data-put-default]')].filter((b) => b.checkVisibility()).length,
+                bar: document.querySelector('#settings-form .sticky-actions').checkVisibility() }; }"""
+            start = page.evaluate(state)
+            page.locator("[name=s_btn_shop]").locator("xpath=..").locator("[data-put-default]").click()
+            page.wait_for_selector(".save-toast button")
+            back = page.evaluate(state)
+            page.locator(".save-toast button").click()
+            page.wait_for_function("() => window.sent.length === 2 && document.querySelector('.save-toast:not(:has(button))')")
+            return {"start": start, "back": back, "undone": page.evaluate(state),
+                    "sent": page.evaluate("() => window.sent.map((body) => body.s_btn_shop)")}
+
+        async with async_sessionmaker(self.engine)() as session:
+            session.add(Setting(key="btn_shop", value="بخر"))
+            await session.commit()
+        clear_settings_cache()
+        got = await self.drive(steps, "/settings?tab=buttons")
+        shipped = DEFAULT_SETTINGS["btn_shop"]
+        self.assertEqual((got["start"]["text"], got["start"]["offered"], got["start"]["others"]), ("بخر", True, 1), "only a changed one offers it")
+        self.assertEqual((got["back"]["text"], got["back"]["offered"], got["back"]["bar"]), (shipped, False, False))
+        self.assertEqual((got["undone"]["text"], got["undone"]["offered"], got["undone"]["bar"]), ("بخر", True, False))
+        self.assertEqual(got["back"]["top"], got["start"]["top"])
+        self.assertEqual(got["sent"], [shipped, "بخر"])
+
+    async def test_a_long_text_shows_the_shipped_one_and_waits_for_save(self) -> None:
+        def steps(page: Page) -> dict:
+            page.evaluate(SERVER)
+            page.locator(".setting-text-row", has_text="متن من").click()
+            button = page.locator("#modal-settings-text [data-text-default]")
+            button.click()
+            found = {"text": page.locator("#modal-settings-text textarea").input_value(), "used": button.is_disabled(),
+                     "early": page.evaluate("() => window.sent.length")}
+            page.locator("#modal-settings-text [type=submit]").click()
+            page.wait_for_selector(".save-toast")
+            page.wait_for_function("() => !document.querySelector('#modal-settings-text.open')")
+            found["sent"] = page.evaluate("() => window.sent.at(-1).s_card_pay_text")
+            page.locator(".setting-text-row:visible").first.click()
+            return {**found, "again": button.is_visible()}
+
+        async with async_sessionmaker(self.engine)() as session:
+            session.add_all([Setting(key="card_pay_text", value="متن من"), Setting(key="pay_card_enabled", value="1")])
+            await session.commit()
+        clear_settings_cache()
+        got = await self.drive(steps, "/finance?tab=orders&settings=payment")
+        shipped = DEFAULT_SETTINGS["card_pay_text"]
+        self.assertEqual((got["text"], got["used"], got["early"]), (shipped, True, 0))
+        self.assertEqual(got["sent"].replace("\r\n", "\n"), shipped)
+        self.assertFalse(got["again"], "a text that is already the shipped one has nothing to go back to")
+
+    async def test_an_order_goes_back_to_the_shipped_one(self) -> None:
+        def steps(page: Page) -> dict:
+            page.evaluate(SERVER)
+            button = page.locator("[data-order-board] [data-put-default]")
+            start = button.is_visible()
+            page.locator("#active-list .dnd-item").nth(1).locator(".btn-up").click()
+            page.wait_for_function("() => window.sent.length === 1")
+            moved = button.is_visible()
+            button.click()
+            page.wait_for_function("() => window.sent.length === 2")
+            return {"seen": [start, moved, button.is_visible()], "order": page.evaluate("() => window.sent[1].menu_order")}
+
+        got = await self.drive(steps, "/settings?tab=menu")
+        self.assertEqual(got["seen"], [False, True, False])
+        self.assertEqual(got["order"], DEFAULT_SETTINGS["menu_order"])
+
+    async def test_the_list_of_colours_names_the_shipped_one(self) -> None:
+        def steps(page: Page) -> list[str]:
+            page.locator(".ui-select:has([data-ui-select-name=s_btn_style_cancel], [name=s_btn_style_cancel]) .ui-select-toggle").click()
+            return page.locator(".ui-select-menu:visible button:has(small)").evaluate_all("(all) => all.map((one) => one.dataset.value)")
+
+        self.assertEqual(await self.drive(steps, "/settings?tab=colors"), [DEFAULT_SETTINGS["btn_style_cancel"]])
 
     async def test_only_the_part_that_was_typed_in_shows_its_button_and_a_section_switch_does_not_reload(self) -> None:
         def steps(page: Page) -> dict:

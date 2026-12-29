@@ -891,6 +891,11 @@ function readCsrfToken() {
             optLabel.className = 'ui-select-option-label';
             optLabel.textContent = opt.textContent;
             btn.appendChild(optLabel);
+            if (opt.value === sel.dataset.shipped) {
+              const note = document.createElement('small');
+              note.textContent = 'پیش‌فرض';
+              btn.appendChild(note);
+            }
             btn.title = opt.textContent.trim();
           }
           if (opt.disabled) btn.disabled = true;

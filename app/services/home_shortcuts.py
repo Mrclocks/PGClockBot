@@ -64,6 +64,8 @@ class HomeShortcuts:
     others: tuple[Shortcut, ...]
     # Every shortcut the person may open, in its own place: a row that is turned off goes back there.
     offered: tuple[Shortcut, ...] = ()
+    # What «پیش‌فرض» turns on: the first choice of this home, as far as the person may open it.
+    default_keys: tuple[str, ...] = ()
 
     @property
     def limit(self) -> int:
@@ -167,11 +169,14 @@ def available_shortcuts(staff: Mapping[str, Any] | None) -> tuple[Shortcut, ...]
     return tuple(shortcut for allowed, shortcut in offers if allowed)
 
 
-def arrange(available: tuple[Shortcut, ...], keys: Iterable[str]) -> HomeShortcuts:
+def arrange(
+    available: tuple[Shortcut, ...], keys: Iterable[str], default_keys: tuple[str, ...] = DEFAULT_KEYS
+) -> HomeShortcuts:
     """Split what is available by the stored keys; a key that is unknown or no longer allowed is passed over."""
     by_key = {shortcut.key: shortcut for shortcut in available}
     chosen = tuple(by_key[key] for key in dict.fromkeys(keys) if key in by_key)[:MAX_SHORTCUTS]
-    return HomeShortcuts(chosen, tuple(shortcut for shortcut in available if shortcut not in chosen), available)
+    others = tuple(shortcut for shortcut in available if shortcut not in chosen)
+    return HomeShortcuts(chosen, others, available, tuple(key for key in default_keys if key in by_key))
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,7 +200,7 @@ async def load_home_shortcuts(
     stored = await session.scalar(
         select(PanelHomeShortcuts.keys).where(PanelHomeShortcuts.staff_key == place.staff_key(staff))
     )
-    return arrange(available_shortcuts(staff), place.default_keys if stored is None else stored.split(","))
+    return arrange(available_shortcuts(staff), place.default_keys if stored is None else stored.split(","), place.default_keys)
 
 
 async def save_home_shortcuts(
@@ -212,4 +217,4 @@ async def save_home_shortcuts(
     await session.execute(row.on_conflict_do_update(
         index_elements=[PanelHomeShortcuts.staff_key], set_={"keys": row.excluded["keys"], "updated_at": func.now()}))
     await session.commit()
-    return arrange(available, chosen)
+    return arrange(available, chosen, place.default_keys)

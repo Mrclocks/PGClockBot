@@ -261,6 +261,15 @@ class ShortcutTests(StaffStoreCase):
         found = (await self.get("shortcuts")).json()
         return {item["id"]: item for item in (*found["chosen"], *found["others"])}
 
+    async def test_the_first_choice_holds_only_what_the_person_may_open(self) -> None:
+        self.caller = ADMIN
+        self.assertEqual((await self.get("shortcuts")).json()["default_keys"], ["receipts", "tickets", "user", "reports"])
+        self.caller = OTHER_OWNER
+        found = (await self.get("shortcuts")).json()
+        offered = {item["id"] for item in (*found["chosen"], *found["others"])}
+        self.assertLess(set(found["default_keys"]), {"receipts", "tickets", "user", "reports"})
+        self.assertLessEqual(set(found["default_keys"]), offered)
+
     async def test_every_shortcut_says_its_own_place_whether_it_is_on_or_off(self) -> None:
         before = {key: item["place"] for key, item in (await self.offered()).items()}
         self.assertEqual(sorted(before.values()), list(range(len(before))))

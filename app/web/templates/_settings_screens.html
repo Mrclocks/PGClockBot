@@ -16,8 +16,9 @@
     {% for field in fields if field[2] == 'text' %}
       {% set menu = field[1] | replace(' — تیتر', '') %}
       {% set text_key = field[0] | replace('screen_title_', 'screen_caption_') %}
-      {% set changed = values.get(field[0]) not in [none, '', menu] %}
-      {% call ds_sec(menu, fold=values.get(field[0]) if changed else 'پیش‌فرض') %}
+      {% set changed = values.get(field[0]) not in [none, '', setting_text_default(field[0])] %}
+      {% set says %}data-fold-says="s_{{ field[0] }}"{% endset %}
+      {% call ds_sec(menu, fold=values.get(field[0]) if changed else 'پیش‌فرض', attrs=says) %}
         <div class="settings-grid">
         {% include "_settings_field.html" %}
         {% for field in fields if field[0] == text_key %}{% include "_settings_field.html" %}{% endfor %}

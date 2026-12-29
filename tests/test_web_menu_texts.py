@@ -50,7 +50,7 @@ class MenuTextsTabTests(RoutesHarness):
         self.assertEqual(page.status_code, 200)
         for name in (f"s_{OPS_TITLE}", f"s_{OPS_CAPTION}", f"s_{WALLET_TITLE}", "s_screen_editor_enabled"):
             self.assertIn(name, page.text)
-        self.assertIn("بازگردانی همه به پیش‌فرض", page.text)
+        self.assertIn("برگشت همه به پیش‌فرض", page.text)
 
     async def test_the_owner_saves_a_title_and_hides_a_caption(self) -> None:
         saved = await self.request(OWNER_SESSION, "POST", "/settings?tab=screens", {f"s_{OPS_TITLE}": "🚀 کارهای امروز", f"s_{OPS_CAPTION}": "-"})

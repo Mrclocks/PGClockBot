@@ -87,11 +87,12 @@
 {%- endif %}
 {%- endmacro %}
 
-{# The header of a settings area: the area itself on its list, or the page with a way back to the list. #}
-{% macro settings_area_header(groups, active, base, area_title, area_icon, tone='brand', is_hub=false) -%}
+{# The header of a settings area: the area itself on its list, or the page with a way back to the list. ``more`` is what
+   the page has behind «⋯». #}
+{% macro settings_area_header(groups, active, base, area_title, area_icon, tone='brand', is_hub=false, more='') -%}
 {%- set place = none if is_hub else settings_place(groups, active) -%}
 {%- if place -%}
-{{ page_header(area_icon, place.tab.label, tone, back=base, back_label=area_title) }}
+{% call(slot) page_header(area_icon, place.tab.label, tone, back=base, back_label=area_title) %}{% if slot == 'more' %}{{ more }}{% endif %}{% endcall %}
 {%- else -%}
 {{ page_header(area_icon, area_title, tone, back='/panel-settings', back_label='تنظیمات') }}
 {%- endif -%}

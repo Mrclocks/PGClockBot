@@ -16,7 +16,9 @@
 {% elif is_panel_settings %}
 {{ settings_area_header(system_settings_groups(tab), tab, '/settings?tab=system', 'تنظیمات سیستم', 'panel-settings', 'neutral', is_hub=is_hub) }}
 {% else %}
-{{ settings_area_header(tab_nav|default(()), tab, area.list_href, area.title, area.icon, is_hub=is_hub) }}
+{% set reset_action = '/settings?tab=' ~ tab %}
+{% set reset_all %}{% if not is_hub %}{% include "_settings_reset_defaults.html" %}{% endif %}{% endset %}
+{{ settings_area_header(tab_nav|default(()), tab, area.list_href, area.title, area.icon, is_hub=is_hub, more=reset_all) }}
 {% if not is_hub and tabs %}{{ settings_tabs(tab, tabs, tab_nav|default(none)) }}{% endif %}
 {% endif %}
 
@@ -43,8 +45,6 @@
   {% elif tab == 'colors' %}
     {% set settings_action = '/settings?tab=colors' %}
     {% include "_settings_colors.html" %}
-    {% set reset_action = '/settings?tab=colors' %}
-    {% include "_settings_reset_defaults.html" %}
   {% elif tab == 'notifications' %}
     {% include "_settings_notifications.html" %}
   {% elif tab == 'customer_alerts' %}
@@ -147,9 +147,6 @@
   {% elif tab == 'menu' %}
     {% set menu_action = '/settings?tab=menu' %}
     {% include "_settings_menu.html" %}
-    {% set reset_action = '/settings?tab=menu' %}
-    {% set reset_confirm = 'چیدمان منو به حالت اول برگردد؟' %}
-    {% include "_settings_reset_defaults.html" %}
   {% elif tab == 'naming' %}
     {% include "_settings_naming.html" %}
     <form method="post" action="/settings?tab=naming" enctype="multipart/form-data" class="settings-form" id="settings-form" data-autosave>
@@ -173,8 +170,6 @@
   {% elif tab == 'screens' %}
     {% set settings_action = '/settings?tab=screens' %}
     {% include "_settings_screens.html" %}
-    {% set reset_action = '/settings?tab=screens' %}
-    {% include "_settings_reset_defaults.html" %}
   {% elif tab == 'service_actions' %}
     {% set settings_action = '/settings?tab=service_actions' %}
     {% include "_settings_service_actions.html" %}
@@ -201,8 +196,6 @@
         <button class="btn" type="submit">{{ btn_icon('save', 'btn-ico') }}ذخیره تنظیمات</button>
       </div>
     </form>
-    {% set reset_action = '/settings?tab=' ~ tab %}
-    {% include "_settings_reset_defaults.html" %}
   {% endif %}
 
   </div>

@@ -38,6 +38,7 @@
             <select
               name="s_{{ item.key }}"
               class="btn-color-select"
+            data-shipped="{{ item.default }}"
               data-tone="{{ cur_tone }}"
               aria-label="{{ item.label }}"
             >
@@ -100,6 +101,7 @@
           <select
             name="s_{{ item.key }}"
             class="btn-color-select"
+            data-shipped="{{ item.default }}"
             data-tone="{{ cur_tone }}"
             aria-label="{{ item.label }}"
           >
