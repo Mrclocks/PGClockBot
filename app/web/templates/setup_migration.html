@@ -20,7 +20,7 @@
 {%- endmacro %}
 {% macro export_notice(summary) -%}
 {% if summary.is_bot_stopped is false %}
-<div class="flash warn">این خروجی آزمایشی است و ربات قبلی هنوز روشن بود. برای انتقال نهایی، «دادن فایل دیگر» را بزنید و گزینهٔ ۲ دستور را اجرا کنید.</div>
+<div class="flash warn">این خروجی آزمایشی است و ربات قبلی هنوز روشن بود. با آن فقط بررسی ممکن است؛ برای انتقال، «دادن فایل دیگر» را بزنید و گزینهٔ ۲ دستور را اجرا کنید.</div>
 {% elif summary.is_bot_stopped is not true %}
 <div class="flash warn">این فایل نمی‌گوید ربات قبلی خاموش بوده است. فروش‌های بعد از گرفتن فایل منتقل نمی‌شوند.</div>
 {% endif %}
@@ -106,7 +106,7 @@
         <li>قیمت و گروه پلن‌ها را نگاه کنید.</li>
         <li>چند مشتری را با ربات قبلی مقایسه کنید.</li>
       </ul>
-      <div class="flash warn">اول ربات قبلی را خاموش کنید؛ وگرنه پیام‌ها و سرویس‌ها به هم می‌ریزد.</div>
+      <div class="flash warn">ربات قبلی را دیگر روشن نکنید؛ وگرنه پیام‌ها و سرویس‌ها به هم می‌ریزد.</div>
       <a class="btn btn-block" href="/setup?step=4">{{ icon('chev', 'btn-ico') }}تکمیل راه‌اندازی</a>
     </div>
 
@@ -160,16 +160,23 @@
       <button class="btn btn-ghost btn-block" type="submit">{{ icon('refresh', 'btn-ico') }}بررسی دوباره با این تنظیم‌ها</button>
     </form>
 
+    {% if (state.summary or {}).is_bot_stopped is not false %}
     <form class="auth-form auth-form--card" method="post" action="/setup/migrate/start" data-migrate-busy="شروع انتقال…">
       <h2 class="setup-title">شروع انتقال</h2>
       {% if preview.blockers %}
       {% for blocker in preview.blockers %}<div class="flash warn">{{ blocker }}</div>{% endfor %}
       {% else %}
-      <div class="ds-rows">{{ ds_switch('confirm', 'نتیجهٔ بررسی را دیدم', 'پاسارگارد تغییر نمی‌کند و پیامی به مشتری نمی‌رود.', id='setup-migrate-confirm') }}</div>
+      <div class="ds-rows">
+        {{ ds_switch('confirm', 'نتیجهٔ بررسی را دیدم', 'پاسارگارد تغییر نمی‌کند و پیامی به مشتری نمی‌رود.', id='setup-migrate-confirm') }}
+        {% if (state.summary or {}).is_bot_stopped is not true %}
+        {{ ds_switch('confirm_stopped', 'ربات قبلی پیش از گرفتن فایل خاموش شد', 'فروش بعد از گرفتن فایل منتقل نمی‌شود.', id='setup-migrate-stopped') }}
+        {% endif %}
+      </div>
       <div class="flash warn" id="setup-migrate-stale" hidden>تنظیم انتقال را عوض کرده‌اید؛ اول «بررسی دوباره» را بزنید.</div>
       <button class="btn btn-block" type="submit" id="setup-migrate-start">{{ icon('play', 'btn-ico') }}شروع انتقال</button>
       {% endif %}
     </form>
+    {% endif %}
     <form method="post" action="/setup/migrate/reset"><button class="btn btn-ghost btn-block" type="submit">{{ icon('upload', 'btn-ico') }}دادن فایل دیگر</button></form>
 
     {% elif phase == 'uploaded' %}
@@ -205,7 +212,7 @@
       </div>
       <ul class="setup-hint">
         <li>گزینهٔ ۱: فقط امتحان؛ ربات قبلی روشن می‌ماند.</li>
-        <li>گزینهٔ ۲: انتقال نهایی؛ ربات قبلی خاموش می‌شود. برگشت با <code dir="ltr">--undo</code></li>
+        <li>گزینهٔ ۲: انتقال نهایی؛ ربات قبلی با مینی‌اپ و درگاه‌هایش خاموش می‌شود. برگشت با <code dir="ltr">--undo</code></li>
         <li>یک‌بارمصرف و ۳ ساعته؛ به کسی ندهید.</li>
       </ul>
     </div>

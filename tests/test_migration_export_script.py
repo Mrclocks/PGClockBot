@@ -102,7 +102,7 @@ class ExportScriptTests(unittest.TestCase):
     def run_script(self, *args: str, folder: Path | None = None, answer: str = "", **extra: str) -> subprocess.CompletedProcess[str]:
         env = {
             "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}", "FAKE": str(self.fake), "FAKE_FOLDER": str(folder or ""),
-            "FAKE_SHOP_TOKEN": SHOP_TOKEN, "PGCLOCK_EXPORT_ANY_USER": "1", "PGCLOCK_EXPORT_WEB_ROOT": str(self.root / "www"),
+            "FAKE_SHOP_TOKEN": SHOP_TOKEN, "PGCLOCK_EXPORT_ANY_USER": "1", "PGCLOCK_EXPORT_SETTLE_SEC": "0", "PGCLOCK_EXPORT_WEB_ROOT": str(self.root / "www"),
             "PGCLOCK_EXPORT_OUT_DIR": str(self.root / "out"), "PGCLOCK_EXPORT_STATE_DIR": str(self.root / "state"),
             "PGCLOCK_EXPORT_PASARGUARDBOT_DIR": str(self.root / "pasarguardbot"), **extra,
         }
@@ -159,6 +159,30 @@ class ExportScriptTests(unittest.TestCase):
         self.assertEqual(self.run_script("--undo").returncode, 0)
         self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
         self.assertEqual((self.fake / "telegram").read_text(encoding="utf-8").count(f'"url={WEBHOOK}"'), 2)
+
+    def test_a_stopped_bot_closes_every_page_but_the_subscription_links(self) -> None:
+        config = self.mirza() / "config.php"
+        config.chmod(0o640)
+        before = config.read_text(encoding="utf-8")
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        shut = config.read_text(encoding="utf-8")
+        self.assertEqual(self.run_script("--stop").returncode, 0)
+        self.assertEqual(config.read_text(encoding="utf-8"), shut, "closing twice changes nothing")
+        if php := shutil.which("php"):
+            for page, code in (("payment/zarinpal.php", 503), ("index.php", 503), ("sub/index.php", 200)):
+                script = "$_SERVER['SCRIPT_FILENAME'] = $argv[1]; http_response_code(200);" \
+                    "register_shutdown_function(fn () => print(http_response_code())); include $argv[2];"
+                done = subprocess.run([php, "-r", script, f"/www/bot/{page}", str(config)], capture_output=True, text=True, check=False)
+                with self.subTest(page=page):
+                    self.assertEqual(done.stdout[-3:], str(code), done.stderr)
+        self.assertEqual(self.run_script("--undo").returncode, 0)
+        self.assertEqual((config.read_text(encoding="utf-8"), config.stat().st_mode & 0o777), (before, 0o640))
+
+    def test_a_bot_with_an_unusual_config_is_not_called_stopped(self) -> None:
+        config = self.mirza() / "config.php"
+        config.write_text("\n" + config.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertNotEqual(self.run_script("--stop").returncode, 0)
+        self.assertEqual((self.fake / "cron.www-data").read_text(encoding="utf-8"), CRON)
 
     def test_undo_gives_faoxima_its_webhook_secrets_back(self) -> None:
         """Without them the old bot would refuse every message although it runs again."""

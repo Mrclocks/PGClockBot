@@ -63,6 +63,7 @@ class WizardCase(PostgresTestCase):
         self.export = write_mirza_archive(Path(folder.name) / "export.tar.gz")
         self.values: dict[str, str] = dict(CONNECTED)
         self.panel = FakePanel("buyer_1", "shop_1")
+        self.is_old_bot_on = False
         self._start_patches(Path(folder.name))
         self.app = create_api_app()
         self.client = self.browser("127.0.0.1")
@@ -79,6 +80,7 @@ class WizardCase(PostgresTestCase):
             patch.object(setup_wizard, "SETUP_GATE_FILE", root / "gate"),
             patch.object(setup_wizard, "SETUP_ENTRY_FILE", root / "entry"),
             patch.object(runner, "SessionLocal", self.Session), patch.object(runner, "get_pg", lambda: self.panel),
+            patch.object(runner, "old_bot_listens", AsyncMock(side_effect=lambda _token: self.is_old_bot_on)),
             patch.object(runner, "reset_pg"), patch.object(runner, "ensure_web_secret", return_value="secret"),
             patch.object(runner, "get_settings", return_value=MagicMock(pg_base_url=PANEL_URL)),
             patch.object(progress, "current_setup_values", side_effect=lambda: dict(self.values)),
@@ -147,7 +149,7 @@ class WizardFlowTests(WizardCase):
         return response.headers["location"]
 
     async def test_a_backup_of_one_representatives_bot_goes_to_the_one_the_operator_picks(self) -> None:
-        write_zip(self.export, {"database.sql": dump(mirza_tables())})
+        write_zip(self.export, {"database.sql": dump(mirza_tables()), "pgclock_source.json": '{"bot_stopped": true}'})
         await self.upload()
         self.assertIn("@RepShopBot", (await self.client.get(PAGE)).text)
         wallet = {f"data/{SHOP_BUYER}/{SHOP_BUYER}.json": '{"Balance": 15000}'}
@@ -186,6 +188,34 @@ class WizardFlowTests(WizardCase):
             await self.upload()
             with self.subTest(stopped=stopped):
                 self.assertEqual("این خروجی آزمایشی است" in (await self.client.get(PAGE)).text, shown)
+
+    async def start(self, **form: object) -> str:
+        response = await self.client.post(f"{PAGE}/start", data={"confirm": "1", **form})
+        await runner.wait_until_idle()
+        return response.headers["location"]
+
+    async def test_only_an_export_of_a_stopped_bot_is_imported(self) -> None:
+        write_zip(self.export, {"database.sql": dump(mirza_tables()), "pgclock_source.json": '{"bot_stopped": false}'})
+        await self.upload()
+        await self.check(gb_price="2000")
+        self.assertNotIn("setup-migrate-start", (await self.client.get(PAGE)).text)
+        self.assertIn("err=", await self.start(confirm_stopped="1"))
+        write_zip(self.export, {"database.sql": dump(mirza_tables())})
+        await self.upload()
+        await self.check(gb_price="2000")
+        self.assertIn("setup-migrate-stopped", (await self.client.get(PAGE)).text)
+        self.assertIn("err=", await self.start(), "the file does not say that the bot was stopped")
+        self.assertEqual(await self.people(), 0)
+        self.assertEqual(await self.start(confirm_stopped="1"), PAGE)
+        self.assertEqual(await self.people(), 6)
+
+    async def test_an_old_bot_that_still_receives_messages_stops_the_import(self) -> None:
+        await self.upload()
+        await self.check(gb_price="2000")
+        self.is_old_bot_on = True
+        await self.start()
+        state = progress.load_state()
+        self.assertEqual((state["phase"], state["error"], await self.people()), ("ready", runner.STILL_ON, 0))
 
     async def test_an_import_needs_the_confirmation_and_a_finished_check(self) -> None:
         await self.upload()

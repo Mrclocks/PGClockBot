@@ -25,6 +25,7 @@ from app.config import get_settings
 from app.db.session import SessionLocal
 from app.services.backup_env import write_private_file
 from app.services.bot_migration.bundle import Bundle, BundleError, ExportInfo, read_bundle, read_shop_wallets
+from app.services.bot_migration.old_bot import old_bot_listens
 from app.services.bot_migration.panel_access import PanelAccessError, check_panel_access
 from app.services.bot_migration.panel_snapshot import PanelReadError, PanelSnapshot, read_panel
 from app.services.bot_migration.progress import (
@@ -44,6 +45,7 @@ from app.services.bot_migration.progress import (
     UPLOADED,
     load_state,
     panel_connected,
+    saved_identity,
     write_state,
 )
 from app.services.bot_migration.planning import Choices, MigrationPlan, build_plan
@@ -59,6 +61,9 @@ logger = logging.getLogger(__name__)
 
 UNEXPECTED = "کار به خطا خورد و هیچ چیزی ذخیره نشد؛ جزئیات در لاگ سرویس است."
 BUSY = "یک مرحله در حال اجراست؛ تا پایان آن صبر کنید."
+TEST_EXPORT = "این خروجی آزمایشی است و ربات قبلی هنوز روشن بود. برای انتقال، گزینهٔ ۲ دستور را اجرا کنید و فایل تازه بدهید."
+NOT_CONFIRMED = "تأیید کنید که ربات قبلی پیش از گرفتن این فایل خاموش شده بود."
+STILL_ON = "ربات قبلی هنوز به تلگرام وصل است. خاموشش کنید، یک خروجی تازه بگیرید و دوباره امتحان کنید."
 NO_PANEL = "اول اتصال پنل پاسارگارد را در مراحل راه‌اندازی کامل کنید."
 
 _task: asyncio.Task[None] | None = None
@@ -277,7 +282,10 @@ def _finish_files(state: dict[str, Any]) -> None:
 
 
 async def _import(state: dict[str, Any], choices: Choices) -> dict[str, Any]:
-    _bundle, _panel, plan = await _prepare(choices)
+    bundle, _panel, plan = await _prepare(choices)
+    identity = await asyncio.to_thread(saved_identity)
+    if await old_bot_listens(identity.token or bundle.identity.token):
+        raise MigrationBusy(STILL_ON)
 
     def progress(step: str) -> None:
         write_state({**state, "phase": IMPORTING, "step": step, "error": ""})
@@ -308,9 +316,19 @@ async def start_check(choices: Choices) -> None:
         _launch(_run(CHECKING, state, _check(state, choices)))
 
 
-async def start_import() -> None:
+def _assert_final(state: dict[str, Any], *, is_confirmed_stopped: bool) -> None:
+    """What the old bot sold after the export would be lost, so only an export of a stopped bot is imported."""
+    was_stopped = (state.get("summary") or {}).get("is_bot_stopped")
+    if was_stopped is False:
+        raise MigrationBusy(TEST_EXPORT)
+    if was_stopped is None and not is_confirmed_stopped:
+        raise MigrationBusy(NOT_CONFIRMED)
+
+
+async def start_import(*, is_confirmed_stopped: bool = False) -> None:
     """Import exactly what the last check showed the operator."""
     async with _changing:
+        _assert_final(await current_state(), is_confirmed_stopped=is_confirmed_stopped)
         state = await _start(IMPORTING, frozenset({READY}))
         _launch(_run(IMPORTING, state, _import(state, _saved_choices(state))))
 

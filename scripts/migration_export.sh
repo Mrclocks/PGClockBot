@@ -16,6 +16,11 @@ STATE_DIR="${PGCLOCK_EXPORT_STATE_DIR:-/root/pgclock-migration}"
 OUT_DIR="${PGCLOCK_EXPORT_OUT_DIR:-$PWD}"
 TELEGRAM_API="https://api.telegram.org"
 PBKDF2_ROUNDS=100000
+SETTLE_SEC="${PGCLOCK_EXPORT_SETTLE_SEC:-5}" # for a request that was already running when the bot stopped
+# Every page of the PHP bots loads config.php: the mini app, the web panel, the payment callbacks and the cron
+# jobs all end at this line. Only the subscription links keep answering, so customers stay connected.
+SHUT_MARK="pgclock-stopped"
+SHUT_LINE="if (basename(dirname(\$_SERVER['SCRIPT_FILENAME'] ?? '')) !== 'sub') { http_response_code(503); exit; } // $SHUT_MARK"
 TABLES="user invoice service_other payment_report product marzban_panel botsaz discount discountsell
 card_number support_message wallet_ledger sale_ledger services panels plans transactions discount_codes
 manual_cards bot_resellers bot_reseller_services bot_reseller_grants bot_reseller_users reseller_accounts
@@ -217,8 +222,33 @@ state_of() { # bot folder: where its stopping was noted, or nothing
   done < <(state_folders)
 }
 
+rewrite_file() { # file, new content on standard input: owner and permissions stay
+  cat >"$WORK/rewritten"
+  [ -s "$WORK/rewritten" ] || die "a file of the old bot could not be read"
+  cat "$WORK/rewritten" >"$1"
+}
+
+shut_pages() { # bot folder
+  local config="$1/config.php"
+  ! grep -qF "$SHUT_MARK" "$config" || return 0
+  head -n1 "$config" | grep -q '^<?php' || die "the old bot's config.php looks unusual, so its pages could not be closed"
+  SHUT_LINE="$SHUT_LINE" awk 'NR == 1 { sub(/^<\?php/, "<?php\n" ENVIRON["SHUT_LINE"] "\n") } { print }' "$config" | rewrite_file "$config"
+}
+
+open_pages() { # bot folder
+  local config="$1/config.php"
+  [ -f "$config" ] && grep -qF "$SHUT_MARK" "$config" || return 0
+  awk -v mark="$SHUT_MARK" '
+    NR == 2 && index($0, mark) { was_shut = 1; next }
+    NR == 1 { first = $0; next }
+    NR == 3 && was_shut { print first $0; next }
+    NR == 2 { print first }
+    { print }' "$config" | rewrite_file "$config"
+}
+
 stop_web_bot() { # state folder
   local user token url info tokens
+  shut_pages "$FOLDER"
   : >"$1/webhooks"
   for user in www-data root; do
     crontab -u "$user" -l >"$WORK/crontab" 2>/dev/null || continue
@@ -249,6 +279,7 @@ stop_bot() {
   state="$(state_of "$FOLDER")"
   if [ -n "$state" ]; then
     [ -e "$state/complete" ] || die "an earlier stop of this bot did not finish; run --undo and try again"
+    [ "$KIND" != web ] || shut_pages "$FOLDER" # an earlier release left the pages open
     say "The old bot was already stopped here."
     return
   fi
@@ -258,7 +289,8 @@ stop_bot() {
   printf '%s|%s|%s\n' "$KIND" "$FOLDER" "$APP" >"$state/stopped"
   if [ "$KIND" = web ]; then stop_web_bot "$state"
   elif [ -n "$APP" ]; then docker stop "$APP" >/dev/null
-  else systemctl stop pasarguardbot; fi
+  else systemctl disable --now pasarguardbot; fi
+  sleep "$SETTLE_SEC"
   : >"$state/complete"
   say "The old bot is stopped. To start it again: run this script with --undo"
 }
@@ -290,6 +322,7 @@ undo_stop() {
   choose_state
   IFS='|' read -r kind folder app <"$STATE/stopped"
   if [ "$kind" = web ]; then
+    open_pages "$folder"
     for user in www-data root; do
       restore_cron "$user" "$STATE/lines.$user"
       restore_cron "$user" "$STATE/crontab.$user" # the name an earlier release used
@@ -301,7 +334,7 @@ data-urlencode = \"url=$url\"${secret:+
 data-urlencode = \"secret_token=$secret\"}"
     done <"$STATE/webhooks"
   elif [ -n "$app" ]; then docker start "$app" >/dev/null
-  else systemctl start pasarguardbot; fi
+  else systemctl enable --now pasarguardbot; fi
   rm -f "$STATE/stopped" "$STATE/complete" "$STATE/webhooks" "$STATE"/lines.* "$STATE"/crontab.*
   [ "$STATE" = "$STATE_DIR" ] || rmdir "$STATE" || true
   say "The old bot in $folder is running again."

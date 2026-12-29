@@ -110,7 +110,7 @@ def write_mirza_archive(path: Path, tables: Mapping[str, Table] | None = None) -
     """The archive that scripts/migration_export.sh makes."""
     files = {
         "./database.sql": dump(tables or mirza_tables()),
-        "./pgclock_source.json": json.dumps({"bot_token": MAIN_TOKEN, "bot_username": "@OldShopBot", "admin_ids": str(OWNER)}),
+        "./pgclock_source.json": json.dumps({"bot_token": MAIN_TOKEN, "bot_username": "@OldShopBot", "admin_ids": str(OWNER), "bot_stopped": True}),
         f"./vpnbot/{REP}RepShopBot/data/{SHOP_BUYER}/{SHOP_BUYER}.json": '{"Balance": 15000}',
     }
     with tarfile.open(path, "w:gz") as archive:

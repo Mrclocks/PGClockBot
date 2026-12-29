@@ -177,11 +177,11 @@ def register_setup_migration_pages(app: FastAPI, *, render: Callable, cookie_sec
         return _back()
 
     @app.post(MIGRATE_PAGE + "/start")
-    async def setup_migrate_start(confirm: str = Form("")) -> Response:
+    async def setup_migrate_start(confirm: str = Form(""), confirm_stopped: str = Form("")) -> Response:
         if confirm != "1":
             return _back(err="برای شروع، تأیید کنید که نتیجهٔ بررسی را دیده‌اید.")
         try:
-            await runner.start_import()
+            await runner.start_import(is_confirmed_stopped=confirm_stopped == "1")
         except runner.MigrationBusy as exc:
             return _back(err=str(exc))
         return _back()
