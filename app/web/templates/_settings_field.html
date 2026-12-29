@@ -286,8 +286,8 @@
   </label>
   {% elif shipped is not none %}
   <div class="form-field">
-    <span class="name-row"><label for="s-{{ key }}">{{ label }}</label>{{ default_button(label) }}</span>
-    <input name="s_{{ key }}" id="s-{{ key }}" value="{{ val }}" data-shipped="{{ shipped }}" />
+    <label for="s-{{ key }}">{{ label }}</label>
+    <span class="text-default"><input name="s_{{ key }}" id="s-{{ key }}" value="{{ val }}" data-shipped="{{ shipped }}" />{{ default_button(label) }}</span>
     {{ setting_help(help) }}
   </div>
   {% else %}

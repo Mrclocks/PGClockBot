@@ -283,10 +283,16 @@
 .ds .ds-count-foot > :last-child { flex: none; }
 .ds .ds-count-foot > .is-full { color: var(--danger-text); }
 .ds .ds-label-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: var(--lbl-h); }
-/* A name with «پیش‌فرض» at its far end: the button hangs into the gaps around the line, so nothing moves when it comes or goes. */
-.ds .name-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-width: 0; }
-.ds .name-row > :first-child { flex: 1 1 auto; min-width: 0; margin: 0; }
-.ds [data-put-default] { flex: none; margin-block: calc(-1 * var(--space-1)); }
+/* «پیش‌فرض» inside a short text's field, as far from its top, bottom and left edge; the text ends before it. The field is
+   grey, so the capsule takes the colour of the card. */
+.ds .text-default { --put-gap: calc((var(--ctl-h) - var(--lbl-h)) / 2); position: relative; display: block; }
+.ds .text-default > input { width: 100%; }
+.ds .text-default:has(> [data-put-default]:not([hidden])) > input { padding-left: calc(var(--space-2) * 6); }
+.ds .text-default > [data-put-default] { --control-bg: var(--card); position: absolute; top: var(--put-gap); left: var(--put-gap); color: var(--foreground); }
+/* The touch area is as high as the field. */
+.ds .text-default > [data-put-default]::after { content: ""; position: absolute; inset: calc(-1 * var(--put-gap)); }
+/* Beside the title of an order it hangs into the gaps around the line, so nothing moves when it comes or goes. */
+.ds .group-head > [data-put-default] { flex: none; margin-block: calc(-1 * var(--space-1)); }
 .ds .group-head:has(> [data-put-default]) { min-height: 0; }
 .ds .ds-req { color: var(--destructive-fg); font-weight: 700; }
 .ds .ds-unit { position: relative; display: block; }
