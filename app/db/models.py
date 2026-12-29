@@ -674,6 +674,15 @@ class PaymentSettlement(Base):
     payment: Mapped["Payment"] = relationship(back_populates="settlements")
 
 
+class OldServiceLink(Base):
+    """The id a moved service had in its old bot's own subscription links (``https://old-bot/sub/<id>``)."""
+
+    __tablename__ = "old_service_links"
+
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)  # in lower case
+    service_id: Mapped[int] = mapped_column(ForeignKey("user_services.id", ondelete="CASCADE"), index=True)
+
+
 class UserService(Base):
     __tablename__ = "user_services"
     __table_args__ = (

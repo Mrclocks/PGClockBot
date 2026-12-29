@@ -17,6 +17,7 @@ from app.api.first_lists import first_lists
 from app.api.guide_media_pages import PLATFORM_BASE as GUIDE_MEDIA_PLATFORM_BASE
 from app.api.guide_media_pages import guides_media_view
 from app.api.notify_bot_pages import notify_bot_context
+from app.api.old_links_settings_pages import old_links_view
 from app.api.safe_next import safe_internal_next
 from app.config import DATA_DIR, get_settings, normalize_pg_base_url, normalize_pg_subscription_path
 from app.services.alert_thresholds import normalize_threshold_form
@@ -426,6 +427,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                     st["domain"] = normalize_domain(host)
             ctx["ssl"] = st
             ctx["card"] = certificate_card(st, datetime.now(timezone.utc))
+            ctx["old_links"] = await old_links_view(session)
         elif tab == "miniapp":
             ctx["miniapp_url"] = get_settings().miniapp_url
             ctx["main_app"] = await platform_main_app_guide()

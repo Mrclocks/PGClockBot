@@ -110,7 +110,7 @@ def write_mirza_archive(path: Path, tables: Mapping[str, Table] | None = None) -
     """The archive that scripts/migration_export.sh makes."""
     files = {
         "./database.sql": dump(tables or mirza_tables()),
-        "./pgclock_source.json": json.dumps({"bot_token": MAIN_TOKEN, "bot_username": "@OldShopBot", "admin_ids": str(OWNER)}),
+        "./pgclock_source.json": json.dumps({"bot_token": MAIN_TOKEN, "bot_username": "@OldShopBot", "admin_ids": str(OWNER), "bot_stopped": True}),
         f"./vpnbot/{REP}RepShopBot/data/{SHOP_BUYER}/{SHOP_BUYER}.json": '{"Balance": 15000}',
     }
     with tarfile.open(path, "w:gz") as archive:
@@ -158,6 +158,10 @@ class FakePanel:
         self.users: list[dict[str, Any]] = [panel_row(index, name) for index, name in enumerate(usernames, start=11)]
         self.groups = dict(groups if groups is not None else {7: "vip"})
         self.owners: dict[int, str] = {}
+        self.admin: dict[str, Any] = {"username": "owner", "role": {"id": 1, "is_owner": True}}
+
+    async def get_current_admin(self) -> dict[str, Any]:
+        return self.admin
 
     async def get_users(self, *, limit: int, offset: int, **_params: Any) -> dict[str, Any]:
         return {"users": self.users[offset : offset + limit], "total": len(self.users)}

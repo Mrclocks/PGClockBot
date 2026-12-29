@@ -13,11 +13,12 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Order, OrderStatus, Plan, RewardGrant
 from app.services.db_safe import rollback_and_reload
+from app.services.moved_purchases import is_unpriced_purchase
 from app.services.referral_gift_settings import GiftSide, ReferralGiftSettings, load_settings
 from app.services.referral_rewards import RENEWAL_NOTE_PREFIXES, RESELLER_NOTE_PREFIXES
 from app.services.referral_scope import is_referral_of_shop
@@ -64,7 +65,7 @@ async def _gift_buyer(
     earlier = await session.scalar(
         select(Order.id).where(
             Order.user_id == int(buyer.id), shop_orders, Order.id < int(order.id),
-            Order.status == OrderStatus.DELIVERED.value, Order.amount > 0,
+            Order.status == OrderStatus.DELIVERED.value, or_(Order.amount > 0, is_unpriced_purchase()),
         ).limit(1)
     )
     return None if earlier is not None else buyer

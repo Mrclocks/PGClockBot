@@ -16,7 +16,12 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.db import Base
 from app.db.models import BotUser, PointsRule, ReferralEvent, ResellerProfile, Role
-from app.services.referral_registration import ReferralRequired, referral_required_outbound
+from app.services.referral_registration import (
+    ReferralRequired,
+    normalize_referral_code,
+    referral_from_start_payload,
+    referral_required_outbound,
+)
 from app.services.users import clear_settings_cache, get_or_create_user, set_setting
 from tests.postgres_support import add_shop_users, scoped_async_engine
 
@@ -59,6 +64,20 @@ class ReferralRegistrationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ReferralRequired):
                 await get_or_create_user(self.session, 200, referred_by_code=code)
             await self.assert_no_registration(200)
+
+    async def test_invite_links_of_the_moved_bot_name_the_same_person(self):
+        await self.require_referral()
+        referrer = await self.user(tid=123456789, code="123456789")
+        for tid, payload in ((201, "123456789"), (202, "ref_123456789-0a1b2c3d4e5f"), (203, "ref_123456789")):
+            with self.subTest(payload=payload):
+                user = await get_or_create_user(self.session, tid, referred_by_code=referral_from_start_payload(payload))
+                self.assertEqual(user.referred_by_id, referrer.id)
+
+    def test_other_start_payloads_are_not_referrals(self):
+        for payload in (None, "", "buy", "wallet", "gift_ABC", "123", "0123456", "123456789-xyz", "12345678901234567890"):
+            with self.subTest(payload=payload):
+                self.assertIsNone(referral_from_start_payload(payload))
+        self.assertEqual(normalize_referral_code("ref_abc-0a1b2c3d4e5f"), "")
 
     async def test_turning_requirement_off_allows_retry_without_code(self):
         await self.require_referral()

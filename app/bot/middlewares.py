@@ -28,6 +28,7 @@ from app.db.session import SessionLocal
 from app.services.referral_registration import (
     ReferralRequired,
     normalize_referral_code,
+    referral_from_start_payload,
     referral_required_outbound,
 )
 from app.services.member_join_notify import announce_new_member
@@ -632,10 +633,7 @@ class UserMiddleware(BaseMiddleware):
             # for them and no customer gate runs, so nothing is ever sent back into the channel.
             tg_user = None if is_channel_post_tap(event) else _extract_from_user(event)
             if tg_user:
-                referred_by_code = None
-                payload = _extract_start_payload(event)
-                if payload and payload.startswith("ref_"):
-                    referred_by_code = payload[4:].strip()
+                referred_by_code = referral_from_start_payload(_extract_start_payload(event))
                 registration_message = event.message if isinstance(event, Update) else event
                 typed_code = False
                 if isinstance(registration_message, Message):
