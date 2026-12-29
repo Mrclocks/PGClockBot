@@ -976,7 +976,7 @@ def _reset_cleanup_stage_after_renewal(service: UserService, previous_expire: da
 
 async def _charge_quota_edit(
     session: AsyncSession, pg: Any, service: UserService, hold: HeldVolume | None,
-    *, period: FreshPeriod | None, data_limit_bytes: int | None, expire_ts: int | None,
+    *, period: FreshPeriod | None, data_limit_bytes: int | None, expire_ts: int | None, charge_key: str = "",
 ) -> list[ResellerCharge]:
     """Charge a staff edit of a shop user from its live panel values; frees the hold when refused.
 
@@ -1002,7 +1002,7 @@ async def _charge_quota_edit(
     )
     try:
         return await charge_shop_changes(
-            session, shop_id=int(shop_rid), changes=changes, request_key=f"svc-edit:{new_request_key()}",
+            session, shop_id=int(shop_rid), changes=changes, request_key=charge_key or f"svc-edit:{new_request_key()}",
             pg_username=str(service.pg_username or ""), panel_target={"service_id": int(service.id)},
             created_by="staff-edit",
         )
@@ -1049,10 +1049,12 @@ async def admin_set_service_quota(
     activate: bool = True,
     staff: dict | None = None,
     period: FreshPeriod | None = None,
+    charge_key: str = "",
 ) -> ServiceSnapshot:
     """Set absolute quota on the linked PG user and refresh local link + list cache.
 
     ``period`` marks a renewal: a PAYG shop pays for the new period instead of for the parts of the edit.
+    A caller that may repeat the same change passes its own ``charge_key``, so the shop pays for it once.
     """
     if not service.pg_user_id:
         raise ValueError("سرویس به پاسارگارد وصل نیست")
@@ -1065,6 +1067,7 @@ async def admin_set_service_quota(
     )
     charges = await _charge_quota_edit(
         session, pg, service, hold, period=period, data_limit_bytes=data_limit_bytes, expire_ts=expire_ts,
+        charge_key=charge_key,
     )
     if period is not None and period.resets_usage:
         await _reset_periodic_usage(session, pg, service, hold, charges)
@@ -1153,6 +1156,7 @@ async def admin_renew_service(
     data_limit_gb: float | None = None,
     plan: Plan | None = None,
     staff: dict | None = None,
+    charge_key: str = "",
 ) -> ServiceSnapshot:
     """Admin renew: always a fresh period from now (does not follow plan carry).
 
@@ -1196,6 +1200,7 @@ async def admin_renew_service(
         activate=True,
         staff=staff,
         period=period,
+        charge_key=charge_key,
     )
     if next_plan_id is not None and service.plan_id != next_plan_id:
         service.plan_id = next_plan_id

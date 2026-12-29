@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -244,13 +244,17 @@ async def settle_failed_charge(
     if charge is None:
         return
     try:
+        # The caller's rollback expired the charge, and an async session cannot load it on attribute access.
+        await session.refresh(charge)
         if not panel_touched or is_hard_panel_rejection(exc):
             await refund_charge(session, charge, reason=REFUND_REASON)
         else:
             await send_to_review(session, charge)
     except SQLAlchemyError:
         # The charge stays pending with its money held; it is listed for review, never refunded blindly.
-        logger.warning("payg charge settle after failure did not commit charge=%s", charge.id, exc_info=True)
+        logger.warning(
+            "payg charge settle after failure did not commit charge=%s", inspect(charge).identity, exc_info=True
+        )
         await rollback_quiet(session)
 
 
