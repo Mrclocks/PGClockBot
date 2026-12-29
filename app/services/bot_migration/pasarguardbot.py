@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 
 from app.services.bot_migration.mysql_dump import Row, Tables
 from app.services.bot_migration.source_data import (
@@ -23,6 +25,7 @@ from app.services.bot_migration.source_data import (
     number,
     paid_amount,
     past_moment,
+    pick,
     telegram_id,
     toman,
     whole,
@@ -33,13 +36,18 @@ PASARGUARDBOT = "pasarguardbot"
 
 COLUMNS: dict[str, set[str]] = {
     "user": {"id", "status", "time_s", "ref", "number", "amount", "tested"},
-    "services": {"code", "username", "in_panel", "panel_userid", "id", "createtime", "is_test"},
+    "services": {"code", "username", "in_panel", "panel_userid", "id", "createtime", "is_test",
+        "package_size", "expiration_time", "period_start"},
     "panels": {"code", "name", "base_url", "panel_type", "subscription_settings"},
     "plans": {
         "id", "price", "storage", "duration", "panel_code", "ip_limit", "display_button_text", "data_limit_reset_strategy",
     },
     "transactions": {"id", "user_id", "amount", "method", "status", "created_at", "completed_at"},
-    "discount_codes": {"code", "discount_percentage", "expiration_date", "usage_limit", "times_used", "user_id"},
+    "discount_codes": {
+        "id", "code", "discount_percentage", "expiration_date", "usage_limit", "times_used", "user_id", "is_public",
+        "per_user_limit",
+    },
+    "discount_code_uses": {"code_id", "user_id", "times_used"},
     "manual_cards": {"number", "name"},
     "bot_resellers": {"id", "telegram_id", "status"},
     "bot_reseller_services": {"id", "price_per_gb"},
@@ -58,7 +66,12 @@ COLUMNS: dict[str, set[str]] = {
     "channels": set(),
 }
 
+_GIGABYTE = 1024**3
+_DAY_SECONDS = 86400
 _TRUE = frozenset({"1", "true"})
+_FALSE = frozenset({"0", "false"})
+_DISCOUNTED_PURCHASES = frozenset({"new", "renew"})
+_MOST_USES = 1000  # of one person and one code; more would only be a broken counter
 _PAID = frozenset({"approved", "completed", "success", "paid"})
 _FAILED = frozenset({"rejected", "failed", "expired", "canceled", "cancelled"})
 # The customer had paid or sent a receipt, and nobody had decided yet.
@@ -107,6 +120,21 @@ def _users(rows: list[Row], data: SourceData) -> None:
         )
 
 
+def _gigabytes(raw: object) -> float | None:
+    """The volume the panel user was given, in bytes there; 0 = unlimited."""
+    size = number(raw)
+    return size / _GIGABYTE if size is not None and size >= 0 else None
+
+
+def _period_days(row: Row) -> int | None:
+    """Days from the start of the current period to its end; 0 = no end."""
+    end = number(row.get("expiration_time"))
+    if not end:
+        return 0 if end == 0 else None
+    start = number(pick(row, "period_start", "createtime"))
+    return round((end - start) / _DAY_SECONDS) if start and end > start else None
+
+
 def _services(rows: list[Row], data: SourceData) -> None:
     for row in rows:
         owner, username = telegram_id(row.get("id")), clean(row.get("username"), limit=128)
@@ -117,6 +145,7 @@ def _services(rows: list[Row], data: SourceData) -> None:
         data.services.append(SourceService(
             ref=clean(row.get("code"), limit=64), owner_id=owner, username=username,
             panel_code=clean(row.get("in_panel")), panel_user_id=whole(row.get("panel_userid")) or None,
+            volume_gb=_gigabytes(row.get("package_size")), duration_days=_period_days(row),
             created_at=past_moment(row.get("createtime")), is_trial=is_trial,
         ))
         if is_trial and owner in data.users:
@@ -137,7 +166,7 @@ def _plans(rows: list[Row], data: SourceData) -> None:
         data.plans.append(SourcePlan(
             code=clean(row.get("id"), limit=64), name=_plan_name(row, gigabytes, days),
             price=paid_amount(row.get("price")), duration_days=days, data_limit_gb=gigabytes,
-            panel_code=clean(row.get("panel_code")) or None, device_limit=max(0, whole(row.get("ip_limit"))),
+            panel_codes=frozenset({code}) if (code := clean(row.get("panel_code"))) else None, device_limit=max(0, whole(row.get("ip_limit"))),
             resets_volume=clean(row.get("data_limit_reset_strategy")).lower() not in {"", "no_reset"},
         ))
 
@@ -235,16 +264,35 @@ def _representatives(rows: defaultdict[str, list[Row]], data: SourceData) -> Non
         rep.panel_admins.append(admin)
 
 
-def _codes(rows: list[Row], data: SourceData) -> None:
+def _code_uses(rows: list[Row]) -> dict[str, list[tuple[int, datetime | None]]]:
+    uses: defaultdict[str, list[tuple[int, datetime | None]]] = defaultdict(list)
+    for row in rows:
+        if tid := telegram_id(row.get("user_id")):
+            uses[clean(row.get("code_id"))].extend([(tid, None)] * min(max(0, whole(row.get("times_used"))), _MOST_USES))
+    return uses
+
+
+def _cap(raw: object) -> int | None:
+    """A limit of uses; None = no limit, 0 = nobody can use it."""
+    value = number(raw)
+    return None if value is None else max(0, int(value))
+
+
+def _codes(rows: list[Row], uses: Mapping[str, list[tuple[int, datetime | None]]], data: SourceData) -> None:
     for row in rows:
         code = clean(row.get("code"), limit=64)
-        if telegram_id(row.get("user_id")):
+        per_user = _cap(row.get("per_user_limit"))
+        if telegram_id(row.get("user_id")) or clean(row.get("is_public")).lower() in _FALSE:
             data.report("personal_code", code, "کد تخفیف مخصوص یک نفر بود و منتقل نشد")
+            continue
+        if per_user == 0:
+            data.report("code_skipped", code, "سقف استفادهٔ هر نفر صفر بود")
             continue
         data.codes.append(SourceCode(
             code=code, kind="discount", percent=paid_amount(row.get("discount_percentage")),
-            max_uses=whole(row.get("usage_limit")) or None, used_count=max(0, whole(row.get("times_used"))),
-            expires_at=moment(row.get("expiration_date")),
+            max_uses=_cap(row.get("usage_limit")), used_count=max(0, whole(row.get("times_used"))),
+            max_uses_per_user=per_user, expires_at=moment(row.get("expiration_date")),
+            purchase_types=_DISCOUNTED_PURCHASES, uses=uses.get(clean(row.get("id")), []),
         ))
 
 
@@ -266,7 +314,7 @@ def read_pasarguardbot(tables: Tables) -> SourceData:
     _payments(rows, data)
     _open_requests(rows, data)
     _representatives(rows, data)
-    _codes(rows["discount_codes"], data)
+    _codes(rows["discount_codes"], _code_uses(rows["discount_code_uses"]), data)
     data.cards = [
         SourceCard(number=clean(row.get("number")), holder=clean(row.get("name"), limit=128)) for row in rows["manual_cards"]
     ]

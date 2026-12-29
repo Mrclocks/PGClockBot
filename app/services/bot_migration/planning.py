@@ -14,6 +14,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from app.services.bot_migration.panel_snapshot import PanelSnapshot
+from app.services.bot_migration.plan_matching import PlanMatcher, PlannedPlan
 from app.services.bot_migration.source_data import (
     MAX_MONEY,
     Issue,
@@ -65,13 +66,6 @@ class LinkedService:
     shop: Shop
 
 
-@dataclass(frozen=True, slots=True)
-class PlannedPlan:
-    source: SourcePlan
-    group_ids: tuple[int, ...]
-    is_active: bool
-
-
 @dataclass(slots=True)
 class MigrationPlan:
     data: SourceData
@@ -81,6 +75,8 @@ class MigrationPlan:
     memberships: dict[int, set[Shop]] = field(default_factory=dict)
     services: list[LinkedService] = field(default_factory=list)
     plans: list[PlannedPlan] = field(default_factory=list)
+    # Source reference of every paid service -> position in ``plans``; None = the plan for moved services.
+    service_plans: dict[str, int | None] = field(default_factory=dict)
     orders: list[SourceOrder] = field(default_factory=list)
     topups: list[SourceTopup] = field(default_factory=list)
     balances: dict[tuple[int, Shop], int] = field(default_factory=dict)
@@ -280,27 +276,55 @@ def _shops_of_users(plan: MigrationPlan, shops: set[int]) -> None:
         plan.memberships[tid] = {shop for shop in used[tid] | {came_from, plan.home_shop[tid]} if shop != tid}
 
 
+def _plan_groups(source: SourcePlan, panel_groups: dict[str, list[int]], known: dict[int, str]) -> tuple[int, ...]:
+    """The plan's own groups, else those of a panel it was sold on; never a group this panel lacks."""
+    codes = [code for code in sorted(panel_groups) if source.panel_codes is None or code in source.panel_codes]
+    candidates = [source.group_ids, *(panel_groups[code] for code in codes)]
+    return next((tuple(ids) for ids in candidates if ids and all(gid in known for gid in ids)), ())
+
+
+def _why_off(source: SourcePlan, groups: tuple[int, ...]) -> tuple[str, str] | None:
+    """(report kind, reason) of a plan that was on sale and cannot be here."""
+    if source.is_for_representatives:
+        return "rep_products", "ویژهٔ نماینده‌ها بود؛ غیرفعال منتقل می‌شود و قیمت نماینده در پلن نمایندگی است"
+    if source.resets_volume:
+        return "plan_resets", "حجمش دوره‌ای ریست می‌شد؛ غیرفعال منتقل می‌شود تا خودتان تنظیمش کنید"
+    if source.off_reason:
+        return "plan_off", f"{source.off_reason}؛ غیرفعال منتقل می‌شود"
+    if not groups or source.price <= 0:
+        return "plan_off", "گروه پنل یا قیمت ندارد؛ غیرفعال منتقل می‌شود"
+    return None
+
+
 def _plans(plan: MigrationPlan, panel: PanelSnapshot, fallback: tuple[int, ...]) -> None:
     selected = {match.code for match in plan.panels if match.selected}
-    panel_groups = {p.code: p.group_ids for p in plan.data.panels}
+    panel_groups = {p.code: p.group_ids for p in plan.data.panels if p.code in selected}
     usable_fallback = tuple(gid for gid in fallback if gid in panel.groups)
     for source in plan.data.plans:
-        if source.panel_code is not None and source.panel_code not in selected:
+        if source.panel_codes is not None and not source.panel_codes & selected:
             plan.issues.append(Issue("plan_other_panel", source.name, "پلن پنل دیگری بود و منتقل نمی‌شود"))
             continue
-        candidates = [source.group_ids] + [panel_groups.get(code, []) for code in (
-            [source.panel_code] if source.panel_code is not None else sorted(selected)
-        )]
-        groups = next((tuple(ids) for ids in candidates if ids and all(gid in panel.groups for gid in ids)), ())
+        groups = _plan_groups(source, panel_groups, panel.groups)
         if not groups:
             plan.needs_groups = True
             groups = usable_fallback
-        is_active = source.is_active and bool(groups) and source.price > 0 and not source.resets_volume
-        if source.resets_volume:
-            plan.issues.append(Issue("plan_resets", source.name, "حجمش دوره‌ای ریست می‌شد؛ غیرفعال منتقل می‌شود تا خودتان تنظیمش کنید"))
-        elif source.is_active and not is_active:
-            plan.issues.append(Issue("plan_off", source.name, "گروه پنل یا قیمت ندارد؛ غیرفعال منتقل می‌شود"))
-        plan.plans.append(PlannedPlan(source, groups, is_active))
+        why_off = _why_off(source, groups)
+        if why_off and source.is_active:
+            plan.issues.append(Issue(why_off[0], source.name, why_off[1]))
+        if len(source.categories) > 1:
+            plan.issues.append(Issue("plan_categories", source.name, f"در چند دسته بود ({'، '.join(source.categories)})؛ در دستهٔ اول می‌آید"))
+        plan.plans.append(PlannedPlan(source, groups, source.is_active and why_off is None))
+
+
+def _plans_of_services(plan: MigrationPlan) -> None:
+    matcher = PlanMatcher(plan.plans)
+    # Removed services count too: their old purchases still name a plan.
+    plan.service_plans = {
+        service.ref: matcher.find(service) for service in plan.data.services if not service.is_trial
+    }
+    linked = [link.source for link in plan.services if not link.source.is_trial]
+    without = sum(1 for service in linked if plan.service_plans[service.ref] is None)
+    _report_many(plan, "no_plan", without, "پلنش معلوم نبود یا دیگر وجود نداشت؛ به پلن غیرفعال «منتقل‌شده» وصل می‌شود")
 
 
 def _suggested_price(representatives: Iterable[SourceRepresentative]) -> int:
@@ -337,5 +361,6 @@ def build_plan(data: SourceData, panel: PanelSnapshot, choices: Choices, *, pane
     _balances(plan, set(data.representatives))
     _shops_of_users(plan, shops)
     _plans(plan, panel, choices.group_ids)
+    _plans_of_services(plan)
     _representatives(plan, choices, panel)
     return plan

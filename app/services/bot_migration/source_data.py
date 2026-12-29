@@ -45,7 +45,10 @@ class SourceService:
     panel_code: str
     panel_user_id: int | None = None
     product_name: str = ""
-    product_code: str | None = None
+    # What was sold, to tell plans of one name apart; None = the old bot does not say, 0 = unlimited.
+    volume_gb: float | None = None
+    duration_days: int | None = None
+    price: int | None = None
     created_at: datetime | None = None
     shop_owner_id: int | None = None
     is_trial: bool = False
@@ -82,10 +85,13 @@ class SourcePlan:
     duration_days: int
     data_limit_gb: float | None
     group_ids: list[int] = field(default_factory=list)
-    panel_code: str | None = None  # None = sold on every panel
-    category: str | None = None
-    device_limit: int = 0
+    panel_codes: frozenset[str] | None = None  # None = sold on every panel
+    categories: tuple[str, ...] = ()
+    device_limit: int = 0  # devices the panel lets connect (HWID); 0 = the old bot set none
     is_active: bool = True
+    # Why a plan the old bot sold must stay off here; empty = nothing special.
+    off_reason: str = ""
+    is_for_representatives: bool = False
     resets_volume: bool = False
 
 
@@ -123,6 +129,14 @@ class SourceCode:
     used_count: int = 0
     expires_at: datetime | None = None
     first_purchase_only: bool = False
+    max_uses_per_user: int | None = None
+    purchase_types: frozenset[str] = frozenset()  # keys of gift_codes.PURCHASE_TYPES; empty = all
+    # What a discount is limited to; None = no such limit.
+    plan_codes: frozenset[str] | None = None
+    panel_codes: frozenset[str] | None = None
+    categories: frozenset[str] | None = None
+    # Who used it and when, one entry per use.
+    uses: list[tuple[int, datetime | None]] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -260,6 +274,12 @@ def json_value(raw: object) -> Any:
 def json_object(raw: object) -> dict[str, Any]:
     value = json_value(raw)
     return value if isinstance(value, dict) else {}
+
+
+def comma_list(raw: object) -> tuple[str, ...]:
+    """The distinct texts of a comma-separated column, in order."""
+    parts = (clean(part) for part in clean(raw, limit=2000).split(","))
+    return tuple(dict.fromkeys(part for part in parts if part))
 
 
 def group_ids(raw: object) -> list[int]:

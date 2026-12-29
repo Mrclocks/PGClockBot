@@ -22,6 +22,7 @@ from app.db.models import (
     BotUser,
     BotUserShop,
     ChargeCode,
+    ChargeCodeUse,
     Order,
     OrderStatus,
     Payment,
@@ -40,13 +41,13 @@ from app.db.models import (
     TrialClaim,
     UserService,
 )
+from app.services.bot_migration.code_rules import CodeRefused, code_row
 from app.services.bot_migration.note_prefixes import ADDON_NOTE_PREFIX, PURCHASE_NOTE_PREFIX, RENEWAL_NOTE_PREFIX
 from app.services.bot_migration.planning import MigrationPlan, Shop
-from app.services.bot_migration.source_data import Issue, SourceCode, SourceRepresentative, toman
+from app.services.bot_migration.source_data import Issue, SourcePlan, SourceRepresentative, SourceService, toman
 from app.services.bot_user_admin import sync_service_quota_cache
-from app.services.charge_codes import normalize_charge_code
 from app.services.color_tags import DEFAULT_COLOR_TAG
-from app.services.gift_codes import validate_rules
+from app.services.device_limit import HwidPolicy, is_valid_device_count
 from app.services.numbers import to_fa_digits
 from app.services.pasarguard import extract_sub_token, user_subscription_url
 from app.services.payment_destinations import KEY_CARDS, MAX_ITEMS, dump_payment_cards, parse_payment_cards, validate_card_number
@@ -58,6 +59,8 @@ DONE_KEY = "bot_migration_done"
 HANDOVER_KEY = "bot_migration_handover"
 REMARK = "migrated"
 OPENING_REASON = "انتقال موجودی از ربات قبلی"
+MOVED_PLAN_NAME = "منتقل‌شده از ربات قبلی"
+_MOVED_PLAN_NOTE = "پلن سرویس‌هایی که پلنشان در ربات قبلی معلوم نبود. فروشی نیست؛ آن را فعال نکنید."
 REPRESENTATIVE_PLAN_NAME = "نمایندگان منتقل‌شده"
 _NOTE_PREFIX = {"purchase": PURCHASE_NOTE_PREFIX, "renewal": RENEWAL_NOTE_PREFIX, "addon": ADDON_NOTE_PREFIX}
 _CHUNK = 1000
@@ -146,7 +149,8 @@ class _Writer:
         self.now = datetime.now(timezone.utc)
         self.user_ids: dict[int, int] = {}
         self.outsiders = 0  # administrators who signed up here and are not in the old bot
-        self.plan_ids: dict[str, int] = {}
+        self.plan_ids: list[int] = []  # in the order of ``plan.plans``
+        self.moved_plan_id: int | None = None
         self.service_ids: dict[str, int] = {}
         self.result = MigrationResult(source=plan.data.kind, issues=list(plan.issues))
 
@@ -228,22 +232,38 @@ class _Writer:
         self.result.balance_total = sum(row.amount for row in rows)
 
     async def plans(self) -> None:
-        names = list(dict.fromkeys(p.source.category for p in self.plan.plans if p.source.category))
+        names = list(dict.fromkeys(p.source.categories[0] for p in self.plan.plans if p.source.categories))
         ids = await _insert_ids(self.session, PlanCategory, [
             {"name": name, "audience": "users", "sort_order": index} for index, name in enumerate(names)
         ])
         categories = dict(zip(names, ids, strict=True))
-        plan_ids = await _insert_ids(self.session, Plan, [
+        self.plan_ids = await _insert_ids(self.session, Plan, [
             {
                 "name": p.source.name, "price": p.source.price, "duration_days": p.source.duration_days,
                 "data_limit_gb": p.source.data_limit_gb, "pg_group_ids": ",".join(map(str, p.group_ids)) or None,
-                "category_id": categories.get(p.source.category or ""), "is_active": p.is_active, "sort_order": index,
+                "category_id": categories[p.source.categories[0]] if p.source.categories else None,
+                "is_active": p.is_active, "sort_order": index, **_device_limit(p.source),
             }
             for index, p in enumerate(self.plan.plans)
         ])
-        for planned, plan_id in zip(self.plan.plans, plan_ids, strict=True):
-            self.plan_ids.setdefault(planned.source.name, plan_id)
-        self.result.plans = len(plan_ids)
+        self.result.plans = len(self.plan_ids)
+        if self._needs_moved_plan():
+            [self.moved_plan_id] = await _insert_ids(self.session, Plan, [{
+                "name": MOVED_PLAN_NAME, "description": _MOVED_PLAN_NOTE, "price": 0, "duration_days": 0,
+                "is_active": False, "sort_order": len(self.plan_ids),
+            }])
+
+    def _needs_moved_plan(self) -> bool:
+        refs = [order.service_ref for order in self.plan.orders]
+        refs += [link.source.ref for link in self.plan.services if not link.source.is_trial]
+        return any(self.plan.service_plans.get(ref or "") is None for ref in refs)
+
+    def _plan_of_service(self, service: SourceService) -> int | None:
+        return None if service.is_trial else self._plan_of(service.ref)
+
+    def _plan_of(self, service_ref: str | None) -> int | None:
+        position = self.plan.service_plans.get(service_ref or "")
+        return self.plan_ids[position] if position is not None else self.moved_plan_id
 
     async def services(self) -> None:
         rows = []
@@ -253,7 +273,7 @@ class _Writer:
             sync_service_quota_cache(shaped, link.panel_user)
             rows.append({
                 "bot_user_id": self.user_ids[link.source.owner_id], "shop_id": self.shop_id(link.shop),
-                "plan_id": self.plan_ids.get(link.source.product_name), "pg_user_id": int(link.panel_user["id"]),
+                "plan_id": self._plan_of_service(link.source), "pg_user_id": int(link.panel_user["id"]),
                 "pg_username": str(link.panel_user["username"])[:128], "subscription_url": url,
                 "subscription_token": extract_sub_token(url), "remark": REMARK,
                 "created_at": link.source.created_at or self.now,
@@ -272,7 +292,7 @@ class _Writer:
         orders = [
             {
                 "user_id": self.user_ids[order.owner_id], "reseller_id": self.shop_id(order.shop_owner_id),
-                "plan_id": self.plan_ids.get(order.product_name), "amount": order.amount,
+                "plan_id": self._plan_of(order.service_ref), "amount": order.amount,
                 "service_id": self.service_ids.get(order.service_ref or ""), "status": OrderStatus.DELIVERED.value,
                 "payment_method": PaymentMethod.WALLET.value, "note": f"{_NOTE_PREFIX[order.kind]}{order.ref}",
                 "created_at": order.at or _OLD, "updated_at": order.at or _OLD, "delivered_at": order.at or _OLD,
@@ -334,13 +354,23 @@ class _Writer:
 
     async def codes(self) -> None:
         rows: dict[str, dict[str, Any]] = {}
+        uses: list[list[tuple[int, datetime | None]]] = []
         for code in self.plan.data.codes:
-            shaped = _code_row(code, now=self.now)
-            if shaped is None or shaped["code"] in rows:
-                self.result.issues.append(Issue("code_skipped", code.code, "کد تکراری، تمام‌شده یا خارج از سقف‌های این پنل بود"))
+            try:
+                shaped = code_row(code, self.plan.plans, self.plan_ids, now=self.now)
+                if shaped["code"] in rows:
+                    raise CodeRefused("کد دیگری با همین متن بود")
+            except CodeRefused as exc:
+                self.result.issues.append(Issue("code_skipped", code.code, str(exc)))
                 continue
             rows[shaped["code"]] = shaped
-        await _insert(self.session, ChargeCode, list(rows.values()))
+            uses.append(code.uses)
+        ids = await _insert_ids(self.session, ChargeCode, list(rows.values()))
+        # Whoever used a code up in the old bot must not get it again here.
+        await _insert(self.session, ChargeCodeUse, [
+            {"charge_code_id": code_id, "user_id": self.user_ids[tid], "status": "consumed", "created_at": at or _OLD}
+            for code_id, used in zip(ids, uses, strict=True) for tid, at in used if tid in self.user_ids
+        ])
         self.result.codes = len(rows)
 
     async def cards(self) -> None:
@@ -401,20 +431,11 @@ def _representative_note(rep: SourceRepresentative) -> str:
     return " · ".join(parts)
 
 
-def _code_row(code: SourceCode, *, now: datetime) -> dict[str, Any] | None:
-    """A switched-off code with its remaining uses; None when this panel's rules do not accept it."""
-    left = code.max_uses - code.used_count if code.max_uses is not None else None
-    key = normalize_charge_code(code.code)
-    if not key or len(key) > 64 or (left is not None and left <= 0) or (code.expires_at and code.expires_at <= now):
-        return None
-    try:
-        rules = validate_rules(
-            kind=code.kind, amount=code.amount, percent=code.percent, max_uses=left, expires_at=code.expires_at,
-            first_purchase_only=code.first_purchase_only and code.kind == "discount",
-        )
-    except ValueError:
-        return None
-    return {"code": key, "note": "منتقل‌شده از ربات قبلی", "is_active": False, **rules}
+def _device_limit(plan: SourcePlan) -> dict[str, Any]:
+    """The plan's device limit; one this panel's rules refuse is left to PasarGuard."""
+    if plan.device_limit > 0 and is_valid_device_count(plan.device_limit):
+        return {"hwid_policy": HwidPolicy.LIMIT.value, "hwid_limit": plan.device_limit}
+    return {"hwid_policy": HwidPolicy.PANEL.value, "hwid_limit": None}
 
 
 async def write_plan(

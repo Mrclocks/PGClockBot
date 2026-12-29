@@ -5,10 +5,10 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Mapping
 
+from app.services.bot_migration.mirza_codes import FAOXIMA, read_codes
 from app.services.bot_migration.mysql_dump import Row, Tables
 from app.services.bot_migration.source_data import (
     SourceCard,
-    SourceCode,
     SourceData,
     SourceOrder,
     SourcePanel,
@@ -18,9 +18,10 @@ from app.services.bot_migration.source_data import (
     SourceTopup,
     SourceUser,
     clean,
+    comma_list,
     group_ids,
     json_object,
-    moment,
+    json_value,
     number,
     paid_amount,
     past_moment,
@@ -31,7 +32,6 @@ from app.services.bot_migration.source_data import (
 )
 
 MIRZA = "mirza"
-FAOXIMA = "faoxima"
 
 COLUMNS: dict[str, set[str]] = {
     "user": {
@@ -40,18 +40,23 @@ COLUMNS: dict[str, set[str]] = {
     },
     "invoice": {
         "id_invoice", "id_user", "username", "Service_location", "source_panel_code", "time_sell", "name_product",
-        "price_product", "bottype", "Status",
+        "price_product", "bottype", "Status", "Volume", "Volume_unit", "Service_time",
     },
     "service_other": {"id", "id_user", "username", "type", "time", "price", "status"},
     "payment_report": {"id", "id_user", "id_order", "time", "price", "Payment_Method", "payment_Status", "bottype"},
     "product": {
         "code_product", "name_product", "price_product", "Volume_constraint", "Location", "Service_time", "agent",
-        "data_limit_reset", "inbounds", "category", "status_product", "limit_ip", "one_buy_status",
+        "data_limit_reset", "inbounds", "category", "status_product", "limit_ip", "ip_limit", "hwid_limit",
+        "one_buy_status", "hide_panel",
     },
     "marzban_panel": {"code_panel", "name_panel", "url_panel", "type", "version_panel", "inbounds"},
     "botsaz": {"id_user", "bot_token", "username", "setting"},
-    "discount": {"code", "price", "limituse", "limitused"},
-    "discountsell": {"codeDiscount", "price", "limitDiscount", "usedDiscount", "usefirst", "time"},
+    "discount": {"code", "price", "limituse", "limitused", "target_user", "expire_at", "status"},
+    "discountsell": {
+        "codeDiscount", "price", "limitDiscount", "usedDiscount", "usefirst", "time", "useuser", "type", "agent",
+        "code_product", "code_panel", "section", "value_type", "target_user", "status", "targeting_mode", "code_category",
+    },
+    "giftcodeconsumed": {"code", "id_user", "kind", "consumed_at", "released"},
     "card_number": {"cardnumber", "namecard"},
     "support_message": {"Tracking", "status"},
     "cancel_service": {"id_user", "username", "status"},
@@ -96,6 +101,8 @@ _TRIAL_NAMES = ("سرویس تست", "usertest", "test service", "тестовы
 _NORMAL_CUSTOMER = "f"
 _CREDIT_REPRESENTATIVE = "n2"
 _ALL_PANELS = "/all"
+_EVERY_CUSTOMER = frozenset({_NORMAL_CUSTOMER, "all", "allusers"})
+_MEGABYTES_IN_GIGABYTE = 1024
 
 
 def is_mirza_family(tables: Tables) -> bool:
@@ -196,7 +203,8 @@ def _invoices(rows: list[Row], data: SourceData, shops: _Shops, panels: Mapping[
         service = SourceService(
             ref=clean(row.get("id_invoice"), limit=64), owner_id=owner, username=username,
             panel_code=own_code if own_code in known_codes else panels.get(location, location),
-            product_name=name, created_at=past_moment(row.get("time_sell")),
+            product_name=name, volume_gb=_sold_volume(row, name), duration_days=_sold_days(row),
+            price=paid_amount(row.get("price_product")), created_at=past_moment(row.get("time_sell")),
             shop_owner_id=shops.owner(row.get("bottype")), is_trial=_is_trial(name), is_removed=status in _REMOVED,
         )
         data.services.append(service)
@@ -210,6 +218,20 @@ def _invoices(rows: list[Row], data: SourceData, shops: _Shops, panels: Mapping[
             at=service.created_at, service_ref=service.ref, product_name=name, shop_owner_id=service.shop_owner_id,
         ))
     return newest
+
+
+def _sold_volume(row: Row, name: str) -> float | None:
+    """Gigabytes of the order, 0 for unlimited; test services are kept in megabytes."""
+    value = number(row.get("Volume"))
+    if value is None or value < 0:
+        return None
+    is_megabytes = clean(row.get("Volume_unit")).upper() == "MB" or (not row.get("Volume_unit") and _is_trial(name))
+    return value / _MEGABYTES_IN_GIGABYTE if is_megabytes else value
+
+
+def _sold_days(row: Row) -> int | None:
+    value = number(row.get("Service_time"))
+    return int(value) if value is not None and value >= 0 else None
 
 
 def _report_order_status(status: str, owner: int, username: str, data: SourceData) -> None:
@@ -285,28 +307,50 @@ def _volume(raw: object) -> float | None:
     return value if value is not None and value > 0 else None
 
 
+def _panels_of_plan(row: Row, panels: Mapping[str, str]) -> frozenset[str] | None:
+    """Codes of the panels a plan is sold on; None = all. Faoxima lists several names, Mirza has one."""
+    location = clean(row.get("Location"), limit=500)
+    if location not in {"", _ALL_PANELS}:
+        names = (location,) if location in panels else comma_list(location)
+        return frozenset(panels.get(name, name) for name in names)
+    hidden = json_value(row.get("hide_panel"))
+    hidden_codes = {panels[name] for name in hidden if name in panels} if isinstance(hidden, list) else set()
+    return frozenset(panels.values()) - hidden_codes if hidden_codes else None
+
+
+def _is_for_customers(raw: object) -> bool:
+    groups = {part.lower() for part in comma_list(raw)}
+    return not groups or bool(groups & _EVERY_CUSTOMER)
+
+
 def _plans(rows: list[Row], data: SourceData, panels: Mapping[str, str]) -> None:
-    for_representatives = 0
+    address_limits = 0
     for row in rows:
         name = clean(row.get("name_product"), limit=128)
         if not name:
             data.leave_out("bad_plan", "پلن نام نداشت")
             continue
-        if clean(row.get("agent")).lower() not in {"", _NORMAL_CUSTOMER}:
-            for_representatives += 1
-            continue
-        location = clean(row.get("Location"))
+        for_customers = _is_for_customers(row.get("agent"))
+        is_first_only = clean(row.get("one_buy_status")) not in {"", "0"}
+        address_limits += whole(pick(row, "limit_ip", "ip_limit")) > 0
         data.plans.append(SourcePlan(
             code=clean(row.get("code_product"), limit=64) or name, name=name,
             price=paid_amount(row.get("price_product")), duration_days=max(0, whole(row.get("Service_time"))),
             data_limit_gb=_volume(row.get("Volume_constraint")), group_ids=group_ids(row.get("inbounds")),
-            panel_code=None if location in {"", _ALL_PANELS} else panels.get(location, location),
-            category=clean(row.get("category"), limit=128) or None,
-            device_limit=max(0, whole(row.get("limit_ip"))),
-            is_active=_status(row, "status_product") in {"", "active"} and clean(row.get("one_buy_status")) in {"", "0"},
+            panel_codes=_panels_of_plan(row, panels),
+            # Without a category its services can be renewed onto any plan; the plan itself is not sold here.
+            categories=() if is_first_only or not for_customers else _categories(row),
+            device_limit=max(0, whole(row.get("hwid_limit"))),
+            is_active=_status(row, "status_product") in {"", "active"},
+            off_reason="فقط برای خرید اول هر مشتری بود" if is_first_only else "",
+            is_for_representatives=not for_customers,
             resets_volume=_status(row, "data_limit_reset") not in {"", "no_reset", "0"},
         ))
-    data.report_many("rep_products", for_representatives, "محصول ویژهٔ نماینده‌ها منتقل نشد؛ قیمت نماینده در پلن نمایندگی است")
+    data.report_many("address_limit", address_limits, "پلن سقف آی‌پی هم‌زمان داشت؛ پاسارگارد فقط سقف دستگاه دارد و این سقف منتقل نمی‌شود")
+
+
+def _categories(row: Row) -> tuple[str, ...]:
+    return tuple(name[:128] for name in comma_list(row.get("category")))
 
 
 def _representatives(
@@ -334,20 +378,6 @@ def _representatives(
         else:
             data.report("shop_balances_missing", f"@{rep.bot_username or tid}",
                         "موجودی مشتری‌های ربات این نماینده در فایل نبود؛ با دستور سرور قبلی خروجی بگیرید")
-
-
-def _codes(gifts: list[Row], discounts: list[Row], data: SourceData) -> None:
-    for row in gifts:
-        data.codes.append(SourceCode(
-            code=clean(row.get("code"), limit=64), kind="wallet", amount=paid_amount(row.get("price")),
-            max_uses=whole(row.get("limituse")) or None, used_count=max(0, whole(row.get("limitused"))),
-        ))
-    for row in discounts:
-        data.codes.append(SourceCode(
-            code=clean(row.get("codeDiscount"), limit=64), kind="discount", percent=paid_amount(row.get("price")),
-            max_uses=whole(row.get("limitDiscount")) or None, used_count=max(0, whole(row.get("usedDiscount"))),
-            expires_at=moment(row.get("time")), first_purchase_only=clean(row.get("usefirst")) == "1",
-        ))
 
 
 def _open_tickets(rows: list[Row]) -> int:
@@ -392,7 +422,7 @@ def read_mirza(tables: Tables, shop_balances: Mapping[str, Mapping[int, int]]) -
     _payments(rows["payment_report"], data, shops)
     _plans(rows["product"], data, panels)
     _representatives(rows["user"], rows["botsaz"], data, shop_balances)
-    _codes(rows["discount"], rows["discountsell"], data)
+    read_codes(rows, data)
     data.cards = [
         SourceCard(number=clean(pick(row, "cardnumber")), holder=clean(row.get("namecard"), limit=128))
         for row in rows["card_number"]

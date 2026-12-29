@@ -19,7 +19,7 @@ PBKDF2_ROUNDS=100000
 TABLES="user invoice service_other payment_report product marzban_panel botsaz discount discountsell
 card_number support_message wallet_ledger sale_ledger services panels plans transactions discount_codes
 manual_cards bot_resellers bot_reseller_services bot_reseller_grants bot_reseller_users reseller_accounts
-cancel_service requestagent queued_renewal manualsell help channels help_buttons
+giftcodeconsumed discount_code_uses cancel_service requestagent queued_renewal manualsell help channels help_buttons
 cryptopayments stars_transactions tonpays_invoices ir_gateway_payments auto_cart referral_rewards pending_configs"
 
 TARGET="" CODE="" UNDO=0 STOP=""

@@ -15,6 +15,7 @@ from app.db.models import (
     BotUser,
     BotUserShop,
     ChargeCode,
+    ChargeCodeUse,
     Order,
     Payment,
     Plan,
@@ -34,7 +35,7 @@ from app.services.bot_migration.panel_snapshot import PanelReadError, PanelSnaps
 from app.services.bot_migration.planning import Choices, MigrationPlan, build_plan
 from app.services.bot_migration.report import issues_csv
 from app.services.bot_migration.source_data import Issue, SourceData
-from app.services.bot_migration.writer import MigrationRefused, _Writer, write_plan
+from app.services.bot_migration.writer import MOVED_PLAN_NAME, MigrationRefused, _Writer, write_plan
 from app.services.customer_orders import KIND_ADDON, KIND_RENEWAL, order_kind
 from app.services.wallet import OpeningBalance, set_opening_balances
 from tests.bot_migration_support import (
@@ -250,6 +251,54 @@ class ImportTests(PostgresTestCase):
         self.assertEqual((plans["یک ماهه"].pg_group_ids, plans["یک ماهه"].is_active, plans["یک ماهه"].price), ("7", True, 50000))
         self.assertFalse(plans["بدون گروه"].is_active)
 
+    async def test_a_service_goes_to_the_plan_with_its_volume_and_never_to_a_guess(self) -> None:
+        tables = mirza_tables()
+        month = tables["product"][0]
+        tables["product"] += [
+            {**month, "code_product": "a3", "Volume_constraint": 60, "price_product": 90000},
+            {**month, "code_product": "a4", "name_product": "دیگر", "Volume_constraint": 70},
+        ]
+        order = {**tables["invoice"][0], "Volume": 60, "Service_time": 30, "price_product": 90000}
+        tables["invoice"] = [
+            order,
+            {**order, "id_invoice": "inv7", "username": "renamed_1", "name_product": "نام قدیمی", "Volume": 70},
+            {**order, "id_invoice": "inv8", "username": "lost_1", "name_product": "نام قدیمی", "Volume": 5},
+            tables["invoice"][5],
+        ]
+        await self.import_all(source(tables), FakePanel("buyer_1", "renamed_1", "lost_1", "trial_1"))
+        async with self.Session() as session:
+            volumes = dict((await session.execute(
+                select(UserService.pg_username, Plan.data_limit_gb).join(Plan, Plan.id == UserService.plan_id)
+            )).all())
+            moved = await session.scalar(select(Plan).where(Plan.name == MOVED_PLAN_NAME))
+            ordered = set((await session.scalars(select(Order.plan_id))).all())
+        self.assertEqual(volumes, {"buyer_1": 60, "renamed_1": 70, "lost_1": None}, "a test service has no plan")
+        self.assertEqual((moved.is_active, moved.is_trial, moved.category_id), (False, False, None))
+        self.assertIn(moved.id, ordered)
+        self.assertNotIn(None, ordered)
+
+    async def test_a_used_code_stays_used_and_a_limited_code_stays_limited(self) -> None:
+        tables = mirza_tables()
+        sale = {**tables["DiscountSell"][0], "useuser": 1, "type": "buy", "agent": "allusers", "code_panel": "/all"}
+        tables["DiscountSell"] = [
+            {**sale, "code_product": "a1"},
+            {**sale, "codeDiscount": "gone", "code_product": "deleted"},
+            {**sale, "codeDiscount": "reps", "code_product": "all", "agent": "n"},
+            {**sale, "codeDiscount": "never", "code_product": "all", "limitDiscount": 0},
+        ]
+        tables["giftcodeconsumed"] = [{"id": 1, "code": "off20", "id_user": BUYER}, {"id": 2, "code": "gift10", "id_user": BUYER}]
+        plan = await plan_for(source(tables), FakePanel("buyer_1", "shop_1"))
+        async with self.Session() as session:
+            result = await write_plan(session, plan, phone_secret=SECRET)
+        ids = await self.ids()
+        async with self.Session() as session:
+            code = await session.scalar(select(ChargeCode).where(ChargeCode.code == "OFF20"))
+            plan_id = await session.scalar(select(Plan.id).where(Plan.name == "یک ماهه"))
+            uses = (await session.execute(select(ChargeCodeUse.user_id, ChargeCodeUse.status))).all()
+        self.assertEqual((code.plan_ids, code.max_uses_per_user, code.purchase_types), (str(plan_id), 1, "new"))
+        self.assertEqual([tuple(use) for use in uses], [(ids[BUYER], "consumed")] * 2)
+        self.assertEqual({issue.subject for issue in result.issues if issue.kind == "code_skipped"}, {"gone", "reps", "never"})
+
     async def test_representatives_wait_for_approval_with_their_rate_and_credit(self) -> None:
         plan = await self.import_all()
         ids = await self.ids()
@@ -271,7 +320,8 @@ class ImportTests(PostgresTestCase):
             codes = {c.code: c for c in (await session.scalars(select(ChargeCode))).all()}
             cards = json.loads(await session.scalar(select(Setting.value).where(Setting.key == "payment_cards")))
         self.assertEqual({c.is_active for c in codes.values()}, {False})
-        self.assertEqual({c.max_uses for c in codes.values()}, {3, 10})
+        self.assertEqual({key: (c.max_uses, c.used_count) for key, c in codes.items()}, {"GIFT10": (5, 2), "OFF20": (10, 0)})
+        self.assertEqual((codes["OFF20"].purchase_types, codes["OFF20"].first_purchase_only), ("new,renew", True))
         self.assertEqual([card["enabled"] for card in cards], [False])
 
     async def test_a_second_import_is_refused_and_changes_nothing(self) -> None:

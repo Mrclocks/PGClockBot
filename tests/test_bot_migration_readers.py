@@ -185,6 +185,67 @@ class BundleTests(unittest.TestCase):
             with self.subTest(note=note):
                 self.assertIs(read_bundle(path).export.is_bot_stopped, expected)
 
+    def test_faoxima_plans_name_several_panels_customers_and_devices(self) -> None:
+        tables = {**mirza_tables(), "wallet_ledger": [{"id": 1}]}
+        plan = {**tables["product"][0], "hwid_limit": 2, "hide_panel": "[]"}
+        tables["product"] = [
+            {**plan, "Location": "آلمان,هلند", "agent": "f,n", "category": "الف,ب"},
+            {**plan, "Location": "/all", "hide_panel": '["هلند"]'},
+            {**plan, "agent": "n,n2"},
+        ]
+        several, hidden, representatives = self.read_sql(tables).plans
+        self.assertEqual((several.panel_codes, several.categories, several.device_limit), ({"p1", "p2"}, ("الف", "ب"), 2))
+        self.assertFalse(several.is_for_representatives)
+        self.assertEqual(hidden.panel_codes, {"p1"})
+        self.assertEqual((representatives.is_for_representatives, representatives.categories), (True, ()))
+
+    def test_the_volume_of_a_test_service_is_in_megabytes(self) -> None:
+        tables = mirza_tables()
+        order = {**tables["invoice"][0], "Service_time": 1}
+        tables["invoice"] = [
+            {**order, "Volume": 30, "Volume_unit": "GB"},
+            {**order, "id_invoice": "t", "name_product": "سرویس تست", "Volume": 512, "Volume_unit": "MB"},
+        ]
+        self.assertEqual([(s.volume_gb, s.duration_days) for s in self.read_sql(tables).services], [(30, 1), (0.5, 1)])
+
+    def test_a_zero_limit_means_no_limit_only_in_faoxima(self) -> None:
+        tables = mirza_tables()
+        tables["Discount"][0]["limituse"] = 0
+        mirza = self.read_sql(tables)
+        self.assertEqual([code.code for code in mirza.codes], ["off20"])
+        self.assertIn("code_skipped", [issue.kind for issue in mirza.issues])
+        gift = self.read_sql({**tables, "wallet_ledger": [{"id": 1}]}).codes[0]
+        self.assertEqual((gift.code, gift.max_uses), ("gift10", None))
+
+    def test_faoxima_codes_this_panel_cannot_keep_are_listed(self) -> None:
+        tables = {**mirza_tables(), "wallet_ledger": [{"id": 1}], "Discount": []}
+        sale = {**tables["DiscountSell"][0], "value_type": "percent", "target_user": None, "status": "active", "section": "all"}
+        tables["DiscountSell"] = [
+            {**sale, "codeDiscount": "keep", "section": "buy,time"}, {**sale, "codeDiscount": "free", "value_type": "free"},
+            {**sale, "codeDiscount": "amount", "value_type": "amount", "price": 5000}, {**sale, "codeDiscount": "own", "target_user": BUYER},
+            {**sale, "codeDiscount": "off", "status": "disabled"}, {**sale, "codeDiscount": "charge", "section": "charge"},
+        ]
+        use = {"id": 1, "code": "keep", "id_user": BUYER, "kind": "sell", "consumed_at": 1710000000, "released": 0}
+        tables["Giftcodeconsumed"] = [use, {**use, "id": 2, "released": 1}, {**use, "id": 3, "kind": "gift"}]
+        data = self.read_sql(tables)
+        keep, free = data.codes
+        self.assertEqual((keep.purchase_types, len(keep.uses), free.percent), ({"new", "duration"}, 1, 100))
+        skipped = {issue.subject for issue in data.issues if issue.kind == "code_skipped"}
+        self.assertEqual(skipped, {"amount", "own", "off", "charge"})
+
+    def test_a_pasarguardbot_code_keeps_its_limits_and_uses(self) -> None:
+        tables = pasarguardbot_tables()
+        code = {"id": 4, "code": "spring", "discount_percentage": 10, "expiration_date": None, "usage_limit": 5, "times_used": 2,
+                "user_id": None, "is_public": 1, "per_user_limit": 2}
+        tables["discount_codes"] = [code, {**code, "id": 5, "code": "mine", "user_id": BUYER}]
+        tables["discount_code_uses"] = [{"id": 1, "code_id": 4, "user_id": BUYER, "times_used": 2}]
+        tables["services"][0].update(package_size=20 * 1024**3, period_start=1710000000, expiration_time=1710000000 + 30 * 86400)
+        data = self.read_sql(tables)
+        [moved] = data.codes
+        self.assertEqual((moved.max_uses, moved.max_uses_per_user, [tid for tid, _ in moved.uses]), (5, 2, [BUYER, BUYER]))
+        self.assertEqual([issue.subject for issue in data.issues if issue.kind == "personal_code"], ["mine"])
+        self.assertEqual((data.services[0].volume_gb, data.services[0].duration_days), (20, 30))
+
     def test_the_kind_of_a_pasarguardbot_panel_is_read(self) -> None:
         tables = pasarguardbot_tables()
         self.assertEqual(self.read_sql(tables).panels[0].kind, "pasarguard")
