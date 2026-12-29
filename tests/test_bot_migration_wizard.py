@@ -242,6 +242,18 @@ class WizardFlowTests(WizardCase):
         self.assertTrue(state["error"])
         self.assertEqual((await self.check(gb_price="2000"))["phase"], "ready")
 
+    async def test_a_panel_that_goes_away_during_the_import_leaves_nothing_and_can_be_retried(self) -> None:
+        await self.upload()
+        await self.check(gb_price="2000")
+        with patch.object(self.panel, "get_users", AsyncMock(side_effect=PasarGuardError("gone", status_code=503))):
+            await self.client.post(f"{PAGE}/start", data={"confirm": "1"})
+            await runner.wait_until_idle()
+        state = progress.load_state()
+        self.assertEqual((state["phase"], bool(state["error"]), await self.people()), ("ready", True, 0))
+        await self.client.post(f"{PAGE}/start", data={"confirm": "1"})
+        await runner.wait_until_idle()
+        self.assertEqual((progress.load_state()["phase"], await self.people()), ("done", 6))
+
     async def test_a_step_cut_off_by_a_restart_can_be_started_again(self) -> None:
         await self.upload()
         saved = json.loads(progress.STATE_FILE.read_text(encoding="utf-8"))

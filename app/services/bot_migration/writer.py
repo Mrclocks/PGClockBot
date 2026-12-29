@@ -445,8 +445,18 @@ class _Writer:
         people = int(people or 0) - self.outsiders
         if services != len(self.plan.services) or people != len(self.plan.users):
             raise MigrationRefused("تعداد کاربران یا سرویس‌ها با ربات قبلی یکی نشد؛ هیچ چیزی ذخیره نشد.")
+        await self._verify_owners()
         await self._verify_wallets()
         await self._verify_history()
+
+    async def _verify_owners(self) -> None:
+        """Every panel user in the hands, and the shop, of the person who had it in the old bot."""
+        rows = await self.session.execute(select(UserService.pg_user_id, UserService.bot_user_id, UserService.shop_id))
+        expected = {
+            (int(link.panel_user["id"]), self.user_ids[link.source.owner_id], self.shop_id(link.shop)) for link in self.plan.services
+        }
+        if {tuple(row) for row in rows.all()} != expected:
+            raise MigrationRefused("صاحب یکی از سرویس‌ها با ربات قبلی یکی نشد؛ هیچ چیزی ذخیره نشد.")
 
     async def _verify_wallets(self) -> None:
         """Every purse on its own: two mistakes that cancel out in the total would still be two wrong customers."""
