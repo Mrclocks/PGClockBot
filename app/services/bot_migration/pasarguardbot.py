@@ -7,7 +7,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
+from app.db.models import PaymentMethod
 from app.services.bot_migration.mysql_dump import Row, Tables
+from app.services.bot_migration.pasarguardbot_ledger import LEDGER_COLUMNS, read_ledger
 from app.services.bot_migration.source_data import (
     SourceCard,
     SourceCode,
@@ -61,6 +63,7 @@ COLUMNS: dict[str, set[str]] = {
     "auto_cart": {"code", "id", "first_amount", "status"},
     "referral_rewards": {"referrer_id", "reward_amount", "status"},
     "pending_configs": {"telegram_id", "username", "approved"},
+    "wallet_ledger": LEDGER_COLUMNS,
     # Counted for the report only; these are set up here by hand.
     "help_buttons": set(),
     "channels": set(),
@@ -86,6 +89,7 @@ class _PaymentTable:
 
     name: str
     prefix: str
+    method: PaymentMethod
     key: str = "id"
     amount: str = "amount"
     created: str = "created_at"
@@ -95,11 +99,13 @@ class _PaymentTable:
 
 # A payment by card message (``auto_cart``) that went through also has its row in ``transactions``.
 _PAYMENT_TABLES = (
-    _PaymentTable("transactions", "", paid="completed_at", is_receipt=True),
-    _PaymentTable("cryptopayments", "crypto-", key="order_id", amount="amount_irt", created="createtime", paid="paytime"),
-    _PaymentTable("stars_transactions", "stars-"),
-    _PaymentTable("tonpays_invoices", "tonpays-"),
-    _PaymentTable("ir_gateway_payments", "gateway-"),
+    _PaymentTable("transactions", "", PaymentMethod.CARD, paid="completed_at", is_receipt=True),
+    _PaymentTable(
+        "cryptopayments", "crypto-", PaymentMethod.CRYPTO, key="order_id", amount="amount_irt", created="createtime", paid="paytime",
+    ),
+    _PaymentTable("stars_transactions", "stars-", PaymentMethod.STARS),
+    _PaymentTable("tonpays_invoices", "tonpays-", PaymentMethod.CRYPTO),
+    _PaymentTable("ir_gateway_payments", "gateway-", PaymentMethod.PSP),
 )
 
 
@@ -186,7 +192,7 @@ def _payment(row: Row, table: _PaymentTable, data: SourceData) -> None:
     ref = f"{table.prefix}{clean(row.get(table.key), limit=64)}"
     if status in _PAID:
         data.topups.append(SourceTopup(
-            ref=ref, owner_id=owner, amount=amount,
+            ref=ref, owner_id=owner, amount=amount, method=table.method.value,
             at=past_moment(row.get(table.paid)) or past_moment(row.get(table.created)),
         ))
     elif status in _IN_REVIEW or (status == "pending" and table.is_receipt):
@@ -312,6 +318,7 @@ def read_pasarguardbot(tables: Tables) -> SourceData:
     _services(rows["services"], data)
     _plans(rows["plans"], data)
     _payments(rows, data)
+    read_ledger(rows["wallet_ledger"], data)
     _open_requests(rows, data)
     _representatives(rows, data)
     _codes(rows["discount_codes"], _code_uses(rows["discount_code_uses"]), data)

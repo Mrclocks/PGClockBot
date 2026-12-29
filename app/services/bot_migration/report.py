@@ -53,6 +53,9 @@ KINDS: dict[str, tuple[str, bool]] = {
     "open_invoices": ("فاکتور پرداخت‌نشده", False),
     "unpaid_orders": ("سفارش پرداخت‌نشده", False),
     "failed_payments": ("پرداخت ناموفق", False),
+    "refunded_orders": ("سفارش برگشت‌خورده", False),
+    "unpriced_orders": ("خرید با مبلغ نامعلوم", False),
+    "rep_charges": ("کسر موجودی نماینده", False),
     "test_payments": ("پرداخت آزمایشی", False),
 }
 _FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")

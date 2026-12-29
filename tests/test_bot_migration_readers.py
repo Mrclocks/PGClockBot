@@ -140,7 +140,46 @@ class BundleTests(unittest.TestCase):
         data = self.read_sql(tables)
         counts = {group.kind: group.count for group in group_issues(data.issues)}
         self.assertEqual([service.username for service in data.services], ["Buyer_1", "refund_1", "new_1"])
+        self.assertEqual([order.is_refunded for order in data.orders if order.kind == "purchase"], [False] * 3)
         for kind in ("order_in_doubt", "unknown_status", "bad_service", "unpaid_orders", "service_events", "open_request", "queued_renewal"):
+            with self.subTest(kind=kind):
+                self.assertEqual(counts.get(kind), 1)
+
+    def test_a_refunded_order_is_kept_but_is_no_sale(self) -> None:
+        tables = mirza_tables()
+        tables["invoice"] = [{**tables["invoice"][0], "Status": "refunded"}]
+        self.assertTrue(self.read_sql(tables).orders[0].is_refunded)
+
+    def test_payments_keep_how_they_were_paid_and_a_gift_of_the_admin_is_none(self) -> None:
+        tables = mirza_tables()
+        paid = tables["Payment_report"][0]
+        names = ("cart to cart", "Star Telegram", "plisio", "zarinpal", "Currency Rial 2", "add balance by admin")
+        tables["Payment_report"] = [{**paid, "id": i, "id_order": f"o{i}", "Payment_Method": name} for i, name in enumerate(names)]
+        self.assertEqual([top.method for top in self.read_sql(tables).topups], ["card", "stars", "crypto", "psp", "psp"])
+
+    def test_nobody_with_no_test_left_gets_a_new_one(self) -> None:
+        tables = mirza_tables()
+        for user in tables["user"]:
+            user["limit_usertest"] = 0 if user["id"] in {REP, OWNER} else 1
+        users = self.read_sql(tables).users
+        self.assertEqual({tid for tid, user in users.items() if user.trial_used}, {REP, OWNER, BUYER})
+        for user in tables["user"]:
+            user["limit_usertest"] = 0
+        self.assertEqual({tid for tid, user in self.read_sql(tables).users.items() if user.trial_used}, {BUYER})
+
+    def test_pasarguardbot_sales_come_from_its_ledger(self) -> None:
+        tables = pasarguardbot_tables()
+        service = tables["services"][0]
+        tables["services"] = [service, {**service, "code": 2, "username": "old_1", "panel_userid": 13}]
+        entry = {"user_id": BUYER, "ref_id": "PG_1", "created_at": 1710000000}
+        rows = [("purchase", -60000), ("renew", -50000), ("refund", 50000), ("extra_volume", -9000), ("gift_code", 5000),
+                ("topup_card", 60000), ("reseller_billing", -700)]
+        tables["wallet_ledger"] = [{"id": i, "reason": reason, "delta": delta, **entry} for i, (reason, delta) in enumerate(rows, 1)]
+        data = self.read_sql(tables)
+        self.assertEqual([(o.kind, o.amount, o.service_ref) for o in data.orders],
+                         [("purchase", 60000, "1"), ("addon", 9000, "1"), ("unpriced", 0, "2")])
+        counts = {group.kind: group.count for group in group_issues(data.issues)}
+        for kind in ("refunded_orders", "admin_adjustments", "rep_charges", "unpriced_orders"):
             with self.subTest(kind=kind):
                 self.assertEqual(counts.get(kind), 1)
 
@@ -169,7 +208,8 @@ class BundleTests(unittest.TestCase):
         counts = {group.kind: group.count for group in group_issues(data.issues)}
         self.assertEqual([top.ref for top in data.topups], ["9", "crypto-1", "stars-1", "tonpays-1", "gateway-1"])
         self.assertEqual(
-            counts, {"pending_payment": 2, "open_invoices": 2, "test_payments": 1, "failed_payments": 1, "referral_income": 1})
+            counts, {"pending_payment": 2, "open_invoices": 2, "test_payments": 1, "failed_payments": 1, "referral_income": 1,
+                     "unpriced_orders": 1})
         (income,) = [issue for issue in data.issues if issue.kind == "referral_income"]
         self.assertIn("۵,۰۰۰", income.detail)
 

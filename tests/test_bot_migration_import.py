@@ -6,6 +6,7 @@ import asyncio
 import json
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -37,6 +38,8 @@ from app.services.bot_migration.report import issues_csv
 from app.services.bot_migration.source_data import Issue, SourceData
 from app.services.bot_migration.writer import MOVED_PLAN_NAME, MigrationRefused, _Writer, write_plan
 from app.services.customer_orders import KIND_ADDON, KIND_RENEWAL, order_kind
+from app.services.gift_codes import check_first_purchase
+from app.services.moved_purchases import bought_in_old_bot
 from app.services.wallet import OpeningBalance, set_opening_balances
 from tests.bot_migration_support import (
     BUYER,
@@ -298,6 +301,43 @@ class ImportTests(PostgresTestCase):
         self.assertEqual((code.plan_ids, code.max_uses_per_user, code.purchase_types), (str(plan_id), 1, "new"))
         self.assertEqual([tuple(use) for use in uses], [(ids[BUYER], "consumed")] * 2)
         self.assertEqual({issue.subject for issue in result.issues if issue.kind == "code_skipped"}, {"gone", "reps", "never"})
+
+    async def test_a_refunded_order_is_cancelled_and_brings_no_payment(self) -> None:
+        tables = mirza_tables()
+        tables["invoice"] = [{**tables["invoice"][0], "Status": "refunded"}]
+        tables["service_other"] = []
+        await self.import_all(source(tables), FakePanel("buyer_1"))
+        async with self.Session() as session:
+            order = await session.scalar(select(Order))
+            sales = await session.scalar(select(func.count(Payment.id)).where(Payment.is_wallet_topup.is_(False)))
+        self.assertEqual((order.status, order.amount, sales), ("cancelled", 50000, 0))
+
+    async def test_an_old_customer_of_unknown_price_has_no_first_purchase_left(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "p.sql"
+            path.write_text(dump(pasarguardbot_tables()), encoding="utf-8")
+            data = read_bundle(path).data
+        await self.import_all(data, FakePanel("pg_1", "x"))
+        buyer = (await self.ids())[BUYER]
+        async with self.Session() as session:
+            code = ChargeCode(code="FIRST", kind="discount", percent=10, first_purchase_only=True)
+            order = Order(user_id=buyer, amount=1000, status="pending")
+            session.add_all([code, order])
+            await session.flush()
+            self.assertTrue(await bought_in_old_bot(session, buyer, None))
+            with self.assertRaises(ValueError):
+                await check_first_purchase(session, code, order)
+
+    async def test_two_wrong_wallets_that_cancel_out_stop_the_import(self) -> None:
+        async def swapped(session, rows, reason) -> None:
+            first, second, *rest = [row for row in rows if row.shop_id is None and row.amount > 0]
+            swap = [replace(first, amount=second.amount), replace(second, amount=first.amount)]
+            await set_opening_balances(session, [*swap, *rest, *(r for r in rows if r.shop_id is not None or r.amount < 0)], reason)
+
+        with patch("app.services.bot_migration.writer.set_opening_balances", swapped), self.assertRaises(MigrationRefused):
+            await self.import_all()
+        async with self.Session() as session:
+            self.assertEqual(await session.scalar(select(func.count(BotUser.id))), 0)
 
     async def test_representatives_wait_for_approval_with_their_rate_and_credit(self) -> None:
         plan = await self.import_all()

@@ -7,6 +7,7 @@ from collections.abc import Mapping
 
 from app.services.bot_migration.mirza_codes import FAOXIMA, read_codes
 from app.services.bot_migration.mysql_dump import Row, Tables
+from app.services.bot_migration.payment_methods import payment_method
 from app.services.bot_migration.source_data import (
     SourceCard,
     SourceData,
@@ -82,10 +83,10 @@ _ACTIVE = frozenset({
 # The old bot had not settled these: status -> what it means.
 _ORDERS_IN_DOUBT = {
     "nm_refund_pending": "درخواست برگشت پول داشت و هنوز بررسی نشده بود",
-    "refunded": "پولش برگشت خورده بود",
     "processing": "ساخت سرویسش نیمه‌کاره مانده بود",
     "manual_review": "منتظر بررسی دستی بود",
 }
+_REFUNDED = "refunded"
 _PAID = "paid"
 _WAITING_PAYMENTS = frozenset({
     "waiting", "pending", "awaitinghash", "processing", "reconciling", "manual_review", "manualpending",
@@ -96,7 +97,8 @@ _FAILED_PAYMENTS = frozenset({
 })
 _WAITING_RENEWALS = frozenset({"pending", "processing", "retry", "reconciling"})
 _ANSWERED = frozenset({"accept", "reject"})
-_TAKEN_BY_ADMIN = "low balance by admin"
+# The admin changed a balance by hand; no money came in.
+_BY_ADMIN = frozenset({"add balance by admin", "low balance by admin"})
 _TRIAL_NAMES = ("سرویس تست", "usertest", "test service", "тестовый")
 _NORMAL_CUSTOMER = "f"
 _CREDIT_REPRESENTATIVE = "n2"
@@ -162,6 +164,14 @@ def _users(rows: list[Row], data: SourceData, shops: _Shops) -> None:
         )
 
 
+def _spent_trials(rows: list[Row], data: SourceData) -> None:
+    """Nobody with no test left gets a new one. When everybody has none, tests were simply off in the old bot."""
+    left = {tid: number(row.get("limit_usertest")) for row in rows if (tid := telegram_id(row.get("id"))) in data.users}
+    if any(value is not None and value > 0 for value in left.values()):
+        for tid, value in left.items():
+            data.users[tid].trial_used = data.users[tid].trial_used or (value is not None and value <= 0)
+
+
 def _panel_kind(row: Row) -> str:
     kind = _status(row, "type")
     return "pasarguard" if kind == "marzban" and clean(row.get("version_panel")) == "1" else kind
@@ -216,6 +226,7 @@ def _invoices(rows: list[Row], data: SourceData, shops: _Shops, panels: Mapping[
         data.orders.append(SourceOrder(
             ref=service.ref, kind="purchase", owner_id=owner, amount=paid_amount(row.get("price_product")),
             at=service.created_at, service_ref=service.ref, product_name=name, shop_owner_id=service.shop_owner_id,
+            is_refunded=status == _REFUNDED,
         ))
     return newest
 
@@ -238,6 +249,8 @@ def _report_order_status(status: str, owner: int, username: str, data: SourceDat
     """A paid order whose status needs a look; it still moves like any other."""
     if status in _ORDERS_IN_DOUBT:
         data.report("order_in_doubt", username, f"{_ORDERS_IN_DOUBT[status]} (کاربر {owner})")
+    elif status == _REFUNDED:
+        data.leave_out("refunded_orders", "پولش در ربات قبلی برگشت خورده بود؛ لغوشده منتقل می‌شود و فروش حساب نمی‌شود")
     elif status not in _ACTIVE | _REMOVED:
         data.leave_out("unknown_status", f"سفارش با وضعیت ناشناختهٔ «{status[:40]}»؛ فروش حساب شد")
 
@@ -293,11 +306,11 @@ def _payments(rows: list[Row], data: SourceData, shops: _Shops) -> None:
             data.report("pending_payment", owner, f"پرداخت {ref} به مبلغ {toman(amount)} هنوز تأیید نشده بود")
         elif status != _PAID:
             data.report("unknown_status", owner, f"پرداخت {ref} به مبلغ {toman(amount)} وضعیت ناشناخته داشت: «{status[:40]}»")
-        elif method == _TAKEN_BY_ADMIN:
-            data.leave_out("admin_adjustments", "کم‌کردن موجودی به دست ادمین؛ در موجودی فعلی حساب شده است")
+        elif method in _BY_ADMIN:
+            data.leave_out("admin_adjustments", "کم یا زیاد کردن موجودی به دست ادمین؛ در موجودی فعلی حساب شده است")
         else:
             data.topups.append(SourceTopup(
-                ref=ref, owner_id=owner, amount=amount, at=past_moment(row.get("time")),
+                ref=ref, owner_id=owner, amount=amount, at=past_moment(row.get("time")), method=payment_method(method),
                 shop_owner_id=shops.owner(row.get("bottype")),
             ))
 
@@ -418,6 +431,7 @@ def read_mirza(tables: Tables, shop_balances: Mapping[str, Mapping[int, int]]) -
     panels = _panels(rows["marzban_panel"], data)
     _users(rows["user"], data, shops)
     by_username = _invoices(rows["invoice"], data, shops, panels)
+    _spent_trials(rows["user"], data)
     _later_orders(rows["service_other"], data, by_username)
     _payments(rows["payment_report"], data, shops)
     _plans(rows["product"], data, panels)

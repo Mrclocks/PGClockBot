@@ -59,13 +59,14 @@ class SourceService:
 @dataclass(slots=True)
 class SourceOrder:
     ref: str
-    kind: str  # purchase | renewal | addon
+    kind: str  # purchase | renewal | addon | unpriced (a purchase whose price nobody kept)
     owner_id: int
     amount: int
     at: datetime | None
     service_ref: str | None = None
     product_name: str = ""
     shop_owner_id: int | None = None
+    is_refunded: bool = False
 
 
 @dataclass(slots=True)
@@ -74,6 +75,7 @@ class SourceTopup:
     owner_id: int
     amount: int
     at: datetime | None
+    method: str  # a value of PaymentMethod
     shop_owner_id: int | None = None
 
 

@@ -55,6 +55,7 @@ from app.db.models import (
 from app.services.order_payment_claims import SUPERSEDED_NOTE, close_unpaid_payments, reopen_undelivered_order
 from app.services.open_psp_checkouts import open_psp_checkouts, reusable_psp_payment
 from app.services.payment_limits import assert_open_topup_room
+from app.services.moved_purchases import bought_in_old_bot
 from app.services.deposit_ledger import DepositReuse, assert_deposit_unused, count_deposit, uncount_deposit
 from app.services.payment_decision_audit import ACTION_APPROVE, ACTION_REJECT, record_payment_decision, reviewer_label
 from app.services.customer_trust import record_approval, record_rejection
@@ -238,7 +239,8 @@ async def _referred_buyer(session: AsyncSession, order: Order) -> BotUser | None
         plan = await session.get(Plan, int(order.plan_id))
         if plan is not None and bool(getattr(plan, "is_trial", False)):
             return None
-    return buyer
+    # The old bot already settled the invitation of a customer who bought there.
+    return None if await bought_in_old_bot(session, int(buyer.id), shop_id) else buyer
 
 
 async def _issue_referrer_coupon(session: AsyncSession, order: Order) -> bool:

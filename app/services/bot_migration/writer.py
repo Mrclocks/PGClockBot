@@ -40,9 +40,15 @@ from app.db.models import (
     ShopWallet,
     TrialClaim,
     UserService,
+    WalletTransaction,
 )
 from app.services.bot_migration.code_rules import CodeRefused, code_row
-from app.services.bot_migration.note_prefixes import ADDON_NOTE_PREFIX, PURCHASE_NOTE_PREFIX, RENEWAL_NOTE_PREFIX
+from app.services.bot_migration.note_prefixes import (
+    ADDON_NOTE_PREFIX,
+    PURCHASE_NOTE_PREFIX,
+    RENEWAL_NOTE_PREFIX,
+    UNPRICED_NOTE_PREFIX,
+)
 from app.services.bot_migration.planning import MigrationPlan, Shop
 from app.services.bot_migration.source_data import Issue, SourcePlan, SourceRepresentative, SourceService, toman
 from app.services.bot_user_admin import sync_service_quota_cache
@@ -62,7 +68,10 @@ OPENING_REASON = "انتقال موجودی از ربات قبلی"
 MOVED_PLAN_NAME = "منتقل‌شده از ربات قبلی"
 _MOVED_PLAN_NOTE = "پلن سرویس‌هایی که پلنشان در ربات قبلی معلوم نبود. فروشی نیست؛ آن را فعال نکنید."
 REPRESENTATIVE_PLAN_NAME = "نمایندگان منتقل‌شده"
-_NOTE_PREFIX = {"purchase": PURCHASE_NOTE_PREFIX, "renewal": RENEWAL_NOTE_PREFIX, "addon": ADDON_NOTE_PREFIX}
+_NOTE_PREFIX = {
+    "purchase": PURCHASE_NOTE_PREFIX, "renewal": RENEWAL_NOTE_PREFIX, "addon": ADDON_NOTE_PREFIX,
+    "unpriced": UNPRICED_NOTE_PREFIX,
+}
 _CHUNK = 1000
 _LOCK_KEY = 0x50474D49  # advisory lock: two imports never run together
 
@@ -293,9 +302,9 @@ class _Writer:
             {
                 "user_id": self.user_ids[order.owner_id], "reseller_id": self.shop_id(order.shop_owner_id),
                 "plan_id": self._plan_of(order.service_ref), "amount": order.amount,
-                "service_id": self.service_ids.get(order.service_ref or ""), "status": OrderStatus.DELIVERED.value,
+                "service_id": self.service_ids.get(order.service_ref or ""), "status": (OrderStatus.CANCELLED if order.is_refunded else OrderStatus.DELIVERED).value,
                 "payment_method": PaymentMethod.WALLET.value, "note": f"{_NOTE_PREFIX[order.kind]}{order.ref}",
-                "created_at": order.at or _OLD, "updated_at": order.at or _OLD, "delivered_at": order.at or _OLD,
+                "created_at": order.at or _OLD, "updated_at": order.at or _OLD, "delivered_at": None if order.is_refunded else order.at or _OLD,
                 "staff_notified_at": self.now, "unpaid_reminded_at": self.now,
             }
             for order in self.plan.orders
@@ -309,11 +318,13 @@ class _Writer:
                 "created_at": row["created_at"], "review_note": None,
             }
             for row, order_id in zip(orders, order_ids, strict=True)
+            # Money that went back, or that nobody knows, is no payment.
+            if row["status"] == OrderStatus.DELIVERED.value and row["amount"] > 0
         ]
         payments += [
             {
                 **base, "order_id": None, "user_id": self.user_ids[top.owner_id], "amount": top.amount,
-                "is_wallet_topup": True, "method": PaymentMethod.CARD.value, "wallet_shop_id": self.shop_id(top.shop_owner_id),
+                "is_wallet_topup": True, "method": top.method, "wallet_shop_id": self.shop_id(top.shop_owner_id),
                 "created_at": top.at or _OLD, "review_note": f"migrated:{top.ref}",
             }
             for top in self.plan.topups
@@ -396,16 +407,39 @@ class _Writer:
     async def verify(self) -> None:
         """The database must hold exactly what the plan says; otherwise nothing of this import stays."""
         await self.session.flush()
-        wallets = int(await self.session.scalar(select(func.coalesce(func.sum(BotUser.wallet_balance), 0))) or 0)
-        shops = int(await self.session.scalar(select(func.coalesce(func.sum(ShopWallet.balance), 0))) or 0)
         services = await self.session.scalar(select(func.count(UserService.id)))
         people = await self.session.scalar(
             select(func.count(BotUser.id)).where(BotUser.id.in_(select(BotUserShop.bot_user_id)))
         )
         people = int(people or 0) - self.outsiders
-        expected_total = sum(self.plan.balances.values())
-        if wallets + shops != expected_total or services != len(self.plan.services) or people != len(self.plan.users):
-            raise MigrationRefused("جمع موجودی‌ها یا تعداد کاربران با ربات قبلی یکی نشد؛ هیچ چیزی ذخیره نشد.")
+        if services != len(self.plan.services) or people != len(self.plan.users):
+            raise MigrationRefused("تعداد کاربران یا سرویس‌ها با ربات قبلی یکی نشد؛ هیچ چیزی ذخیره نشد.")
+        await self._verify_wallets()
+        await self._verify_history()
+
+    async def _verify_wallets(self) -> None:
+        """Every purse on its own: two mistakes that cancel out in the total would still be two wrong customers."""
+        main = await self.session.execute(select(BotUser.id, BotUser.wallet_balance).where(BotUser.wallet_balance != 0))
+        shops = await self.session.execute(select(ShopWallet.user_id, ShopWallet.reseller_id, ShopWallet.balance))
+        ledger = await self.session.execute(
+            select(WalletTransaction.user_id, WalletTransaction.reseller_id, func.sum(WalletTransaction.amount))
+            .group_by(WalletTransaction.user_id, WalletTransaction.reseller_id)
+        )
+        purses = {(uid, None): amount for uid, amount in main.all()}
+        purses |= {(uid, shop): amount for uid, shop, amount in shops.all()}
+        expected = {(self.user_ids[tid], self.shop_id(shop)): amount for (tid, shop), amount in self.plan.balances.items()}
+        booked = {(uid, shop): int(amount) for uid, shop, amount in ledger.all()}
+        if purses != expected or booked != expected:
+            raise MigrationRefused("موجودی یکی از کیف پول‌ها با ربات قبلی یکی نشد؛ هیچ چیزی ذخیره نشد.")
+
+    async def _verify_history(self) -> None:
+        orders = (await self.session.execute(select(func.count(Order.id), func.coalesce(func.sum(Order.amount), 0)))).one()
+        topups = (await self.session.execute(
+            select(func.count(Payment.id), func.coalesce(func.sum(Payment.amount), 0)).where(Payment.is_wallet_topup.is_(True))
+        )).one()
+        for saved, rows in ((orders, self.plan.orders), (topups, self.plan.topups)):
+            if tuple(map(int, saved)) != (len(rows), sum(row.amount for row in rows)):
+                raise MigrationRefused("سابقهٔ خریدها یا شارژها با ربات قبلی یکی نشد؛ هیچ چیزی ذخیره نشد.")
 
 
 _OLD = datetime(2015, 1, 1, tzinfo=timezone.utc)  # history rows whose date the old bot never kept
