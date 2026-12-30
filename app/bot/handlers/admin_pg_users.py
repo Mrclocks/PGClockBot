@@ -767,7 +767,7 @@ async def pg_rev(
     uid = int(gate.pg_user["id"]) if gate.pg_user and gate.pg_user.get("id") is not None else 0
     reason = await take_reason(state, callback)
     if reason is None:
-        await ask_reason(callback, state, label="علت ابطال اشتراک")
+        await ask_reason(callback, state, label="علت تغییر لینک")
         return
     targets = await _pg_notice_targets(session, reseller_owner_id, uid)
     try:
@@ -778,8 +778,8 @@ async def pg_rev(
         await _finish_reasoned_pg_action(
             session, db_user, owner_id=reseller_owner_id, uid=uid, action="pg_user_revoke_sub", reason=reason, targets=targets
         )
-        await callback.answer("ساب باطل شد", show_alert=True)
-        await _show_result(callback, gate, uid, user, notice="🔏 سابسکریپشن باطل شد")
+        await callback.answer("لینک عوض شد", show_alert=True)
+        await _show_result(callback, gate, uid, user, notice="🔗 لینک عوض شد و لینک قبلی دیگر کار نمی‌کند")
     except Exception as e:
         await callback.answer(_err_msg(e), show_alert=True)
 

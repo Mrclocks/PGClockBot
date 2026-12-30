@@ -153,6 +153,12 @@
           <small class="muted">مسیر لینک اشتراک؛ معمولاً <code dir="ltr">/sub/</code></small>
         </label>
       </div>
+      {% if subscription_address %}
+      <div class="setting-item full">
+        <div class="ds-note" role="note">{{ ico('info') }}<span>لینک مشتری‌ها: <code dir="ltr">{{ subscription_address.address }}</code><br />{% if subscription_address.is_panel_address %}پاسارگارد دامنهٔ اشتراک ندارد و آدرس پنل می‌آید. {% endif %}دامنه و پورت را در تنظیمات اشتراک پاسارگارد عوض کنید.</span></div>
+        <div class="actions"><a class="btn btn-ghost" href="/tools/maintenance">{{ btn_icon('refresh', 'btn-ico') }}همگام‌سازی لینک‌های قبلی</a></div>
+      </div>
+      {% endif %}
       <div class="setting-item full form-field" role="group" aria-labelledby="pg-auth-title">
         <span id="pg-auth-title">روش ورود به پاسارگارد</span>
         <select name="PG_AUTH_METHOD" id="pg-auth-method" data-pg-auth hidden aria-hidden="true" tabindex="-1" data-ui-select="1">

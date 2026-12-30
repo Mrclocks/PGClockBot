@@ -31,7 +31,7 @@ def user_card_markup(user: Mapping[str, Any], staff: dict[str, Any] | None) -> I
         (may["reset_usage"], "♻️ ریست حجم", f"adm:pg:reset:{user_id}"),
         (staff_pg_action(staff, "hwids", "read"), "📱 دستگاه‌ها", user_devices(user_id)),
         (may_change_owner(staff), "🔀 تغییر مالک", open_callback(OWNER_FORM.key, user_id)),
-        (may["revoke_sub"], "🔏 باطل ساب", f"adm:pg:rev:{user_id}"),
+        (may["revoke_sub"], "🔗 تغییر لینک", f"adm:pg:rev:{user_id}"),
         (may["delete"], "🗑 حذف", f"{user_card(user_id)}:delask"),
     )
     buttons = [InlineKeyboardButton(text=text, callback_data=data) for allowed, text, data in entries if allowed]

@@ -54,7 +54,7 @@ ACTION_LABELS = {
     "pg_user_disable": "غیرفعال‌سازی کاربر پاسارگارد",
     "pg_user_enable": "فعال‌سازی کاربر پاسارگارد",
     "pg_user_reset_usage": "ریست مصرف کاربر پاسارگارد",
-    "pg_user_revoke_sub": "ابطال اشتراک کاربر پاسارگارد",
+    "pg_user_revoke_sub": "تغییر لینک کاربر پاسارگارد",
     "pg_user_delete": "حذف کاربر پاسارگارد",
     "pg_users_bulk_change": "تغییر گروهی کاربران پاسارگارد",
     "pg_device_delete": "حذف دستگاه کاربر پاسارگارد",

@@ -76,6 +76,7 @@ from app.services.setup_wizard import (
     resolve_bot_update_mode,
     update_env_keys,
 )
+from app.services.subscription_address import current_subscription_address
 from app.services.state_cards import backup_card, bot_link_card, certificate_card
 from app.services.system_health import check_pasarguard
 from app.services.users import (
@@ -409,6 +410,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             ctx["webhook_health"] = last_webhook_health()
             ctx["card"] = bot_link_card(ctx["bot_status"], await check_pasarguard(), ctx["webhook_health"])
             ctx["webhook_trouble_text"] = SUGGEST_POLLING
+            ctx["subscription_address"] = await current_subscription_address(session)
             ctx["webhook_check_minutes"] = to_fa_digits(WEBHOOK_CHECK_MINUTES)
         elif tab == "links":
             from app.services.quick_links import build_magic_links_context

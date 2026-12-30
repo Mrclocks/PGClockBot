@@ -431,7 +431,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
         await notify_customers(
             session, targets, action="pg_user_revoke_sub", reason=reason
         )
-        return RedirectResponse(f"/pg/users?ok={_q('سابسکرایب ابطال شد')}", status_code=303)
+        return RedirectResponse(f"/pg/users?ok={_q('لینک عوض شد؛ لینک قبلی دیگر کار نمی‌کند')}", status_code=303)
 
     @app.post("/pg/users/{user_id}/delete")
     async def pg_users_delete(
