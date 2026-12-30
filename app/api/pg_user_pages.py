@@ -89,6 +89,19 @@ def _is_permission_refusal(result: object) -> bool:
     return isinstance(result, PasarGuardError) and result.status_code == 403
 
 
+TEMPLATES_UNREAD = "قالب‌ها از پاسارگارد خوانده نشد؛ صفحه را دوباره باز کنید."
+
+
+def _no_templates_text(answer: object) -> str:
+    """Why the window that creates from a template has none to offer."""
+    if _is_permission_refusal(answer):
+        return "نقش پاسارگارد شما قالب‌ها را نمی‌بیند."
+    if isinstance(answer, Exception):
+        logger.warning("pg users: PasarGuard templates fetch failed", exc_info=answer)
+        return TEMPLATES_UNREAD
+    return "قالبی برای شما نیست؛ قالب در پاسارگارد ساخته می‌شود."
+
+
 def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> None:  # noqa: C901 - moved unchanged; simplifying it is separate work
     # ---- VPN users ----
     @app.get("/pg/users", response_class=HTMLResponse)
@@ -111,6 +124,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
         templates: list[dict] = []
         groups: list[dict] = []
         groups_fetch_failed = False
+        no_templates_text = TEMPLATES_UNREAD
         require_template = must_use_template(staff)
         try:
             pg = await staff_pg_read_client(session, staff)
@@ -136,6 +150,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             elif not isinstance(templates_raw, Exception):
                 templates = []
             templates = _filter_templates(templates, staff)
+            no_templates_text = "" if templates else _no_templates_text(templates_raw)
 
             if _is_permission_refusal(groups_raw):
                 # The role has no groups.read_simple: no groups to choose, as in PasarGuard.
@@ -184,6 +199,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
                 customers=customers,
                 linkable=await linkable_usernames(session, staff, shown.users, customers),
                 templates=templates,
+                no_templates_text=no_templates_text,
                 groups=groups,
                 groups_required=groups_required,
                 query=query,

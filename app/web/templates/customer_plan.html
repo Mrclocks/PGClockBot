@@ -27,7 +27,7 @@
 {% endfor %}
 {% endcall %}
 {% else %}
-<div class="card">{{ empty_state('پلن دیگری برای این سرویس نیست', 'payments') }}</div>
+<div class="card">{{ empty_state(view.nothing.text, 'plans', hint=view.nothing.hint, action_label=view.nothing.fix_label if fix_href else none, action_href=fix_href, action_icon='gear' if view.nothing.fix == 'setting' else 'plans') }}</div>
 {% endif %}
 </div>
 

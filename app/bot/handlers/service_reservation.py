@@ -48,7 +48,6 @@ EXPLAIN = (
     "پلنی را انتخاب کنید که بعد از تمام شدن حجم یا زمان این سرویس، یک بار خودکار فعال شود. "
     "مبلغ همین حالا از کیف پول همین فروشگاه پرداخت می‌شود و تا پیش از فعال شدن، با لغو رزرو برمی‌گردد."
 )
-NO_PLANS = "پلنی برای رزرو این سرویس در دسترس نیست."
 OTHER_CATEGORY_MARK = "↪️ "
 CODE_PROMPT = "🏷 کد تخفیف را بفرستید."
 CODE_PROMPT_COUPONS = "🏷 یکی از تخفیف‌های باشگاه را بزنید یا کد تخفیف را بفرستید."
@@ -129,7 +128,7 @@ async def _choose_view(
         rows = [[InlineKeyboardButton(text="🔂 تمدید خودکار", callback_data=f"svc:auto:{sid}")]] if screen.blocked_reason == AUTOMATION_ON else []
         return f"{body}\n\n⚠️ {html.escape(screen.blocked_reason)}", [*rows, _back(sid, ui)]
     if not screen.choices:
-        return f"{body}\n\n{NO_PLANS}", [_back(sid, ui)]
+        return f"{body}\n\n{screen.empty_reason}", [_back(sid, ui)]
     used = _categories_used(screen.choices)
     categories = await shop_category_map(session)
     if len(used) <= 1:

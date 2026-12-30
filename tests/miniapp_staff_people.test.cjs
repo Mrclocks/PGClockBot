@@ -136,6 +136,13 @@ test("a wallet change whose answer was lost is sent again with the same key; a n
 test("a service or a representative with no other plan is told so", async () => {
   const { env } = await boot();
   assert.ok(env.mini.people.planListHtml({ plans: [] }, 9).includes("<p>پلن دیگری برای این سرویس نیست.</p>"));
+  const nothing = { text: "در دسته پلنی نیست", hint: HOSTILE, fix: "setting", label: "تنظیم", path: "/settings?tab=x&y=1#z" };
+  const why = env.mini.people.planListHtml({ plans: [], nothing }, 9, true);
+  assert.ok(why.includes("<p>در دسته پلنی نیست</p>") && !why.includes(HOSTILE));
+  assert.ok(why.includes('data-action="open-panel" data-path="/settings?tab=x&amp;y=1#z"'));
+  // No button without a panel address, or for staff who may not open the page.
+  assert.ok(!env.mini.people.planListHtml({ plans: [], nothing }, 9, false).includes("<button"));
+  assert.ok(!env.mini.people.planListHtml({ plans: [], nothing: { ...nothing, path: "" } }, 9, true).includes("<button"));
   assert.ok(env.mini.render.resellerPlansHtml([]).includes("<p>پلن دیگری برای تغییر نیست.</p>"));
 });
 

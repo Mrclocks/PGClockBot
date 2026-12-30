@@ -21,6 +21,7 @@ from app.services.catalog_pricing import annotate_prices, sale_price
 from app.services.customer_action_notices import NoticeTarget, notify_customers
 from app.services.formatting import format_toman
 from app.services.fresh_period import RESET_DENIED
+from app.services.no_other_plan import NoOtherPlan, why_no_other_plan
 from app.services.numbers import to_fa_digits
 from app.services.orders import DeliveryOutcomeUnknown, cancel_order, get_catalog_plan, pay_with_wallet, renew_service_with_plan
 from app.services.package_changes import WAY_RENEW
@@ -91,6 +92,8 @@ class StaffChangeView:
     current: Plan | None
     wallet: int
     plans: list[StaffPlan] = field(default_factory=list)
+    # Set only when there is no plan to move to.
+    nothing: NoOtherPlan | None = None
 
     def plan(self, plan_id: int) -> StaffPlan | None:
         return next((one for one in self.plans if int(one.plan.id) == int(plan_id)), None)
@@ -175,7 +178,8 @@ async def staff_change_view(
         ))
         for plan in others
     ]
-    return StaffChangeView(current, await get_wallet_balance(session, customer, shop_id=shop_id), plans)
+    nothing = None if plans else await why_no_other_plan(session, current=current, shop_id=shop_id)
+    return StaffChangeView(current, await get_wallet_balance(session, customer, shop_id=shop_id), plans, nothing)
 
 
 def _assert_may(staff: dict[str, Any], choice: PlanChoice, *, customer: BotUser, shop_id: int | None) -> None:

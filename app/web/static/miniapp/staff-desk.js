@@ -717,7 +717,7 @@
       try {
         const data = await core.api(BASE + `services/${id}/plans`);
         desk.plans = { id, back, ...data };
-        host.setSheetBody(seq, P.planListHtml(data, id));
+        host.setSheetBody(seq, P.planListHtml(data, id, Boolean((host.ops() || {}).panel_base)));
       } catch (err) {
         host.setSheetBody(seq, R.errorHtml(err.message, "staff-reopen"));
       }

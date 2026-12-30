@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import row_actions, page_header, act_label, empty_state, nav_tabs %}
+{% from "macros.html" import row_actions, page_header, act_label, empty_state, load_failed, nav_tabs %}
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نقش ادمین‌ها{% endblock %}
 {% block content %}
@@ -13,8 +13,10 @@
 {{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
 <div class="card card-flush">
   <h2 class="sr-only">لیست نقش‌ها</h2>
-  {% if not roles %}
-  {{ empty_state('نقشی برای نمایش نیست.', 'key') }}
+  {% if load_err %}
+  {{ load_failed(load_err, '/pg/roles') }}
+  {% elif not roles %}
+  {{ empty_state('هنوز نقشی نیست.', 'key') }}
   {% else %}
   <div class="table-wrap">
   <table class="table-compact table-list-sm li-tap">

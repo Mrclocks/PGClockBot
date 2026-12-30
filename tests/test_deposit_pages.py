@@ -188,6 +188,14 @@ class DepositPageTests(DepositPageCase):
             make.assert_not_awaited()
             self.assertIsNone((await self.record(record_id)).delivery_status)
 
+    async def test_a_delivery_with_nothing_to_pick_says_why(self) -> None:
+        await self.make_customers()
+        path = f"{PAGE}/{await self.register()}?customer={BUYER}"
+        self.assertIn("پلن فعالی برای ساخت سرویس نیست", (await self.call(SELLER, "GET", path)).text)
+        renewer = SELLER | {"pg_user_actions": {"create": False, "update": True}}
+        await self.plan()
+        self.assertIn("نقش شما اجازهٔ ساخت سرویس تازه را نمی‌دهد", (await self.call(renewer, "GET", path)).text)
+
     async def test_a_receipt_is_approved_from_its_page_only_in_its_shop(self) -> None:
         payment_id = await self.topup()
         path = f"{PAGE}/payment/{payment_id}"

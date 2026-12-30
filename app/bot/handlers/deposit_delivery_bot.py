@@ -162,8 +162,10 @@ async def pick_item(
         kind = NEW
     rows = _choice_rows(choices, record_id, kind)
     ask = "کدام سرویس با پلن خودش تمدید شود؟" if kind == RENEW else "کدام پلن ساخته شود؟"
-    if len(rows) == 1:
-        ask = "موردی برای انتخاب نیست."
+    if nothing := delivery.no_choice_text(choices):
+        ask = nothing
+    elif len(rows) == 1:
+        ask = "ساخت سرویس تازه ممکن نیست؛ «تمدید» را بزنید."
     text = format_message("🚚 تحویل سرویس", f"👤 {html.escape(_name(choices.customer))}\n\n{ask}")
     await show(callback, text, [row for row in rows if row], f"{DEPOSIT_ROOT}:v:{record_id}")
 

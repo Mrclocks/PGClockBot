@@ -939,6 +939,9 @@ input[type="checkbox"]:checked::after {
   display: flex; flex-direction: column; align-items: center; gap: var(--space-1_5);
   padding: var(--space-3) var(--space-2); color: var(--muted-fg); text-align: center;
 }
+/* With a second line, the first is the title and they stand together, as in the panel. */
+.empty > p:has(+ p) { color: var(--fg); font-weight: 600; text-wrap: balance; }
+.empty > p + p { margin-top: calc(-1 * var(--space-1)); }
 .empty > .row-icon { width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-mark); }
 .empty > .row-icon svg { width: 24px; height: 24px; }
 :is(.view, .group, .svc-stack, .svc-stack > div) > .empty { border-radius: var(--radius); background: var(--card); }

@@ -88,6 +88,7 @@ def register_miniapp_plan_change(app: FastAPI, *, get_db) -> None:
             "wallet_pay_enabled": on((await _scope_ui(session, request)).get("pay_wallet_enabled")),
             "current": view.current.name,
             "plans": [_plan_row(row, await auto_renew_note(session, service, row.plan)) for row in view.plans],
+            "nothing": view.nothing,
         })
 
     @app.post("/api/mini/plan-change")

@@ -28,6 +28,7 @@ from app.services.bot_principal_identity import resolve_bot_principal_bridge, sh
 from app.services.bot_user_admin import CUSTOMER_SERVICES_PERMISSION, get_owned_service, platform_service_customer
 from app.services.db_safe import rollback_quiet
 from app.services.formatting import format_toman
+from app.services.no_other_plan import FIX_PERMISSIONS, FIX_PLANS, FIX_SETTING, NoOtherPlan
 from app.services.numbers import to_fa_digits
 from app.services.package_changes import WAY_RENEW
 from app.services.plan_change_notes import WAY_DIFFERENCE, WAY_FRESH
@@ -62,6 +63,10 @@ IDS = r"(\d{1,10}):(\d{1,10})"
 # office, screen, customer, service, plan, way, payment, amount: at most 55 bytes.
 SCREEN = re.compile(rf"^spc:([as]):([lpwg]):{IDS}(?::(\d{{1,10}}))?(?::([dfr]))?(?::([iwz]):(\d{{1,10}}))?\Z")
 BACK = {"a": "adm:users:svc:", "s": "res:svc:"}
+FIX_SCREENS = {
+    ("a", FIX_SETTING): "adm:st:sub:access:renewcat", ("s", FIX_SETTING): "res:st:sub:access:renewcat",
+    ("a", FIX_PLANS): "adm:plans", ("s", FIX_PLANS): "res:plans",
+}
 KEY_SLOT = "spc_key"
 FAILED = "تغییر پلن انجام نشد؛ اتصال پاسارگارد را بررسی و دوباره تلاش کنید"
 Screen = tuple[str, InlineKeyboardMarkup]
@@ -76,6 +81,8 @@ class Desk:
     shop_id: int | None
     customer: BotUser
     service: UserService
+    # Which of ``FIX_PERMISSIONS`` this person holds in the bot.
+    may_open: frozenset[str] = frozenset()
 
     @property
     def ids(self) -> str:
@@ -93,7 +100,7 @@ async def _platform_desk(session: AsyncSession, db_user: BotUser, customer_id: i
         raise PermissionError(feedback.NOT_ADMIN)
     customer = await platform_service_customer(session, bot_user_id=customer_id, service_id=service_id)
     service = await get_owned_service(session, bot_user_id=customer_id, service_id=service_id, shop_id=None)
-    return Desk("a", dict(resolution.staff), None, customer, service)
+    return Desk("a", dict(resolution.staff), None, customer, service, frozenset(FIX_PERMISSIONS.values()))
 
 
 async def _shop_desk(
@@ -112,7 +119,8 @@ async def _shop_desk(
     staff = await shop_bot_panel_staff(session, profile=profile, db_user=db_user)
     if staff is None:
         raise PermissionError(feedback.NO_ACCESS)
-    return Desk("s", staff, int(owner_id), customer, service)
+    may_open = frozenset(key for key in FIX_PERMISSIONS.values() if has_bot_perm(profile, key))
+    return Desk("s", staff, int(owner_id), customer, service, may_open)
 
 
 def _button(text: str, data: str) -> list[InlineKeyboardButton]:
@@ -123,16 +131,25 @@ def _money(amount: int) -> str:
     return format_toman(amount) if amount else "بدون هزینه"
 
 
+def _fix_row(desk: Desk, nothing: NoOtherPlan) -> list[list[InlineKeyboardButton]]:
+    if FIX_PERMISSIONS[nothing.fix] not in desk.may_open:
+        return []
+    icon = "⚙️" if nothing.fix == FIX_SETTING else "🛍"
+    return [_button(f"{icon} {nothing.fix_label}", FIX_SCREENS[(desk.office, nothing.fix)])]
+
+
 def list_screen(desk: Desk, view: StaffChangeView) -> Screen:
     lines = [
         "🔀 <b>تغییر پلن</b>", "", f"سرویس: {html.escape(desk.service.pg_username or f'#{desk.service.id}')}",
         f"پلن فعلی: <b>{html.escape(view.current.name) if view.current else 'بدون پلن'}</b>",
-        "", "پلن جدید را انتخاب کنید:" if view.plans else "پلن دیگری برای این سرویس نیست.",
+        "", f"{view.nothing.text}.\n{view.nothing.hint}" if view.nothing else "پلن جدید را انتخاب کنید:",
     ]
     rows = [
         _button(f"{one.plan.name} · {_money(min(way.amount for way in one.ways))}", desk.data("p", int(one.plan.id)))
         for one in view.plans
     ]
+    if view.nothing:
+        rows += _fix_row(desk, view.nothing)
     rows.append([back_button(None, f"{BACK[desk.office]}{desk.ids}")])
     return "\n".join(lines), InlineKeyboardMarkup(inline_keyboard=rows)
 

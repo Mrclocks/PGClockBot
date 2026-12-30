@@ -183,11 +183,11 @@
    (the subject's icon on coloured cards, ``hint`` in one sentence, the page's create action when the viewer may use it),
    «search» a search or a filter found nothing (gray cards and ``undo_label``, the way back to the whole list), «done» nothing
    waits (a green tick). ``small`` is a part of a longer page: the icon and one sentence. ``action_modal`` opens a window,
-   ``action_href`` follows a link. With ``colspan`` it is the table's one row; a table whose only row is this one hides its
+   ``action_href`` follows a link; ``action_icon`` is for a label whose words name no icon or another one. With ``colspan`` it is the table's one row; a table whose only row is this one hides its
    column headers and «انتخاب همه». #}
 {% set EMPTY_BACK_TONES = {'violet': ('pink', 'green'), 'orange': ('red', 'blue'), 'green': ('cyan', 'orange'), 'red': ('orange', 'violet'),
   'blue': ('orange', 'green'), 'pink': ('violet', 'orange'), 'cyan': ('blue', 'green'), 'gray': ('blue', 'orange')} %}
-{% macro empty_state(text, icon_name='inbox', colspan=None, action_label=None, action_modal=None, action_href=None, undo_label=None, undo_href=None, hint=None, kind=None, small=False) -%}
+{% macro empty_state(text, icon_name='inbox', colspan=None, action_label=None, action_modal=None, action_href=None, undo_label=None, undo_href=None, hint=None, kind=None, small=False, action_icon=None) -%}
 {%- set kind = kind or ('search' if undo_label else 'start') -%}
 {%- set front = {'search': 'gray', 'done': 'green'}.get(kind) or ICON_TONES.get(ICON_ALIASES.get(icon_name, icon_name), 'blue') -%}
 {%- set backs = EMPTY_BACK_TONES[front] if kind == 'start' else ('gray', 'gray') -%}
@@ -205,7 +205,7 @@
   {%- if action_label and action_modal %}
   <button type="button" class="btn" data-modal-open="{{ action_modal }}">{{ label_icon(action_label, fallback='plus') }}{{ action_label }}</button>
   {%- elif action_label and action_href %}
-  <a class="btn" href="{{ action_href }}">{{ label_icon(action_label, fallback='plus') }}{{ action_label }}</a>
+  <a class="btn" href="{{ action_href }}">{{ icon(action_icon, 'btn-ico') if action_icon else label_icon(action_label, fallback='plus') }}{{ action_label }}</a>
   {%- elif undo_label and undo_href %}
   <a class="btn btn-ghost" href="{{ undo_href }}">{{ undo_label }}</a>
   {%- endif %}

@@ -798,7 +798,7 @@
 
   function planChangeListHtml(data, serviceId) {
     const plans = (data && data.plans) || [];
-    if (!plans.length) return emptyHtml("plans", "پلن بزرگ‌تری برای این سرویس نیست.");
+    if (!plans.length) return emptyHtml("plans", (data && data.nothing) || "پلن دیگری برای تغییر وسط دوره نیست.");
     return planPickHtml(plans, planMetaText, "plan-change-pick", serviceId);
   }
 
@@ -869,7 +869,7 @@
   }
 
   function addonPacksHtml(packs, serviceId) {
-    if (!packs || !packs.length) return emptyHtml("plus", "بسته‌ای برای خرید فعال نیست.");
+    if (!packs || !packs.length) return emptyHtml("plus", "فروشگاه الان بستهٔ حجم یا زمان برای این سرویس نگذاشته است.");
     const sid = Number(serviceId) || 0;
     return `<p class="muted sm">بسته را انتخاب کنید؛ پیش از پرداخت، نتیجه را می‌بینید.</p>
       <div class="plan-list">${packs.map((p) => `<button type="button" class="plan-option" data-action="preview-addon" data-id="${sid}" data-pack="${Number(p.id) || 0}">
@@ -971,7 +971,7 @@
         <button type="button" class="btn ghost block" data-action="automation" data-id="${sid}">${icon("auto", 18)}تمدید خودکار</button>`;
     }
     const plans = Array.isArray(d.plans) ? d.plans : [];
-    if (!plans.length) return emptyHtml("timer", "پلنی برای رزرو این سرویس در دسترس نیست.");
+    if (!plans.length) return emptyHtml("timer", d.empty_reason || "پلنی برای رزرو این سرویس نیست.");
     return `<p class="muted sm">${esc(RESERVATION_NOTE)}</p>
       ${listHtml("", plans.map((p) => rowHtml({
         title: p.name, sub: p.other_category ? "دستهٔ دیگر" : "", valueHtml: moneyHtml(p.price), action: "reservation-pick", attrs: { id: sid, plan: Number(p.id) || 0 },
@@ -1783,9 +1783,16 @@
     return `<div class="card list-card loading" aria-busy="true" aria-label="در حال بارگذاری">${'<div class="skeleton"><i></i><i></i></div>'.repeat(Number(rows) || 3)}</div>`;
   }
 
-  /** ``tile``: the icon of what is missing, in the colour that section has everywhere, or [icon, colour]. */
-  function emptyHtml(tile, message, cta) {
-    return `<div class="empty">${tileHtml(tile)}<p>${esc(message)}</p>${cta ? `<button type="button" class="btn" data-action="goto" data-view="${esc(cta.view)}">${icon("next", 18)}${esc(cta.label)}</button>` : ""}</div>`;
+  /** ``tile``: the icon of what is missing, in the colour that section has everywhere, or [icon, colour]; ``hint``: what to do. */
+  function emptyHtml(tile, message, cta, hint) {
+    const more = hint ? `<p class="muted sm">${esc(hint)}</p>` : "";
+    return `<div class="empty">${tileHtml(tile)}<p>${esc(message)}</p>${more}${cta ? emptyCtaHtml(cta) : ""}</div>`;
+  }
+
+  /** ``cta``: a view of the app, or with ``path`` a page of the web panel. */
+  function emptyCtaHtml(cta) {
+    const target = cta.path ? `data-action="open-panel" data-path="${esc(cta.path)}"` : `data-action="goto" data-view="${esc(cta.view)}"`;
+    return `<button type="button" class="btn" ${target}>${icon(cta.icon || "next", 18)}${esc(cta.label)}</button>`;
   }
 
   /** ``opts.label`` renames the action button; ``opts.code`` is shown small for support. */

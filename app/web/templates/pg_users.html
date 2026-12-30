@@ -328,8 +328,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
             {% endfor %}
           </select>
         </label>
-        {% if not templates %}
-        <p class="muted">قالبی در دسترس نیست.</p>
+        {% if no_templates_text %}
+        <p class="muted">{{ no_templates_text }}</p>
         {% endif %}
       </div>
       {% if can_name_customer %}

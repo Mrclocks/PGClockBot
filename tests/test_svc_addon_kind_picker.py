@@ -133,6 +133,8 @@ class SvcAddonKindPickerTests(unittest.IsolatedAsyncioTestCase):
             callback, edit = await self._run(session, user, "svc:addon:10")
             edit.assert_not_awaited()
             self.assertTrue(callback.answer.await_args.kwargs.get("show_alert"))
+            # Trying again changes nothing until the shop offers a pack.
+            self.assertNotIn("دوباره", callback.answer.await_args.args[0])
 
     async def test_volume_scoped_hides_general_volume_but_duration_picker_remains(self) -> None:
         async with self.Session() as session:

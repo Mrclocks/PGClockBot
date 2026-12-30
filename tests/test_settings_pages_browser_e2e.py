@@ -37,10 +37,12 @@ ROWS = """() => {
   const rows = [...document.getElementById('list').children].map((t) => t.getBoundingClientRect());
   return { starts: [...new Set(rows.map((t) => Math.round(t.right)))], heights: [...new Set(rows.map((t) => Math.round(t.height)))] };
 }"""
+TARGET = """<div class="ds ds-settings"><div style="height:1500px"></div>
+<section class="ds-sec ds-toggle-sec" id="one"><h2>تمدید</h2></section><div style="height:3000px"></div></div>"""
 
 
 class SettingsPagesTests(unittest.TestCase):
-    def _probe(self, body: str, width: int, script: str) -> dict:
+    def _probe(self, body: str, width: int, script: str, *, anchor: str = "") -> dict:
         try:
             from playwright.sync_api import sync_playwright
         except ImportError as exc:  # optional dependency in some environments
@@ -53,7 +55,7 @@ class SettingsPagesTests(unittest.TestCase):
                 browser = _launch(playwright)
                 try:
                     page = browser.new_page(viewport={"width": width, "height": 900})
-                    page.goto(page_file.as_uri())
+                    page.goto(page_file.as_uri() + anchor)
                     return page.evaluate(script)
                 finally:
                     browser.close()
@@ -70,6 +72,13 @@ class SettingsPagesTests(unittest.TestCase):
                 got = self._probe(LIST.format(rows=rows), width, ROWS)
                 self.assertEqual(len(got["starts"]), 1, "every row starts on one line")
                 self.assertEqual(len(got["heights"]), 1, f"every row has one height {got['heights']}")
+
+    def test_a_link_to_one_section_stops_below_the_floating_header(self) -> None:
+        for width in (390, 1280):
+            with self.subTest(width=width):
+                got = self._probe(TARGET, width, "() => ({ top: document.getElementById('one').getBoundingClientRect().top })", anchor="#one")
+                self.assertGreater(got["top"], 54, "the header is 54 high and stands off the edge")
+                self.assertLess(got["top"], 110)
 
 
 if __name__ == "__main__":

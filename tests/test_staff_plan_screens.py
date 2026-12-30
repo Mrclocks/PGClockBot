@@ -15,8 +15,13 @@ from app.api.app import render
 from app.api.customer_plan_pages import BAD_FORM, register_customer_plan_pages
 from app.api.miniapp_staff_plans import register_miniapp_staff_plans
 from app.bot.handlers import staff_plan_change_bot as bot
+from app.bot.handlers.admin_settings import SECTIONS as OWNER_SECTIONS
+from app.bot.handlers.reseller_settings import SECTIONS as SHOP_SECTIONS
 from app.db.models import BotUser
+from app.services.authz import authz_from_shop_perm_list
+from app.services.no_other_plan import CATEGORY_CLOSED, ONLY_PLAN
 from app.services.staff_plan_change import ALREADY_DONE
+from tests.test_no_other_plan import CATEGORY_OPEN, SETTING_PAGE, leave_alone
 from tests.test_service_plan_change import BIG, CHEAP
 from tests.test_staff_plan_change import OWNER, StaffChangeCase
 
@@ -83,6 +88,12 @@ class WebTests(WebCase):
         self.assertTrue((await self.send()).startswith("/users?err="))
         self.assertEqual((await self.wallet(), await self.plan_id()), (1000, 1))
 
+    async def test_an_empty_list_says_why_and_opens_the_setting(self) -> None:
+        await leave_alone(self)
+        page = (await self.client.get(PAGE)).text
+        self.assertIn(CATEGORY_CLOSED.text, page)
+        self.assertIn(f'href="{SETTING_PAGE}"', page)
+
 
 class BotTests(StaffChangeCase):
     async def asyncSetUp(self) -> None:
@@ -132,6 +143,23 @@ class BotTests(StaffChangeCase):
             self.reason = "درخواست مشتری"
             self.assertIsNone(await self.tap(data))
         self.assertEqual((await self.wallet(), await self.plan_id()), (700, BIG))
+
+    async def test_an_empty_list_says_why_and_opens_the_setting(self) -> None:
+        await leave_alone(self)
+        await self.tap("spc:a:l:1:1")
+        self.assertIn(CATEGORY_CLOSED.text, self.shown.await_args.args[1])
+        self.assertIn(bot.FIX_SCREENS[("a", "setting")], self.buttons())
+
+    def test_staff_without_the_permission_get_no_button(self) -> None:
+        desk = SimpleNamespace(office="s", may_open=frozenset({"plans"}))
+        self.assertEqual(bot._fix_row(desk, CATEGORY_CLOSED), [])
+        self.assertEqual(bot._fix_row(desk, ONLY_PLAN)[0][0].callback_data, "res:plans")
+
+    def test_the_setting_is_on_the_screen_its_button_opens(self) -> None:
+        for sections, office in ((OWNER_SECTIONS, "a"), (SHOP_SECTIONS, "s")):
+            section, name = bot.FIX_SCREENS[(office, "setting")].split(":")[3:]
+            fields = next(sub[2] for sub in sections[section]["subs"] if sub[0] == name)
+            self.assertIn(CATEGORY_OPEN, [field[0] for field in fields])
 
     async def test_the_longest_button_fits_telegram(self) -> None:
         big = 2**31 - 1
@@ -184,7 +212,10 @@ class MiniAppTests(StaffChangeCase):
         self.addAsyncCleanup(self.client.aclose)
 
     async def _member(self, *_args, **_kwargs) -> SimpleNamespace:
-        return SimpleNamespace(shop_id=self.shop_id, require=lambda _permission: None)
+        return SimpleNamespace(
+            shop_id=self.shop_id, require=lambda _permission: None, is_admin=True,
+            authz=authz_from_shop_perm_list([], role="admin"),
+        )
 
     async def post(self, **changes) -> httpx.Response:
         body = {
@@ -201,6 +232,15 @@ class MiniAppTests(StaffChangeCase):
         key = secrets.token_hex(16)
         self.assertEqual([(await self.post(key=key)).json()["changed"] for _ in range(2)], [True, False])
         self.assertEqual((await self.wallet(), await self.plan_id()), (700, BIG))
+
+    async def test_an_empty_list_comes_with_its_reason_and_link(self) -> None:
+        url = "/api/mini/staff/services/1/plans"
+        self.assertIsNone((await self.client.get(url)).json()["nothing"])
+        await leave_alone(self)
+        self.assertEqual((await self.client.get(url)).json()["nothing"], {
+            "text": CATEGORY_CLOSED.text, "hint": CATEGORY_CLOSED.hint, "fix": "setting",
+            "label": CATEGORY_CLOSED.fix_label, "path": SETTING_PAGE,
+        })
 
     async def test_a_bad_body_and_another_shop_change_nothing(self) -> None:
         for changes in ({"amount": True}, {"amount": -1}, {"plan_id": 2**31}, {"extra": 1}):
