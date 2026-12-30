@@ -36,6 +36,8 @@ from app.services.service_reservations import (
     AUTOMATION_ON,
     NEVER_ENDS,
     NOT_OFFERED,
+    NOTHING_IN_CATEGORY,
+    NOTHING_TO_RESERVE,
     OTHER_CATEGORY_UNSUPPORTED,
     SERVICE_ENDED,
     cancel_reservation,
@@ -265,6 +267,24 @@ class OtherCategoryTests(ReservationTestCase):
     async def test_other_category_is_refused_when_the_shop_keeps_categories(self):
         with self.assertRaisesRegex(ValueError, OWN_CATEGORY_ONLY):
             await self.reserve(self.foreign_id, ui={**ON, "service_reservation_other_category": "0"})
+
+    async def test_an_empty_list_tells_the_customer_why(self):
+        async def reason(ui):
+            async with self.Session() as session:
+                screen = await reservation_screen(session, await session.get(BotUser, self.user_id), self.service_id, ui={**ON, **ui})
+                self.assertEqual(bool(screen.choices), not screen.empty_reason)
+                return screen.empty_reason
+
+        self.assertEqual(await reason({}), "")
+        async with self.Session() as session:
+            for plan_id in (self.current_id, self.bigger_id):
+                (await session.get(Plan, plan_id)).is_active = False
+            await session.commit()
+        self.assertEqual(await reason({"service_reservation_other_category": "0"}), NOTHING_IN_CATEGORY)
+        async with self.Session() as session:
+            (await session.get(Plan, self.foreign_id)).is_active = False
+            await session.commit()
+        self.assertEqual(await reason({"service_reservation_other_category": "0"}), NOTHING_TO_RESERVE)
 
     async def test_other_category_freezes_its_groups_and_carries_nothing(self):
         row = await self.reserve(self.foreign_id)

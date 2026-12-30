@@ -118,8 +118,8 @@
   {% endfor %}</ul>
   {% elif customer_q %}<p class="muted" role="status">مشتری‌ای با این جستجو پیدا نشد.</p>{% endif %}
   {% else %}
-  {% if not choices.can_create and not choices.services %}
-  <p class="muted" role="status">سرویسی برای تمدید نیست. <a href="/deposits/{{ record.id }}#deliver">تغییر مشتری</a></p>
+  {% if no_choice %}
+  <p class="muted" role="status">{{ no_choice }} <a href="/deposits/{{ record.id }}#deliver">تغییر مشتری</a></p>
   {% else %}
   {% set renews = choices.services and (record.purpose == 'renew' or not choices.can_create) %}
   <form method="post" action="/deposits/{{ record.id }}/deliver" class="form-stack" data-confirm="سرویس برای این مشتری ساخته یا تمدید شود؟ مبلغی از کیف پول مشتری کم نمی‌شود.">

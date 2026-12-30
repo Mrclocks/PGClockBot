@@ -78,6 +78,7 @@ def register_miniapp_reservation(app: FastAPI, *, get_db) -> None:
             "offered": True,
             "reservation": reservation_payload(screen.reservation) if screen.reservation is not None else None,
             "blocked_reason": screen.blocked_reason,
+            "empty_reason": screen.empty_reason,
             "other_category_warning": OTHER_CATEGORY_WARNING,
             "discount_code_enabled": codes_offered(ui),
             "plans": [

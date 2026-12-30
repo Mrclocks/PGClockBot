@@ -65,6 +65,8 @@ NOT_CHANGEABLE = "تغییر پلن این سرویس وسط دوره ممکن �
 PERIOD_ENDING = "کمتر از یک روز از این سرویس مانده است؛ آن را با پلن دلخواه تمدید کنید."
 PERIOD_CHANGED = "این سرویس بعد از ثبت سفارش تغییر کرده است؛ تغییر پلن را دوباره انتخاب کنید."
 PRICE_CHANGED = "مبلغ تغییر پلن عوض شده است؛ دوباره انتخاب کنید."
+NOTHING_DEARER = "پلن گران‌تری برای این سرویس نیست؛ وسط دوره فقط می‌توانید به پلن گران‌تر بروید."
+NOT_THIS_PERIOD = "وسط این دوره نمی‌توانید به پلن دیگری بروید؛ هنگام تمدید می‌توانید پلن دیگری انتخاب کنید."
 INVALID_KEY = "شناسهٔ درخواست تغییر پلن نامعتبر است"
 
 
@@ -136,6 +138,8 @@ class RunningPeriod:
 class ChangeView:
     current: Plan
     plans: list[PlanOffers] = field(default_factory=list)
+    # Why there is no plan to move to; "" when there is one.
+    nothing: str = ""
 
 
 async def may_change_plan(session: AsyncSession, service: UserService, ui: Mapping[str, Any]) -> bool:
@@ -289,11 +293,14 @@ async def change_view(session: AsyncSession, *, user_id: int, service: UserServi
     await assert_service_may_renew(session, user_id=user_id, service=service, shop_id=shop_id)
     state = await read_running_period(session, service=service, shop_id=shop_id)
     choices = await load_renewal_choices(session, service, shop_id=shop_id)
-    plans = [
-        PlanOffers(plan, offers) for plan in choices.options
-        if (offers := change_offers(state, service, plan, (await quote_product(session, plan, shop_id=shop_id)).price))
-    ]
-    return ChangeView(state.plan, plans)
+    plans, has_dearer = [], False
+    for plan in choices.options:
+        price = (await quote_product(session, plan, shop_id=shop_id)).price
+        has_dearer = has_dearer or (int(plan.id) != int(state.plan.id) and price > state.held_price)
+        if offers := change_offers(state, service, plan, price):
+            plans.append(PlanOffers(plan, offers))
+    nothing = "" if plans else NOT_THIS_PERIOD if has_dearer else NOTHING_DEARER
+    return ChangeView(state.plan, plans, nothing)
 
 
 async def auto_renew_note(session: AsyncSession, service: UserService, plan: Plan) -> str | None:

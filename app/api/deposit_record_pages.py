@@ -56,7 +56,8 @@ async def _delivery_context(
         except ledger.DepositError:
             logger.debug("deposit delivery: customer not in shop", exc_info=True)
     found = await delivery.find_customers(session, shop_id, query) if query and choices is None else []
-    return {"can_deliver": True, "customer_q": query, "customers": found, "choices": choices}
+    return {"can_deliver": True, "customer_q": query, "customers": found, "choices": choices,
+            "no_choice": delivery.no_choice_text(choices) if choices else ""}
 
 
 def register_deposit_record_pages(

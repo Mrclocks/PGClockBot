@@ -79,6 +79,8 @@ AUTOMATION_ON = "تمدید خودکار این سرویس روشن است؛ ب�
 ALREADY_RESERVED = "این سرویس یک پلن رزروشده دارد؛ برای تغییر، اول رزرو فعلی را لغو کنید."
 BUSY = "عملیات دیگری روی این سرویس در حال انجام است؛ کمی بعد دوباره تلاش کنید."
 REVIEW_PENDING = "سفارش خودکار قبلی این سرویس نیاز به بررسی دارد؛ تا تعیین تکلیف، رزرو ممکن نیست."
+NOTHING_IN_CATEGORY = "رزرو فقط با پلن‌های دستهٔ همین سرویس است و الان پلنی از آن دسته برای رزرو نیست."
+NOTHING_TO_RESERVE = "فروشگاه الان پلنی برای رزرو این سرویس نگذاشته است."
 PLAN_UNAVAILABLE = "این پلن برای رزرو در دسترس نیست"
 OTHER_CATEGORY_UNSUPPORTED = "این پلن گروه مشخصی در پنل ندارد و برای رزرو از دستهٔ دیگر قابل انتخاب نیست."
 SERVICE_ENDED = "حجم یا زمان این سرویس همین حالا تمام شده است؛ به‌جای رزرو از «تمدید» استفاده کنید."
@@ -114,6 +116,8 @@ class ReservationScreen:
     reservation: ServiceReservation | None = None
     blocked_reason: str | None = None
     choices: list[ReservationChoice] = field(default_factory=list)
+    # Why ``choices`` is empty although nothing blocks a reservation.
+    empty_reason: str = ""
 
 
 def reservation_payload(row: ServiceReservation) -> dict[str, Any]:
@@ -166,6 +170,8 @@ async def reservation_screen(
         screen.blocked_reason = REVIEW_PENDING
     else:
         screen.choices = await reservable_choices(session, service, policy)
+        if not screen.choices:
+            screen.empty_reason = await _why_nothing_to_reserve(session, service, policy)
     await session.commit()
     return screen
 
@@ -231,6 +237,16 @@ async def reservable_choices(
                 button_style=plan.button_style,
             ))
     return choices
+
+
+async def _why_nothing_to_reserve(session: AsyncSession, service: UserService, policy: ReservationPolicy) -> str:
+    """The words for a customer whose service has no plan to reserve."""
+    shop_id, current = await service_shop_id(session, service), await current_plan_of(session, service)
+    plans = await list_active_plans(session, include_trial=False, reseller_id=shop_id)
+    is_category = any(
+        _plan_refusal(plan, policy, other_category=_is_other_category(current, plan)) == OWN_CATEGORY_ONLY for plan in plans
+    )
+    return NOTHING_IN_CATEGORY if is_category else NOTHING_TO_RESERVE
 
 
 def _is_other_category(current: Plan | None, plan: Plan) -> bool:

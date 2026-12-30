@@ -57,12 +57,13 @@ def _register_views(app: FastAPI, *, render: Callable, require_owner_page: Calla
         if not is_platform_pg_owner(staff):
             return back_to(ADMINS_PATH, err=OWNER_ONLY)
         roles: list[dict[str, Any]] = []
+        load_err = ""
         try:
             roles = await list_roles(pg_page_common.get_pg())
         except PANEL_FAILURES as exc:
-            err = err or panel_error_text(exc)
+            load_err = panel_error_text(exc)
         return render(request, "pg_roles.html", {
-            "roles": roles, "staff": staff, "flash_ok": ok, "flash_err": err, "active": "pg_roles",
+            "roles": roles, "load_err": load_err, "staff": staff, "flash_ok": ok, "flash_err": err, "active": "pg_roles",
         })
 
     @app.get(ROLES_PATH + "/new", response_class=HTMLResponse)

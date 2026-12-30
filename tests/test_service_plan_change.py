@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 from fastapi import FastAPI
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.api.miniapp_plan_change import register_miniapp_plan_change
 from app.bot.handlers import service_plan_change as bot_screen
@@ -33,6 +33,8 @@ from app.services.service_plan_change import (
     CHANGE_OFF,
     INVALID_KEY,
     NOT_CHANGEABLE,
+    NOT_THIS_PERIOD,
+    NOTHING_DEARER,
     PERIOD_CHANGED,
     PERIOD_ENDING,
     PRICE_CHANGED,
@@ -115,6 +117,22 @@ class OfferTests(PlanChangeCase):
             FEWER_DEVICES: {WAY_FRESH: 900 - credit},
             SAME_SIZE: {WAY_FRESH: 700 - credit},
         })
+
+    async def test_an_empty_list_says_whether_a_dearer_plan_exists(self) -> None:
+        async def reason() -> str:
+            return (await change_view(self.session, user_id=1, service=self.service, shop_id=None)).nothing
+
+        self.assertEqual(await reason(), "")
+        # A dearer plan of another length needs a new period, and nothing is left of this one to give for it.
+        await self.session.execute(update(Plan).where(Plan.id.not_in([1, LONG])).values(is_active=False))
+        self.pg.info["used_traffic"] = 10 * GB
+        await self.session.commit()
+        self.assertEqual(await reason(), NOT_THIS_PERIOD)
+        await self.session.execute(update(Plan).where(Plan.id == LONG).values(price=100))
+        await self.session.commit()
+        self.session.expire_all()
+        await self.session.refresh(self.service)
+        self.assertEqual(await reason(), NOTHING_DEARER)
 
     async def test_the_credit_follows_the_volume_when_less_of_it_is_left(self) -> None:
         self.pg.info["used_traffic"] = 9 * GB

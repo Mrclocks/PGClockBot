@@ -211,9 +211,12 @@
     free: ["رایگان", "پلن همین حالا عوض می‌شود و پولی گرفته نمی‌شود."],
   };
 
-  function planListHtml(data, serviceId) {
-    return (data.plans || []).length ? R.planPickHtml(data.plans, planSizeText, "staff-move-pick", serviceId)
-      : R.emptyHtml("plans", "پلن دیگری برای این سرویس نیست.");
+  /** ``hasPanel``: whether the page that puts an empty list right can be opened from here. */
+  function planListHtml(data, serviceId, hasPanel) {
+    if ((data.plans || []).length) return R.planPickHtml(data.plans, planSizeText, "staff-move-pick", serviceId);
+    const why = data.nothing || {};
+    const cta = hasPanel && why.path ? { label: why.label, path: why.path, icon: why.fix === "setting" ? "gear" : "plans" } : null;
+    return R.emptyHtml("plans", why.text || "پلن دیگری برای این سرویس نیست.", cta, why.hint);
   }
 
   function planWaysHtml(plan, serviceId) {

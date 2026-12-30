@@ -13,9 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, UserService
 from app.services.action_reasons import reason_from_form
+from app.services.authz import authz_from_staff
 from app.services.bot_user_admin import CUSTOMER_SERVICES_PERMISSION, get_owned_service
 from app.services.db_safe import rollback_quiet
+from app.services.no_other_plan import fix_path
 from app.services.numbers import parse_int
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.redact import user_safe_error
 from app.services.shop_manual_adjust import new_request_key
 from app.services.shop_membership import assert_customer_in_staff_scope
@@ -80,13 +83,16 @@ def register_customer_plan_pages(app: FastAPI, *, render: Callable, require_perm
             user, service = await _load(session, staff, user_id, service_id)
         except (ValueError, ShopScopeError) as exc:
             return _to("/users", err=_refusal(exc))
+        shop_id = resolve_shop_scope_id(staff)
         try:
-            view = await staff_change_view(
-                session, staff, customer=user, service=service, shop_id=resolve_shop_scope_id(staff)
-            )
+            view = await staff_change_view(session, staff, customer=user, service=service, shop_id=shop_id)
         except (ValueError, PermissionError) as exc:
             return _to(f"/users?edit={user_id}", err=_refusal(exc))
+        fix_href = fix_path(
+            view.nothing, authz_from_staff(staff), shop_id=shop_id, is_owner=is_explicit_owner_staff(staff)
+        ) if view.nothing else ""
         return render(request, "customer_plan.html", {
+            "fix_href": fix_href,
             "staff": staff, "user": user, "service": service, "view": view, "request_key": new_request_key(),
             "flash_ok": request.query_params.get("ok"), "flash_err": request.query_params.get("err"),
         })

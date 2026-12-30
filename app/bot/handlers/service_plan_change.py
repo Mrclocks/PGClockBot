@@ -47,7 +47,6 @@ router = Router(name="service_plan_change")
 TITLE = CHANGE_BUTTON
 STATE_KEY = "plan_change"
 LIST_TEXT = "پلن جدید را انتخاب کنید. قیمت‌ها برای تغییر از همین حالا هستند."
-NOTHING_LARGER = "پلن بزرگ‌تری برای این سرویس نیست"
 WALLET_OFF = "پرداخت با کیف پول در این فروشگاه غیرفعال است"
 DONE_TEXT = "پلن سرویس به «{plan}» تغییر کرد."
 WAY_CODES = {"d": WAY_DIFFERENCE, "f": WAY_FRESH}
@@ -76,7 +75,7 @@ async def _plans(
         await callback.answer(user_safe_error(exc), show_alert=True)
         return None
     if not view.plans:
-        await callback.answer(NOTHING_LARGER, show_alert=True)
+        await callback.answer(view.nothing, show_alert=True)
         return None
     return view.plans
 

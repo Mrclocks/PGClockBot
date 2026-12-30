@@ -76,6 +76,15 @@ class DeliveryChoices:
     can_create: bool
 
 
+def no_choice_text(choices: DeliveryChoices) -> str:
+    """Why nothing can be delivered to this customer; "" while there is something to pick."""
+    if choices.services or (choices.can_create and choices.plans):
+        return ""
+    if choices.can_create:
+        return "پلن فعالی برای ساخت سرویس نیست؛ اول در «فروش و پلن‌ها» پلن بسازید."
+    return "این مشتری سرویسی برای تمدید ندارد و نقش شما اجازهٔ ساخت سرویس تازه را نمی‌دهد."
+
+
 def may_deliver(staff: dict) -> bool:
     return any(allowed_deliveries(staff))
 

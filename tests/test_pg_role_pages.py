@@ -129,6 +129,12 @@ class RoleEditTests(RolePageCase):
             self.assertNotIn("<script>x", (await self.get_page(path)).text)
         self.assertNotIn("<b>دو", (await self.get_page(EDIT)).text)
 
+    async def test_an_outage_is_not_shown_as_an_empty_list(self) -> None:
+        with patch.object(self.panel, "get_admin_roles_with_limits", AsyncMock(side_effect=PasarGuardError("down", status_code=503))):
+            page = (await self.get_page("/pg/roles")).text
+        self.assertIn("تلاش دوباره", page)
+        self.assertNotIn("هنوز نقشی نیست", page)
+
 
 class RoleCreateAndDeleteTests(RolePageCase):
     async def logged(self) -> list[tuple[Any, ...]]:

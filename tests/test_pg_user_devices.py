@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from sqlalchemy import select
 
@@ -72,6 +72,15 @@ class DeviceTests(PlatformAccountCase):
     async def test_the_users_page_reads_no_device(self) -> None:
         await self.get_page("/pg/users")
         self.assertEqual(self.panel.device_calls(), [])
+
+    async def test_an_empty_template_list_says_whether_it_could_be_read(self) -> None:
+        for answer, words in (
+            ([], "قالبی برای شما نیست"), (PasarGuardError("down", status_code=503), "قالب‌ها از پاسارگارد خوانده نشد"),
+            (PasarGuardError("no", status_code=403), "نقش پاسارگارد شما قالب‌ها را نمی‌بیند"),
+        ):
+            read = AsyncMock(side_effect=answer) if isinstance(answer, Exception) else AsyncMock(return_value=answer)
+            with self.subTest(words=words), patch.object(self.panel, "get_user_templates_simple", read):
+                self.assertIn(words, (await self.get_page("/pg/users")).text)
 
     async def test_one_device_is_removed_with_a_reason_and_logged(self) -> None:
         self.assertIn("err", await self.post("/pg/users/7/devices/11/delete", {"reason": ""}))

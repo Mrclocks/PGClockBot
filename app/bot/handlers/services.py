@@ -85,6 +85,8 @@ router = Router(name="services")
 QR_DELETE_CALLBACK = "svc:qrdel"
 QR_BACK_PREFIX = "svc:qrback:"
 QR_DELETE_TOO_OLD = "این پیام قدیمی است و تلگرام اجازهٔ پاک کردنش را نمی‌دهد؛ می‌توانید خودتان آن را پاک کنید."
+NO_PACKS = "فروشگاه الان بستهٔ حجم یا زمان برای این سرویس نگذاشته است."
+NO_PACKS_OF_KIND = "فروشگاه الان بستهٔ {kind} برای این سرویس نگذاشته است."
 WIREGUARD_NONE = "این سرویس فایل WireGuard ندارد."
 WIREGUARD_SEND_FAILED = "ارسال فایل انجام نشد. دوباره امتحان کنید."
 WIREGUARD_NOT_READY = {
@@ -1099,7 +1101,7 @@ async def svc_addon(
         kinds = await available_addon_kinds_for_service(session, svc)
         if not kinds:
             await callback.answer(
-                "بسته‌ای برای این سرویس فعال نیست — از کارت همین سرویس دوباره تلاش کنید",
+                NO_PACKS,
                 show_alert=True,
             )
             return
@@ -1143,7 +1145,7 @@ async def svc_addon(
     )
     if not packs:
         await callback.answer(
-            "بسته‌ای برای این نوع فعال نیست — نوع دیگری را امتحان کنید",
+            NO_PACKS_OF_KIND.format(kind=kind_label(kind_filter)),
             show_alert=True,
         )
         return

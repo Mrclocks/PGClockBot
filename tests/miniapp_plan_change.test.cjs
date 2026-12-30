@@ -69,9 +69,9 @@ test("the shown amount and key are sent, and a way that was not offered buys not
 });
 
 test("a window with nothing to choose says why", async () => {
-  const none = await boot({ change: { ...CHANGE, plans: [] } });
+  const none = await boot({ change: { ...CHANGE, plans: [], nothing: "پلن گران‌تری نیست." } });
   await none.act("plan-change");
-  assert.ok(none.sheet().includes("<p>پلن بزرگ‌تری برای این سرویس نیست.</p>"));
+  assert.ok(none.sheet().includes("<p>پلن گران‌تری نیست.</p>"));
   const off = await boot({ change: { ...CHANGE, wallet_pay_enabled: false } });
   await off.act("plan-change");
   assert.ok(off.sheet().includes("<p>پرداخت با کیف پول غیرفعال است.</p>"));

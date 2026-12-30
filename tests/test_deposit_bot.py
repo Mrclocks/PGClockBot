@@ -199,6 +199,14 @@ class DeliveryTests(DepositBotCase):
         create.assert_awaited_once()
         self.assertEqual((await self.records())[0].delivery_status, "delivered")
 
+    async def test_a_delivery_with_no_plan_says_so(self) -> None:
+        record_id = await self.prepare()
+        async with self.sim.Session() as session:
+            (await session.get(Plan, 61)).is_active = False
+            await session.commit()
+        await self.tap(f"dep:c:{record_id}:{BUYER}:n")
+        self.assertIn("پلن فعالی برای ساخت سرویس نیست", self.last().text or "")
+
     async def service(self, session, *_args, **_kw):
         from app.db.models import UserService
 
