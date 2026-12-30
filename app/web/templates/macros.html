@@ -403,7 +403,10 @@
           {{ modal_title(icon_name, title, heading_id='page-more-title') }}
           <button type="button" class="icon-btn" data-modal-close aria-label="بستن">{{ icon('close', 'ico') }}</button>
         </div></div>
-        <div class="card-rows page-more-rows" data-page-more-rows></div>
+        <div class="ds-body">
+          <div class="card-rows page-more-rows" data-page-more-rows></div>
+          <div class="page-more-danger" data-page-more-danger></div>
+        </div>
       </div>
     </div>
     {%- endif %}

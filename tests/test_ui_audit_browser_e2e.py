@@ -101,6 +101,13 @@ class UiAuditMeasureTests(unittest.TestCase):
         self.assertEqual(self._found(behind), [])
         self.assertEqual({found["rule"] for found in self._found(behind + "inside.style.height = '40px'")}, {"HEIGHT"})
 
+    def test_a_window_whose_content_touches_the_line_under_its_title_is_reported(self) -> None:
+        window = ("const box = document.getElementById('window'); box.classList.add('open'); box.innerHTML = '<div class=\"ui-modal-panel\">"
+                  "<div class=\"ui-modal-head\" style=\"height:58px\"><h2 style=\"font-size:17px\">لینک</h2></div>"
+                  "<div style=\"padding-top:%dpx\"><p>متن</p></div></div>';")
+        self.assertEqual([found["rule"] for found in self._found(window % 0)], ["HEAD"])
+        self.assertEqual(self._found(window % 16), [])
+
     def test_a_menu_with_one_action_is_reported_unless_the_action_is_dangerous(self) -> None:
         menu = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\" data-page-more-rows>%s</div>')"
         rows = {name: f'<button class=\\"btn{cls}\\" style=\\"height:48px\\">گزینه</button>'.replace('\\\\"', '"')

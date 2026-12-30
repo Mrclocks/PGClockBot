@@ -475,9 +475,14 @@
   white-space: normal;
 }
 .page-more-rows .btn:active { background: var(--fill); transform: none; }
-.page-more-rows .btn-danger { color: var(--destructive-fg); }
 .page-more-rows > * + .btn::before, .page-more-rows > * + form > .btn::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--border); }
-.page-more-rows .btn svg { flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+:is(.page-more-rows, .page-more-danger) .btn svg { flex: 0 0 auto; width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* A dangerous action is not a row: a red button under the card, its icon and name in the middle. */
+.page-more-danger { display: flex; flex-direction: column; gap: var(--space-1); }
+.page-more-danger > form { margin: 0; }
+.page-more-danger .btn { width: 100%; }
+/* Nothing in it, or only the gear that this width does not show. */
+.page-more-danger:empty, .page-more-rows:not(:has(> :not(.page-settings-row))) { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .table-list-sm.li-tap > tbody > tr:not(:has(> td[colspan])), :is(a, button).card-row { transition: none; }
