@@ -75,12 +75,12 @@ class BrandPreset:
 # The default is the stylesheet's own blue and has no entry. Orange was the default of earlier releases and is a
 # choice now. Red and amber are left out: the panel already uses them for errors and warnings.
 PRESETS: tuple[BrandPreset, ...] = (
-    BrandPreset("orange", "نارنجی", "#f97316", "#fb923c", "#ea580c", "#b83c06"),
-    BrandPreset("blue", "آبی", "#3b82f6", "#60a5fa", "#2563eb", "#1d4ed8"),
-    BrandPreset("green", "سبز", "#22c55e", "#4ade80", "#16a34a", "#15803d"),
-    BrandPreset("purple", "بنفش", "#a855f7", "#c084fc", "#9333ea", "#7e22ce"),
-    BrandPreset("pink", "صورتی", "#ec4899", "#f472b6", "#db2777", "#be185d"),
-    BrandPreset("teal", "فیروزه‌ای", "#14b8a6", "#2dd4bf", "#0d9488", "#0f766e"),
+    BrandPreset("orange", "نارنجی", "#f97316", "#fb923c", "#ea580c", "#a83705"),
+    BrandPreset("blue", "آبی", "#3b82f6", "#68a9fa", "#2563eb", "#1d4ed8"),
+    BrandPreset("green", "سبز", "#22c55e", "#4ade80", "#16a34a", "#126c33"),
+    BrandPreset("purple", "بنفش", "#a855f7", "#c58efc", "#9333ea", "#7e22ce"),
+    BrandPreset("pink", "صورتی", "#ec4899", "#f57fbd", "#db2777", "#b21757"),
+    BrandPreset("teal", "فیروزه‌ای", "#14b8a6", "#2dd4bf", "#0d9488", "#0d6962"),
 )
 DEFAULT_COLOR_LABEL = "پیش‌فرض"
 DEFAULT_COLOR_HEX = "#0071e3"

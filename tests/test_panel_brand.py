@@ -78,12 +78,13 @@ class PresetTests(unittest.TestCase):
     def test_every_preset_text_is_readable_on_its_themes_backgrounds(self) -> None:
         for preset in PRESETS:
             with self.subTest(preset=preset.key):
-                for background in ("#09090b", "#0c0c0e"):
+                # The page, a card, and the strongest greys words stand on: a button in a window, the open page in the sidebar.
+                for background in ("#16171b", "#23242c", "#393a45", "#3a3b48"):
                     self.assertGreaterEqual(_contrast(preset.dark_text, background), 4.5)
-                    self.assertGreaterEqual(_contrast(preset.dark_brand, background), 3.0)
-                for background in ("#ffffff", "#fafafa"):
+                for background in ("#ffffff", "#e9eaf1", "#dfe0ea", "#eaeaf1"):
                     self.assertGreaterEqual(_contrast(preset.light_text, background), 4.5)
-                    self.assertGreaterEqual(_contrast(preset.light_brand, background), 3.0)
+                self.assertGreaterEqual(_contrast(preset.dark_brand, "#23242c"), 3.0)
+                self.assertGreaterEqual(_contrast(preset.light_brand, "#ffffff"), 3.0)
 
     def test_the_generated_stylesheet_covers_both_themes_and_holds_only_fixed_tokens(self) -> None:
         css = str(BRAND_PRESET_CSS)

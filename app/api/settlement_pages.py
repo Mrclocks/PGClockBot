@@ -114,8 +114,8 @@ def _simple_payment_page(
 <title>{escape(browser_title)}</title>
 <style>
 @font-face{{font-family:Vazirmatn;src:url(/static/fonts/Vazirmatn-Variable.woff2) format("woff2");font-weight:100 900;font-display:swap}}
-:root{{color-scheme:light dark;--bg:#f2f2f7;--card:#fff;--ink:#000;--sub:#6c6c70;--brand:#0071e3;--ok:#1a7f37;--err:#d70015}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#000;--card:#1c1c1e;--ink:#fff;--sub:#aeaeb2;--brand:#0071e3;--ok:#4ade80;--err:#ff6961}}}}
+:root{{color-scheme:light dark;--bg:#e9eaf1;--card:#fff;--ink:#16171b;--sub:#545564;--brand:#0071e3;--ok:#006626;--err:#a30f20}}
+@media (prefers-color-scheme:dark){{:root{{--bg:#16171b;--card:#23242c;--ink:#f7f7fa;--sub:#b0b1be;--brand:#0071e3;--ok:#58d583;--err:#ff9c9d}}}}
 *{{box-sizing:border-box}}
 body{{display:grid;place-items:center;min-height:100vh;margin:0;padding:24px 16px;background:var(--bg);color:var(--ink);
 font:400 15px/1.8 Vazirmatn,Tahoma,Arial,sans-serif}}

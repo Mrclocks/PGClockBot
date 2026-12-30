@@ -5,7 +5,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark light" />
-  <meta name="theme-color" content="#000000" id="meta-theme-color" />
+  <meta name="theme-color" content="#16171b" id="meta-theme-color" />
   {% set is_customer = audience|default('panel') == 'customer' %}
   <title>{{ title }}{% if not is_customer %} · {{ pwa_name|default('MrClockBot') }}{% endif %}</title>
   <script>
@@ -17,7 +17,7 @@
       var theme = pref === "light" ? "light" : pref === "dark" ? "dark" : dark ? "dark" : "light";
       d.setAttribute("data-theme", theme);
       var meta = document.getElementById("meta-theme-color");
-      if (meta) meta.setAttribute("content", theme === "light" ? "#f2f2f7" : "#000000");
+      if (meta) meta.setAttribute("content", theme === "light" ? "#e9eaf1" : "#16171b");
     } catch (e) {}
   })();
   </script>

@@ -108,7 +108,8 @@
 .area-page .area-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(.area-toggle, .area-page):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
-  .area-item:not(.is-active):hover, .area-item.has-page:hover, .area-toggle:hover, .area-page:not(.is-active):hover { background: var(--bg-hover); }
+  /* Half as strong as the open page, so what is under the pointer never reads as a second open page. */
+  .area-item:not(.is-active):hover, .area-item.has-page:hover, .area-toggle:hover, .area-page:not(.is-active):hover { background: color-mix(in srgb, var(--tint) 6%, transparent); }
 }
 
 /* ===================================================================== 3. The page frame on a wide screen
@@ -192,7 +193,7 @@
 /* One circle is the row's picture and its select box. */
 .table-list-sm .table-select-row { height: var(--sel-w); }
 .table-bulk-check:not([data-mark], :checked, :indeterminate, .table-select-all-input) {
-  border: 1.5px solid color-mix(in srgb, var(--foreground) 30%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--tint) 30%, transparent);
   background: transparent;
 }
 .table-list-sm .table-bulk-check[data-mark] {
@@ -344,6 +345,9 @@ html:has(> body.kbd-up.modal-open), body.kbd-up.modal-open { background: var(--s
   backdrop-filter: var(--sheet-head-blur);
   pointer-events: none;
 }
+/* The words on every glass shape (--glass-fg); the glass itself never changes to make them readable. */
+:is(.topbar-brand, .topbar .topbar-inbox, .topbar-search-glass, .topbar .topbar-search, .bottom-dock-bar, .asst-btn, .asst-head, .ui-modal.ds .ui-modal-head,
+  .page-head[data-page-head="capsule"] > :is(.page-head-main, .page-head-actions), .table-bulk-bar:has(+ .table-wrap > .li-tap)) { --foreground: var(--glass-fg); color: var(--glass-fg); }
 /* A question is a small dialog in the middle of the screen, on a phone too. */
 .ui-modal.ds.ds-dialog { align-items: center; padding-inline: var(--space-3); }
 .ui-modal.ds.ds-dialog .ui-modal-panel { width: min(360px, 100%); height: auto; }
@@ -359,6 +363,8 @@ html:has(> body.kbd-up.modal-open), body.kbd-up.modal-open { background: var(--s
 :root { --menu-row-h: 40px; --menu-shadow: 0 12px 32px rgb(0 0 0 / 0.4); }
 html[data-theme="light"] { --menu-shadow: 0 12px 32px rgb(24 24 27 / 0.16); }
 @media (pointer: coarse) { :root { --menu-row-h: 44px; } }
+/* A menu is lighter than a card in the dark theme, so what stands on it (a row under the pointer, the month's arrows) takes the tint. */
+:is(.ui-select-menu, .row-actions-menu).is-ported, .date-pop, .side-search-results { --fill: color-mix(in srgb, var(--tint) 14%, transparent); --muted: var(--fill); --bg-hover: color-mix(in srgb, var(--tint) 8%, transparent); }
 html[data-theme] body > :is(.ui-select-menu, .row-actions-menu).is-ported {
   gap: 0;
   border: 0;
@@ -373,8 +379,8 @@ html[data-theme] body > :is(.ui-select-menu, .row-actions-menu).is-ported {
   border-radius: var(--menu-item-radius);
   background: transparent;
 }
-.row-actions-menu.is-ported .btn:is(:focus-visible, :active) { background: var(--fill); }
-@media (hover: hover) and (pointer: fine) { .row-actions-menu.is-ported .btn:hover { background: var(--fill); } }
+.row-actions-menu.is-ported :is(.btn, a.btn, button.btn):not(.ui-select *):is(:focus-visible, :active) { background: var(--fill); }
+@media (hover: hover) and (pointer: fine) { .row-actions-menu.is-ported :is(.btn, a.btn, button.btn):not(.ui-select *):hover { background: var(--fill); } }
 
 /* An open menu grows from the corner of its button; menu-place.js says which side it opened to. */
 :is(.ui-select-menu, .row-actions-menu).is-ported, .date-pop {
@@ -506,14 +512,14 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 /* Connections: one card of rows, each with a dot in the colour of its state. */
 .status-box { margin-bottom: var(--section-gap); }
 .status-box .hub-row { --st-tone: var(--ok); }
-.status-box .hub-row[data-state="warn"] { --st-tone: var(--warn-fg); }
+.status-box .hub-row[data-state="warn"] { --st-tone: var(--warn); }
 .status-box .hub-row[data-state="err"] { --st-tone: var(--destructive); }
 .status-box .hub-row:is([data-state="neutral"], [data-state="disabled"]) { --st-tone: var(--muted-fg); }
 .status-box .hub-row[data-state="disabled"] .tile { --tile-bg: var(--tile-gray); }
 .status-box .hub-value { display: flex; flex: 0 1 auto; align-items: center; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .status-box .hub-value::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--st-tone); }
 .st { --st-tone: var(--ok); display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); padding: var(--space-1) var(--card-pad); color: var(--foreground); font-size: var(--fs-3); text-decoration: none; }
-.st[data-state="warn"] { --st-tone: var(--warn-fg); }
+.st[data-state="warn"] { --st-tone: var(--warn); }
 .st[data-state="err"] { --st-tone: var(--destructive); }
 .st[data-state="neutral"] { --st-tone: var(--muted-fg); }
 .st b { flex: 0 0 auto; font-weight: 600; }
@@ -806,7 +812,7 @@ form[data-autosave] > .actions:not([hidden]) { position: sticky; z-index: 3; bot
 .ui-modal.ds[data-beside].is-swapped .ui-modal-panel { animation: none; }
 html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main :is(.main-body, .site-footer) { max-width: none; }
 html:has(.ui-modal[data-beside]:is(.open, .is-waiting):not(.is-closing)) .main { padding-left: calc(var(--beside-w) + var(--space-2)); }
-.table-list-sm.li-tap > tbody > tr:has(.cell-name-link[aria-current="true"]) { background: var(--sel-soft); }
+.table-list-sm.li-tap > tbody > tr:has(.cell-name-link[aria-current="true"]) { --muted-fg: color-mix(in srgb, var(--foreground) 82%, transparent); background: var(--sel-row); }
 
 /* —— What is still on its way (DESIGN_SYSTEM.md §6-3): a grey bar that takes the line of the words it stands for —— */
 .wait { display: inline-block; width: 6em; max-width: 100%; height: .7em; border-radius: var(--control-radius); background: var(--fill); animation: wait-pulse var(--wait-beat) var(--ease-standard) infinite alternate; }

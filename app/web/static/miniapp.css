@@ -3,17 +3,18 @@
    Telegram decides only light or dark, and core.js paints Telegram's header and bars with the page colour. The
    accent is the shop's brand colour (set from /api/mini/me as --brand-custom), else the panel's default blue. */
 :root {
-  --background: #000000;
-  --foreground: #ffffff;
-  --surface: #1c1c1e;
-  --surface-2: #2c2c2e;
-  --line: #38383a;
-  --hint: #aeaeb2;
+  --background: #16171b;
+  --tint: #b0b4dc;  /* the cool grey of every faint wash, as in the panel */
+  --foreground: #f7f7fa;
+  --surface: #23242c;
+  --surface-2: #2e2f39;
+  --line: #32333d;
+  --hint: #b0b1be;
   --brand: #0071e3;
-  --brand-fg: #5cb8ff;
-  --ok: #4cd973;
-  --warn: #ffa14f;
-  --danger-base: #ff8a8d;
+  --brand-fg: #6cb7ff;
+  --ok: #58d583;
+  --warn: #ffb252;
+  --danger-base: #ff9c9d;
   /* A solid red button; its words are white, as on every solid. */
   --danger-solid: #d70015;
   --on-solid: #ffffff;
@@ -21,7 +22,7 @@
   --paper: #ffffff;
   --thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   --toast-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
-  --switch-on: #30d158;
+  --switch-on: #30b854;
 
   --bg: var(--background);
   --fg: var(--foreground);
@@ -36,33 +37,36 @@
   --link: var(--brand-fg);
   --danger: var(--danger-base);
   --border: var(--line);
-  --track: #48484a;
-  --bar-track: #3a3a3c;
-  --warn-solid: #ff9f0a;
-  --check-line: color-mix(in srgb, var(--fg) 30%, transparent);
-  --ok-soft: rgba(48, 209, 88, 0.18);
-  --warn-soft: rgba(255, 159, 10, 0.18);
-  --danger-soft: rgba(255, 66, 69, 0.18);
+  --track: #4d4f5d;
+  --bar-track: #41424e;
+  --warn-solid: #fa8a1e;
+  --check-line: color-mix(in srgb, var(--tint) 30%, transparent);
+  --ok-soft: rgba(48, 184, 84, 0.18);
+  --warn-soft: rgba(250, 138, 30, 0.18);
+  --danger-soft: rgba(255, 56, 60, 0.18);
   /* A chosen part of a strip: neutral, as in the panel. A chosen plan or amount: the accent. */
-  --pill-bg: rgba(255, 255, 255, 0.14); --seg-on: #636366;
+  --pill-bg: rgb(176 180 220 / 0.16); --seg-on: #5b5d6d;
   --sel-bg: rgba(0, 113, 227, 0.16);
   --sel-line: var(--accent);
   --box-bg: var(--surface-2);
   /* A neutral button, on the page and inside a card. */
-  --fill: #3a3a3c;
+  --fill: #393a45;
   /* A sheet is the grouped page once more: its own ground and cards that stand out on it, as in the panel. */
-  --sheet-bg: #1c1c1e;
-  --sheet-card: #2c2c2e;
-  --sheet-box: #3a3a3c;
+  --sheet-bg: #1f2027;
+  --sheet-card: #2a2b34;
+  --sheet-box: #393a45;
   /* The mark of a notice that waits (a paused service, a low purse). */
   --waiting: #c25700;
   /* One colour per kind of section, the panel's own; the icon on it is always white. */
-  --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0;
-  --tile-red: #ff4245; --tile-cyan: #00b5dc; --tile-pink: #db34f2; --tile-gray: #8e8e93;
+  --tile-orange: #fa8a1e; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6155f5;
+  --tile-red: #ff383c; --tile-cyan: #00b0d8; --tile-pink: #cb30e0; --tile-gray: #878896;
   /* The glass of the panel's phone header and bottom bar, with the same values (panel.css, --dock-glass-*). */
   --glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.36), rgb(30 30 34 / 0.38));
-  --glass-solid: #222226;
+  --glass-solid: #25262e;
+  --glass-fg: #ffffff;
   --toast-glass: rgb(48 48 54 / 0.8);
+  /* A refusal: solid, the ground of the panel's menus and error messages. */
+  --menu-bg: #343541;
   --glass-blur: blur(8px) saturate(2) brightness(0.85);
   --scrim-blur: blur(6px);
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04), 0 2px 12px rgb(0 0 0 / 0.4);
@@ -77,7 +81,7 @@
   --pop-blur: blur(24px) saturate(1.8);
   --pop-dim: rgba(0, 0, 0, 0.45);
   /* How strongly a notice is tinted with its tone. */
-  --note-tint: 12%; --chev-pull: -5px;
+  --note-tint: 14%; --chev-pull: -5px;
 
 
   /* The panel's corners: 28 card, 22 box inside a card, 36 sheet, 8 icon tile, and a full capsule for controls. */
@@ -147,45 +151,45 @@
 }
 
 :root[data-theme="light"] {
-  --background: #f2f2f7;
-  --foreground: #000000;
+  --background: #e9eaf1;
+  --tint: #4e528c;
+  --tile-gray: #7f8092;
+  --foreground: #16171b;
   --surface: #ffffff;
-  --surface-2: #f0f0f3;
-  --line: #e5e5ea;
-  --hint: #636367;
+  --surface-2: #f0f1f6;
+  --line: #e2e3ec;
+  --hint: #545564;
   --brand: #0071e3;
-  --brand-fg: #1757c4;
-  --ok: #007029;
-  --warn: #a84700;
-  --danger-base: #ac1022;
+  --brand-fg: #0057ae;
+  --ok: #006626;
+  --warn: #8f3f00;
+  --danger-base: #a30f20;
   --danger-solid: #d70015;
-  --switch-on: #34c759;
-  --track: #d1d1d6;
-  --bar-track: #e5e5ea;
-  --warn-solid: #ff9500;
-  --check-line: color-mix(in srgb, var(--fg) 30%, transparent);
-  --fill: #e5e5ea;
-  --ok-soft: rgba(52, 199, 89, 0.16);
-  --warn-soft: rgba(255, 149, 0, 0.16);
+  --track: #c6c8d6;
+  --bar-track: #dfe0ea;
+  --check-line: color-mix(in srgb, var(--tint) 30%, transparent);
+  --fill: #dfe0ea;
+  --ok-soft: rgba(48, 184, 84, 0.16);
+  --warn-soft: rgba(250, 138, 30, 0.16);
   --danger-soft: rgba(255, 56, 60, 0.12);
-  --pill-bg: rgba(0, 0, 0, 0.09); --seg-on: #ffffff;
+  --pill-bg: rgb(78 82 140 / 0.12); --seg-on: #ffffff;
   --accent-soft: rgba(0, 113, 227, 0.12);
   --accent-line: rgba(0, 113, 227, 0.4);
   --sel-bg: rgba(0, 113, 227, 0.1);
-  --sheet-bg: #f2f2f7;
+  --sheet-bg: #e9eaf1;
   --sheet-card: #ffffff;
-  --sheet-box: #f0f0f3;
-  --tile-orange: #f08300; --tile-green: #2fb350; --tile-violet: #6155f5;
-  --tile-red: #ff383c; --tile-cyan: #00a5cc; --tile-pink: #cb30e0;
+  --sheet-box: #f0f1f6;
   --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.2));
-  --glass-solid: #fdfdfe;
+  --glass-solid: #f7f7fb;
+  --glass-fg: #16171b;
   --toast-glass: rgb(253 253 254 / 0.8);
+  --menu-bg: #ffffff;
   --glass-blur: blur(8px) saturate(2) brightness(1.03);
   --sheet-head-blur: blur(14px) saturate(1.8);
   --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.9), 0 0.5px 0 rgb(0 0 0 / 0.08);
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.95), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.75), inset 0 0 6px rgb(255 255 255 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 2px 12px rgb(0 0 0 / 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
-  --note-tint: 9%;
+  --note-tint: 10%;
 }
 
 /* Tints of the (possibly custom) accent. Without color-mix the default blue's tints above stay. */
@@ -212,9 +216,9 @@
   *::-webkit-scrollbar { width: 8px; height: 8px; }
   *::-webkit-scrollbar-track { margin: var(--space-2); }
   *::-webkit-scrollbar-corner { background: transparent; }
-  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--control-radius); background: color-mix(in srgb, var(--hint) 40%, transparent) content-box; }
+  *::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: var(--control-radius); background: color-mix(in srgb, var(--tint) 40%, transparent) content-box; }
 }
-@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--hint) 40%, transparent) transparent; } }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--tint) 40%, transparent) transparent; } }
 .sheet-panel { scrollbar-width: none; }
 .sheet-panel::-webkit-scrollbar { display: none; }
 
@@ -268,6 +272,7 @@ svg { flex-shrink: 0; }
 /* ---------- header: the panel's phone header, floating glass shapes over the page ----------
    The header row paints nothing; each shape is its own glass: the title's capsule (the way back too, on a screen below
    a tab), and round buttons beside it. */
+.head-title, .head-btn, .tabbar, .pay-bar, .sheet-head { --fg: var(--glass-fg); color: var(--glass-fg); }
 .head-title, .head-btn, .tabbar, .pay-bar {
   border: 0; background: var(--glass-bg); box-shadow: var(--glass-shadow);
   -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
@@ -1145,8 +1150,8 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   animation: fade-in var(--motion-fast) var(--ease-out);
 }
 .toast > .toast-ico { flex: none; display: grid; place-items: center; width: var(--toast-ico); height: var(--toast-ico); border-radius: 50%; background: var(--tile-green); color: var(--on-solid); }
-.toast small { display: block; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; overflow-wrap: anywhere; }
-.toast.is-error { padding-inline: var(--space-2_5); background: var(--danger); color: var(--on-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.toast small { display: block; color: color-mix(in srgb, var(--fg) 85%, transparent); font-size: var(--fs-2); font-weight: 400; overflow-wrap: anywhere; }
+.toast.is-error { padding-inline: var(--space-2_5); background: var(--menu-bg); color: var(--danger); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

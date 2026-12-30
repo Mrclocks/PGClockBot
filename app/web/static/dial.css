@@ -53,7 +53,7 @@
 .job-stages[hidden] { display: none; }
 .ds .card.job-stages { display: grid; gap: var(--space-1_5); margin: 0; }
 .job-stages > div { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--fs-3); line-height: 1.5; color: var(--muted-fg); }
-.job-stages i { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--job-stage); height: var(--job-stage); border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 26%, transparent); color: var(--tile-fg); }
+.job-stages i { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--job-stage); height: var(--job-stage); border-radius: 50%; background: color-mix(in srgb, var(--tint) 26%, transparent); color: var(--tile-fg); }
 .job-stages svg { display: none; width: 13px; height: 13px; stroke-width: 3; }
 .job-stages [data-state="done"], .job-stages [data-state="now"] { color: var(--foreground); }
 .job-stages [data-state="done"] i { background: var(--tile-green); }

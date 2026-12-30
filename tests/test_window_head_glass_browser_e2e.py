@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import re
 import unittest
 
 from tests.test_ui_polish_browser_e2e import _launch, _Pages
@@ -44,7 +45,6 @@ APPROVED_GLASS = {
     "light": ("linear-gradient(rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.2))", "blur(8px) saturate(2) brightness(1.03)"),
     "dark": ("linear-gradient(rgba(72, 72, 80, 0.36), rgba(30, 30, 34, 0.38))", "blur(8px) saturate(2) brightness(0.85)"),
 }
-TITLE = {"light": (0, 0, 0), "dark": (255, 255, 255)}
 READABLE = 7
 
 
@@ -95,6 +95,8 @@ class WindowHeadGlassTests(unittest.TestCase):
         if ground:
             page.evaluate("(colour) => document.querySelectorAll('.ground').forEach((row) => { row.style.background = colour; })", ground)
         look = page.evaluate(LOOK, parts)
+        words = page.evaluate("(head) => getComputedStyle(document.querySelector(`${head} h2`)).color", parts[0])
+        look["title"] = [int(part) for part in re.findall(r"\d+", words)[:3]]
         page.wait_for_timeout(150)
         shot = "data:image/png;base64," + base64.b64encode(page.screenshot()).decode()
         return look, page.evaluate(PIXELS, [shot, look["at"]])
@@ -118,8 +120,8 @@ class WindowHeadGlassTests(unittest.TestCase):
         for path in ("/panel/light", "/panel/dark", "/mini/light", "/mini/dark"):
             for ground in ("rgb(0, 113, 227)", "rgb(255, 255, 255)"):
                 with self.subTest(path=path, ground=ground):
-                    _look, seen = self.look(path, ground=ground)
-                    self.assertGreater(_contrast(seen["head"], TITLE[path.rsplit("/", 1)[1]]), READABLE, seen)
+                    look, seen = self.look(path, ground=ground)
+                    self.assertGreater(_contrast(seen["head"], look["title"]), READABLE, seen)
 
     def test_the_header_and_the_bottom_bar_keep_the_approved_glass(self) -> None:
         for path in ("/panel/light", "/panel/dark", "/mini/light", "/mini/dark"):

@@ -11,7 +11,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="color-scheme" content="dark" id="meta-color-scheme" />
-  <meta name="theme-color" content="#000000" id="meta-theme-color" />
+  <meta name="theme-color" content="#16171b" id="meta-theme-color" />
   <link rel="manifest" href="/manifest.webmanifest" id="panel-manifest" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -43,7 +43,7 @@
       d.setAttribute("data-theme", theme);
       var meta = document.getElementById("meta-theme-color");
       var scheme = document.getElementById("meta-color-scheme");
-      if (meta) meta.setAttribute("content", theme === "light" ? "#f2f2f7" : "#000000");
+      if (meta) meta.setAttribute("content", theme === "light" ? "#e9eaf1" : "#16171b");
       if (scheme) scheme.setAttribute("content", theme === "light" ? "light" : "dark");
       /* The launch screen of the installed panel has the colour of its theme (app/services/pwa.py). */
       if (theme === "light") document.getElementById("panel-manifest").setAttribute("href", "/manifest.webmanifest?theme=light");
@@ -54,8 +54,8 @@
   {# Minimal FOUC guard only — hide the desk brand + set canvas colour if
      panel.css is late. No second drawer/shell model (that fought panel.css). #}
   <style id="panel-critical-boot">
-    html, body { margin: 0; background: #000000; }
-    html[data-theme="light"], html[data-theme="light"] body { background: #f2f2f7; }
+    html, body { margin: 0; background: #16171b; }
+    html[data-theme="light"], html[data-theme="light"] body { background: #e9eaf1; }
     @media (max-width: 900px) {
       .desk-only { display: none !important; }
     }

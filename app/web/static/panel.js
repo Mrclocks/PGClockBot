@@ -455,7 +455,7 @@ function readCsrfToken() {
         const dark = resolve(pref) === 'dark';
         const metaColor = document.getElementById('meta-theme-color');
         const metaScheme = document.getElementById('meta-color-scheme');
-        if (metaColor) metaColor.setAttribute('content', dark ? '#000000' : '#f2f2f7');
+        if (metaColor) metaColor.setAttribute('content', dark ? '#16171b' : '#e9eaf1');
         if (metaScheme) metaScheme.setAttribute('content', dark ? 'dark' : 'light');
         document.getElementById('panel-manifest')?.setAttribute('href', '/manifest.webmanifest' + (dark ? '' : '?theme=light'));
       }

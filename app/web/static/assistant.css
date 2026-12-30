@@ -71,7 +71,7 @@
 .asst-head-text { flex: 1 1 auto; min-width: 0; text-align: center; }
 .asst-head h2 { font-size: var(--fs-4); font-weight: 700; }
 .asst-head p { display: flex; align-items: center; justify-content: center; gap: var(--space-1); font-size: var(--fs-2); }
-.asst-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok-text); }
+.asst-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .asst-dot.is-off { background: var(--muted-fg); }
 .asst-round {
   display: grid;

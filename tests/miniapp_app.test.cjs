@@ -82,11 +82,11 @@ test("service times and usage read in Persian digits and calendar", async () => 
 
 test("Telegram's header, overscroll and bottom bar use the panel's page colour", async () => {
   const env = await boot({ routes: router() });
-  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "#000000", background: "#000000", bottomBar: "#000000" });
+  assert.deepEqual(env.context.Telegram.WebApp.colors, { header: "#16171b", background: "#16171b", bottomBar: "#16171b" });
   const tg = env.context.Telegram.WebApp;
   tg.colorScheme = "light";
   tg.events.themeChanged();
-  assert.deepEqual(tg.colors, { header: "#f2f2f7", background: "#f2f2f7", bottomBar: "#f2f2f7" });
+  assert.deepEqual(tg.colors, { header: "#e9eaf1", background: "#e9eaf1", bottomBar: "#e9eaf1" });
 });
 
 test("a Telegram app before Bot API 6.9 gets its own theme key instead of a colour", async () => {

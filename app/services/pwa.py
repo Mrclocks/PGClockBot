@@ -240,7 +240,7 @@ def build_manifest(cfg: dict[str, Any], theme: str = "dark") -> dict[str, Any]:
     short = (cfg.get("short_name") or name).strip() or name
     desc = (cfg.get("description") or DEFAULT_DESCRIPTION).strip() or DEFAULT_DESCRIPTION
     # The page's own colour in each theme (panel.css, --background): the launch screen does not flash.
-    launch_colour = "#f2f2f7" if theme == "light" else "#000000"
+    launch_colour = "#e9eaf1" if theme == "light" else "#16171b"
     return {
         "name": name,
         "short_name": short[:40],

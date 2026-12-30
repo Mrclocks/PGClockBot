@@ -68,7 +68,7 @@ class NoticeButtonToneTests(unittest.TestCase):
         for theme, brand in (("dark", ""), ("light", ""), ("dark", "purple")):
             colours = self._colours(theme, brand)
             capsule = colours["warn-btn"]
-            self.assertEqual(capsule["text"], "255,255,255" if theme == "dark" else "0,0,0")
+            self.assertEqual(capsule["text"], "247,247,250" if theme == "dark" else "22,23,27")
             self.assertNotIn(capsule["fill"], (colours["main"], colours["warn"]["fill"]))
             for button in ("warn-ok", "warn-warn", "warn-ghost", "err-btn", "ok-btn"):
                 with self.subTest(theme=theme, brand=brand, button=button):
