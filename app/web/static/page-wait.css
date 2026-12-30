@@ -1,0 +1,32 @@
+/* The grey places of the next page's cards (page-wait.js, DESIGN_SYSTEM.md §7-1). It covers the page, not the header, the
+   tabs that were pressed or the menu, and nothing under it moves. It is over the page and under the bars. */
+.page-wait { position: fixed; z-index: 51; bottom: 0; overflow: hidden; background: var(--background); }
+.page-wait[hidden] { display: none; }
+.page-wait-body { box-sizing: border-box; }
+.page-wait-tabs, .page-wait-search { height: var(--btn-h); margin-bottom: var(--section-gap); border-radius: var(--control-radius); background: var(--fill); }
+.page-wait-search { margin-bottom: var(--space-1_5); background: var(--bg-card); }
+.page-wait-title { display: flex; align-items: center; height: var(--space-2_5); margin-bottom: var(--space-1); padding-inline: var(--card-pad); }
+.page-wait-card { margin-bottom: var(--section-gap); border-radius: var(--radius); background: var(--bg-card); overflow: hidden; }
+.page-wait-row { position: relative; display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--fold-h); padding-inline: var(--card-pad); }
+.page-wait-row + .page-wait-row::before { content: ""; position: absolute; top: 0; inset-inline: var(--card-pad); border-top: 1px solid var(--line); }
+.page-wait-text { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-1_5); min-width: 0; }
+.page-wait-card .wait { flex: none; }
+.wait--name { width: 9em; }
+.wait--note { width: 13em; height: .6em; }
+.wait--end { width: 4em; }
+.page-wait-row:nth-child(even) .wait--name { width: 7em; }
+.page-wait-row:nth-child(3n) .wait--note { width: 10em; }
+.page-wait-figure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1_5); padding: var(--card-pad); }
+.page-wait-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--section-gap); margin-bottom: var(--section-gap); }
+.page-wait-figures > .page-wait-card { min-height: 100px; margin: 0; }
+.page-wait-chart { width: 100%; height: 120px; border-radius: var(--inner-radius); background: var(--wash-3); }
+.page-wait-chart.is-tall { height: 240px; }
+.page-wait-form { display: grid; gap: var(--space-2); padding: var(--card-pad); }
+.page-wait-field { display: grid; gap: var(--space-1); }
+.page-wait-box { height: var(--btn-h); border-radius: var(--control-radius); background: var(--fill); }
+@media (max-width: 900px) {
+  .page-wait-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* A form sent from a window that stays open fades there; the page behind it is not in sight. */
+html[data-page-sent] .ui-modal.open .ui-modal-panel { opacity: .6; cursor: progress; }

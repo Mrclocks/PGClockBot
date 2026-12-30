@@ -2,7 +2,7 @@
 {# Progressive widget fill — shell already passed server authz.
    Body URL re-runs the same Depends authz; shell permission does not grant body.
    redirect:manual avoids injecting login HTML into #home-dash / #pg-dash.
-   Widget loading stays inside the dashboard; #panel-nav-clock is navigation-only. #}
+   Widget loading stays inside the dashboard; #page-wait (page-wait.js) is for a page change only. #}
 {% set body_url = widgets_body_url or '/home/body' %}
 <noscript>
   <div class="flash warn home-update-banner">
@@ -34,10 +34,6 @@
     else document.documentElement.removeAttribute('data-panel-widgets-pending');
   }
 
-  function beginLoading() {
-    markPending(true);
-    document.dispatchEvent(new CustomEvent('panel-widgets-loading'));
-  }
   function finishLoading() {
     markPending(false);
     document.dispatchEvent(new CustomEvent('panel-widgets-ready', { detail: { id: '' } }));
@@ -94,7 +90,7 @@
   }
 
   function load() {
-    beginLoading();
+    markPending(true);
     Promise.resolve().then(function () {
       return PGClockPanelWidgetRequest.fetchBody(url, fetchOpts);
     }).then(function (htmlText) {

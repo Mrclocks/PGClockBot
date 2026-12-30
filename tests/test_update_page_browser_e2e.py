@@ -112,6 +112,20 @@ class UpdatePageScriptTests(unittest.TestCase):
             finally:
                 browser.close()
 
+    def test_what_is_new_stays_beside_a_running_update_on_a_desktop_only(self) -> None:
+        shown = "() => document.getElementById('upd-changelog').checkVisibility()"
+        with _browser() as (playwright, tmp):
+            browser, page = self._open(playwright, tmp)
+            try:
+                page.evaluate("() => document.querySelector('.ds.upd').setAttribute('data-show-ops', '1')")
+                seen = {}
+                for width in (390, 1280):
+                    page.set_viewport_size({"width": width, "height": 900})
+                    seen[width] = page.evaluate(shown)
+            finally:
+                browser.close()
+        self.assertEqual(seen, {390: False, 1280: True})
+
     def test_show_all_reveals_the_rest_of_the_notes(self) -> None:
         try:
             from playwright.sync_api import sync_playwright

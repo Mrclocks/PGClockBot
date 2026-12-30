@@ -74,6 +74,7 @@
   <link rel="stylesheet" href="/static/panel-ds.css?v={{ asset_v('panel-ds.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-look.css?v={{ asset_v('panel-look.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/panel-rows.css?v={{ asset_v('panel-rows.css') if asset_v is defined else app_version }}" />
+  <link rel="stylesheet" href="/static/page-wait.css?v={{ asset_v('page-wait.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/toast.css?v={{ asset_v('toast.css') if asset_v is defined else app_version }}" />
   <link rel="stylesheet" href="/static/upload-box.css?v={{ asset_v('upload-box.css') if asset_v is defined else app_version }}" />
   {% if assistant_button %}<link rel="stylesheet" href="/static/assistant-button.css?v={{ asset_v('assistant-button.css') if asset_v is defined else app_version }}" />{% endif %}
@@ -259,25 +260,19 @@
         {% block content %}{% endblock %}
       </div>
       {% include "_site_footer.html" %}
+      {# The next page while it is on its way (page-wait.js): it covers this one without moving it. #}
+      <div class="page-wait" id="page-wait" hidden aria-hidden="true"><div class="page-wait-body"></div></div>
+      <template id="page-wait-back"><span class="page-back">{{ icon('back') }}</span></template>
     </main>
   </div>
-  {# Navigation clock — fixed, no layout reflow; independent of deleted veil system #}
-  <div id="panel-nav-clock" class="panel-nav-clock" hidden aria-hidden="true" role="status">
-    <span class="panel-load-clock" aria-hidden="true">
-      <span class="panel-load-clock-face">
-        <span class="panel-load-clock-hand panel-load-clock-hour"></span>
-        <span class="panel-load-clock-hand panel-load-clock-minute"></span>
-        <span class="panel-load-clock-hub"></span>
-      </span>
-    </span>
-  </div>
   {% if staff is defined and staff %}
+  {% from "macros.html" import wait_lines %}
   <div class="ui-modal ds" id="modal-inbox" hidden>
     <div class="ui-modal-backdrop" data-modal-close></div>
     <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-inbox-title">
       {{ ds_modal_head('inbox', 'مرکز اقدام', 'modal-inbox-title', tone='neutral') }}
       <div id="inbox-modal-body" class="edit-modal-body" data-load-fragment>
-        <p class="muted">در حال بارگذاری…</p>
+        {{ wait_lines(4) }}
       </div>
     </div>
   </div>
@@ -358,6 +353,7 @@
   <script src="/static/psp-fields.js?v={{ asset_v('psp-fields.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/window-stack.js?v={{ asset_v('window-stack.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel.js?v={{ panel_script_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/page-wait.js?v={{ asset_v('page-wait.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/list-inputs.js?v={{ list_inputs_cache_key|default(app_version) }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/table-list.js?v={{ asset_v('table-list.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/row-card.js?v={{ asset_v('row-card.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>

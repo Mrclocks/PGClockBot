@@ -131,53 +131,6 @@ test('partial metrics are reported as unavailable instead of replacing the last 
   assert.equal(readBody, false);
 });
 
-test('widget reads never hold the navigation clock after pageshow', () => {
-  const listeners = { document: {}, window: {} };
-  const attributes = new Map([['data-panel-widgets-pending', '1']]);
-  const clock = { hidden: true, setAttribute() {}, offsetWidth: 0 };
-  const assigned = [];
-  const context = {
-    side: null, setOpen() {}, URL,
-    location: { origin: 'https://panel.test', href: 'https://panel.test/home', pathname: '/home', search: '' },
-    requestAnimationFrame: callback => callback(),
-    document: {
-      getElementById: () => clock,
-      documentElement: {
-        getAttribute: key => attributes.get(key),
-        setAttribute: (key, value) => attributes.set(key, value),
-        removeAttribute: key => attributes.delete(key),
-      },
-      addEventListener: (name, callback) => { listeners.document[name] = callback; },
-    },
-    window: {
-      location: { assign: url => assigned.push(url) },
-      addEventListener: (name, callback) => { listeners.window[name] = callback; },
-    },
-  };
-  const source = fs.readFileSync(path.join(__dirname, '../app/web/static/panel.js'), 'utf8');
-  const block = source.slice(source.indexOf('/* Lightweight nav clock'), source.indexOf('/* Permanent no-zoom'));
-  vm.runInNewContext(block.slice(block.indexOf('(function ()')), context);
-  listeners.document['panel-widgets-loading']();
-  assert.equal(clock.hidden, true);
-  let prevented = false;
-  listeners.document.click({
-    button: 0, preventDefault: () => { prevented = true; },
-    target: { closest: () => ({
-      target: '', href: 'https://panel.test/plans', hasAttribute: () => false,
-      getAttribute: key => key === 'href' ? '/plans' : null,
-    }) },
-  });
-  assert.equal(prevented, true);
-  assert.equal(clock.hidden, false);
-  assert.deepEqual(assigned, ['https://panel.test/plans']);
-  listeners.document['panel-widgets-ready']();
-  assert.equal(clock.hidden, false);
-  listeners.document['panel-widgets-loading']();
-  listeners.window.pageshow();
-  assert.equal(attributes.get('data-panel-widgets-pending'), '1');
-  assert.equal(clock.hidden, true);
-});
-
 test('failure messages tell the viewer which side failed', () => {
   const { api } = harness(async () => ({}));
   assert.equal(api.failureKind(new Error('widget-auth'), true), 'auth');

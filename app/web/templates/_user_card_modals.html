@@ -9,7 +9,7 @@
    - user_card_modals(return_page=page): the card, the edit window and the message form, once per page. ``page`` is a key of
      USER_CARD_PAGES (app/services/user_card.py); the routes only ever match it against that list. #}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import modal_title %}
+{% from "macros.html" import modal_title, wait_lines %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
 {% from "_edit_window.html" import edit_window %}
 {% macro user_card_link(user_id, name, page, title=false, context=none) -%}
@@ -46,7 +46,7 @@
       </div>
     </div>
     <div id="user-card-body" class="edit-modal-body" data-load-fragment>
-      <p class="muted">در حال بارگذاری…</p>
+      {{ wait_lines(4) }}
     </div>
   </div>
 </div>

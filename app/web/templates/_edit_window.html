@@ -4,7 +4,7 @@
    - edit_window_start(kind, person_id, ok, err): the page was opened with ``?edit=ID``: the window opens with it, and
      the page's message is shown inside. #}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import modal_title %}
+{% from "macros.html" import modal_title, wait_lines %}
 {% macro edit_window(kind, icon_name, title) %}
 <div class="ui-modal ds" id="modal-{{ kind }}-edit" hidden data-window-card data-modal-strip-keys="edit,ok,err,_">
   <div class="ui-modal-backdrop" data-modal-close-strip></div>
@@ -16,7 +16,7 @@
       </div>
     </div>
     <div id="{{ kind }}-edit-body" class="edit-modal-body" data-load-fragment>
-      <p class="muted">در حال بارگذاری…</p>
+      {{ wait_lines(4) }}
     </div>
   </div>
 </div>

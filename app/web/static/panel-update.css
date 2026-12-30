@@ -15,6 +15,9 @@
 .ds.upd[data-show-ops="1"]:not(:has(.upd-hero[data-tone="err"])) :is(.upd-busy-hide, #upd-migration-flash),
 .ds.upd[data-show-ops="0"] .upd-busy-only,
 .ds.upd:has(.upd-hero[data-tone="err"]) .upd-busy-only { display: none; }
+/* What is new is something to read while the update runs. On a desktop it has a column of its own and stays; on a phone
+   the stages take its place. */
+@media (max-width: 1099px) { .ds.upd[data-show-ops="1"]:not(:has(.upd-hero[data-tone="err"])) .upd-notes { display: none; } }
 
 
 .ds .hub-row.upd-note-row { align-items: flex-start; }

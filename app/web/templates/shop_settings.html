@@ -3,7 +3,7 @@
 {% from "_settings_hub.html" import settings_hub, settings_area_header %}
 {% from "_shop_settings_tabs.html" import shop_settings_tabs %}
 {% block title %}{{ settings_area.title if settings_area is defined else 'تنظیمات فروشگاه' }}{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% from "_paint_scripts.html" import settings_tab_scripts %}{{ settings_tab_scripts(tab|default(''), csp_nonce|default('')) }}{% endblock %}
+{% block head %}{% from "_paint_scripts.html" import settings_tab_scripts %}{{ settings_tab_scripts(tab|default(''), csp_nonce|default('')) }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% set is_hub = is_area_list|default(false) or not request.query_params.get('tab') %}
