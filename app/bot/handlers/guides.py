@@ -27,6 +27,7 @@ from app.services.connection_guides import (
 from app.services.formatting import format_message
 from app.services.guide_delivery import send_guide_album
 from app.services.guide_media import load_file_id_cache, media_to_send, remember_file_ids
+from app.services.service_link_repair import refresh_saved_link
 from app.services.service_scope import customer_may_use_service
 from app.services.users import current_shop_reseller_id, get_all_settings
 
@@ -243,6 +244,8 @@ async def guide_open_cb(
     if svc_id:
         svc = await session.get(UserService, svc_id)
         if await customer_may_use_service(session, svc, db_user.id, current_shop_reseller_id()):
+            if guide.get("deep_link"):
+                await refresh_saved_link(session, svc)
             sub_url = svc.subscription_url
     body = (guide.get("body") or "").strip() or "—"
     title = str(guide.get("title") or "آموزش")

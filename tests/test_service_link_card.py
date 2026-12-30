@@ -112,7 +112,7 @@ class SendLinkCardTests(unittest.IsolatedAsyncioTestCase):
 
 
 def _svc() -> SimpleNamespace:
-    return SimpleNamespace(id=7, subscription_url=SUB_URL, pg_username="ali")
+    return SimpleNamespace(id=7, subscription_url=SUB_URL, pg_username="ali", pg_user_id=None)
 
 
 class LinkScreenTests(unittest.IsolatedAsyncioTestCase):
