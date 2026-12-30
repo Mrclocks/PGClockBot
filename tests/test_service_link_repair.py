@@ -136,7 +136,7 @@ class LivePanel(FakePanel):
             raise self.info_error
         if token in self.dead or "*" in self.dead:
             raise PasarGuardError("not found", 404)
-        return {"status": "active"}
+        return {"status": "active", "expire": 0, "data_limit": 100, "used_traffic": 40}
 
 
 class RefreshSavedLinkTests(LinkFixture):
@@ -251,6 +251,42 @@ class HandOutTests(LinkFixture):
             with patch.object(service_link_repair, "get_pg", return_value=panel), patch.multiple(module, **patches):
                 await handler(callback, session, user)
         return callback
+
+    async def view(self, panel: LivePanel) -> tuple[str, AsyncMock]:
+        from app.bot.handlers import services
+
+        callback = MagicMock(data="svc:view:12", answer=AsyncMock(), message=MagicMock(), bot=MagicMock())
+        async with self.Session() as session:
+            user = await session.get(BotUser, 1)
+            with (
+                patch.object(service_link_repair, "get_pg", return_value=panel),
+                patch.object(services, "get_pg", return_value=panel),
+                patch.object(services, "safe_edit_text", AsyncMock()) as edit,
+                patch.object(services, "refresh_service_presence", AsyncMock(return_value=services.ABSENT)) as presence,
+            ):
+                await services.svc_view(callback, session, user)
+        return edit.await_args.args[1], presence
+
+    async def test_the_card_of_a_service_whose_link_was_revoked_opens_with_the_new_link(self) -> None:
+        panel = LivePanel(dead=("OLDTOKEN",))
+        text, presence = await self.view(panel)
+        self.assertNotIn("subscription_not_found", text)
+        self.assertEqual((await self._urls())[12], "https://old.example/sub/FRESH1")
+        self.assertEqual(panel.probes[-1], "FRESH1")
+        presence.assert_not_awaited()
+
+    async def test_the_card_of_a_removed_user_still_says_so_and_is_read_once(self) -> None:
+        from app.bot.handlers import services
+
+        panel = LivePanel(dead=("OLDTOKEN",), error=PasarGuardError("not found", 404))
+        text, _presence = await self.view(panel)
+        self.assertIn(services.STATUS_LABEL, text)
+        self.assertEqual(panel.probes, ["OLDTOKEN"])
+
+    async def test_a_working_card_makes_no_extra_panel_call(self) -> None:
+        panel = LivePanel()
+        await self.view(panel)
+        self.assertEqual((panel.reads, panel.probes), ([], ["OLDTOKEN"]))
 
     async def test_the_link_card_the_wireguard_files_and_the_guide_button(self) -> None:
         from app.bot.handlers import guides, services
