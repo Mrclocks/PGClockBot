@@ -115,8 +115,13 @@
 
 /* Fragment bodies (user card, user and reseller edit) sit 16 below the header like a form body, not against its line. */
 .ui-modal.ds .edit-modal-body { padding-top: var(--space-2); }
-/* A body loaded on open (ds_fragment_modal): its form brings its own 16; a bare line or message gets it here. */
-.ui-modal.ds .fragment-body > :is(p, .flash, .ds-note) { margin: var(--space-2) 0 0; }
+.ui-modal.ds .edit-modal-body > p:first-child { margin-top: 0; }
+/* One line between the title and the form: the same 16 above it as under it. */
+.ui-modal.ds .ui-modal-head + p.muted { margin: var(--space-2) 0 0; }
+/* A body with no form around it (a link, a ticket, a finished job) has the same 16. */
+.ui-modal.ds .ui-modal-panel > :is(.form-stack, .ticket-body), .ui-modal.ds .ui-modal-scroll > :is(.form-stack, .ticket-body) { padding-top: var(--space-2); }
+/* A body loaded on open (ds_fragment_modal): its form brings its own 16; a bare line, message or card gets it here. */
+.ui-modal.ds .fragment-body > :is(p, .flash, .ds-note, .edit-section:first-child) { margin: var(--space-2) 0 0; }
 
 /* Footer: pinned, same padding for one or two buttons. */
 .ui-modal.ds .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-sticky-save,

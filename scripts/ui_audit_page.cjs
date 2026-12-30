@@ -10,7 +10,7 @@ function measureLayout() {
   const CARD_ROW = 48;
   // A button at the foot of a card's box (card_row_act) is a button, not a row.
   const isCardRow = (el) => Boolean(el.closest('.card-rows')) && !el.closest('.card-row-act');
-  const CARD_GAP = 20, CARD_PAD = 16, ROW_GAP = 16, FOLD_ROW = 70;
+  const HEAD_GAP = 12, CARD_GAP = 20, CARD_PAD = 16, ROW_GAP = 16, FOLD_ROW = 70;
   const found = new Map();
   const rect = (el) => el.getBoundingClientRect();
   const css = (el) => getComputedStyle(el);
@@ -155,6 +155,13 @@ function measureLayout() {
   for (const row of all.filter((el) => el.matches('.settings-hub:not(.status-hub) a.hub-row'))) {
     if (!row.closest('.settings-hub').querySelector('.hub-value') && !row.querySelector('.hub-desc')?.textContent.trim()) add('NOTE', 'no line under the name', row);
   }
+
+  // What a window holds starts clear of the line under its title.
+  const head = windowOpen && all.find((el) => el.matches('.ui-modal-head'));
+  const under = head && all.filter((el) => !head.contains(el) && !el.contains(head) && el.closest('.ui-modal-panel')
+    && (ownText(el) || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(css(el).backgroundColor)) && rect(el).bottom > rect(head).bottom)
+    .sort((a, b) => rect(a).top - rect(b).top)[0];
+  if (under && rect(under).top - rect(head).bottom < HEAD_GAP) add('HEAD', `${(rect(under).top - rect(head).bottom).toFixed(0)}px under the title's line`, under);
 
   // The buttons at the bottom of a window stand on the same edges as its boxes.
   const foot = windowOpen && !windowOpen.matches('.ds-dialog') && all.find((el) => el.matches('.ds-foot-btns'));
