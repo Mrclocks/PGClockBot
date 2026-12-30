@@ -553,7 +553,7 @@ def register_bulk_pages(
             "disable": "کاربر غیرفعال شد",
             "enable": "کاربر فعال شد",
             "reset": "مصرف ریست شد",
-            "revoke": "ساب ابطال شد",
+            "revoke": "لینک عوض شد",
             "delete": "کاربر حذف شد",
         }
         return _bulk_result(

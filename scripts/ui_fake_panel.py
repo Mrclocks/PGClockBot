@@ -56,8 +56,10 @@ SHOP_USERS = [
     _user(904, "shop_fixed", "sara-tv", "disabled", 0, 0, None),
     _user(911, "shop_child", "child_user_1", "active", 2, 10, 25),
 ]
-# What the owner's account reads: a user of its own, made straight on the panel, and those of every shop.
-OWNER_USERS = [_user(921, "ui-regression", "clk_8f3a2", "active", 4, 40, 12), *SHOP_USERS]
+# What the owner's account reads: a user of its own, made straight on the panel, the newest one the bot sold (its
+# link gives the subscription address on the connection page), and those of every shop.
+OWNER_USERS = [_user(921, "ui-regression", "clk_8f3a2", "active", 4, 40, 12),
+               _user(592, "ui-regression", "trial_2", "active", 1, 5, 3), *SHOP_USERS]
 
 
 def _users_answer(users: list[dict[str, object]], path: str, status: str = "") -> tuple[int, object] | None:
