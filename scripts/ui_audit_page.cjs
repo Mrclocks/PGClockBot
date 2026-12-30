@@ -10,7 +10,7 @@ function measureLayout() {
   const CARD_ROW = 48;
   // A button at the foot of a card's box (card_row_act) is a button, not a row.
   const isCardRow = (el) => Boolean(el.closest('.card-rows')) && !el.closest('.card-row-act');
-  const CARD_GAP = 20, CARD_PAD = 16, ROW_GAP = 16, FOLD_ROW = 70;
+  const HEAD_GAP = 12, CARD_GAP = 20, CARD_PAD = 16, ROW_GAP = 16, FOLD_ROW = 70;
   const found = new Map();
   const rect = (el) => el.getBoundingClientRect();
   const css = (el) => getComputedStyle(el);
@@ -156,6 +156,13 @@ function measureLayout() {
     if (!row.closest('.settings-hub').querySelector('.hub-value') && !row.querySelector('.hub-desc')?.textContent.trim()) add('NOTE', 'no line under the name', row);
   }
 
+  // What a window holds starts clear of the line under its title.
+  const head = windowOpen && all.find((el) => el.matches('.ui-modal-head'));
+  const under = head && all.filter((el) => !head.contains(el) && !el.contains(head) && el.closest('.ui-modal-panel')
+    && (ownText(el) || !/^(rgba\(0, 0, 0, 0\)|transparent)$/.test(css(el).backgroundColor)) && rect(el).bottom > rect(head).bottom)
+    .sort((a, b) => rect(a).top - rect(b).top)[0];
+  if (under && rect(under).top - rect(head).bottom < HEAD_GAP) add('HEAD', `${(rect(under).top - rect(head).bottom).toFixed(0)}px under the title's line`, under);
+
   // The buttons at the bottom of a window stand on the same edges as its boxes.
   const foot = windowOpen && !windowOpen.matches('.ds-dialog') && all.find((el) => el.matches('.ds-foot-btns'));
   const body = foot && all.find((el) => el.matches('.ds-card, .fold-list') && !foot.contains(el));
@@ -194,7 +201,7 @@ function measureLayout() {
   }
 
   // «⋯» is for two actions or more: a single one has a place of its own on the page. Only a dangerous one may hide alone.
-  const menu = [...document.querySelectorAll('[data-page-more-rows] .btn:not(.page-settings-row)')].filter(shown);
+  const menu = [...document.querySelectorAll(':is([data-page-more-rows], [data-page-more-danger]) .btn:not(.page-settings-row)')].filter(shown);
   if (menu.length === 1 && !menu[0].matches('.btn-danger')) add('MENU', 'the only action behind «⋯»:', menu[0]);
 
   // A button that states no colour is black here and Safari's own blue on an iPhone. A rule in a layer loses to every
