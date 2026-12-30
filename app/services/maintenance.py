@@ -65,7 +65,7 @@ REPAIR_CONFIRM = ("نسخهٔ فعلی پنل دوباره از کانال آپ�
 RESTART_DELAY_SECONDS = 2.5
 RESTART_CONFIRM = ("پنل و ربات‌ها چند ثانیه قطع و دوباره روشن شوند؟ کاری که همین حالا در جریان است تمام نمی‌شود و "
                    "بعد از روشن شدن ادامه پیدا می‌کند.")
-RESYNC_CONFIRM = ("حجم و انقضای همهٔ سرویس‌ها دوباره از پاسارگارد خوانده شود؟ در پس‌زمینه انجام می‌شود و برای هر "
+RESYNC_CONFIRM = ("حجم، انقضا و آدرس لینک همهٔ سرویس‌ها دوباره از پاسارگارد خوانده شود؟ در پس‌زمینه انجام می‌شود و برای هر "
                   "صد سرویس یک درخواست به پنل می‌رود.")
 RECONNECT_CONCURRENCY = 4
 RECONNECT_CONFIRM = ("ربات همهٔ فروشگاه‌ها یکی‌یکی قطع و دوباره وصل شود؟ پیام‌های همین چند ثانیه بعد از وصل شدن "
@@ -221,10 +221,12 @@ def _resync_line() -> HealthItem:
     if resync_running() and run is not None:
         summary = f"در حال خواندن: {to_fa_digits(run.read)} سرویس"
         return HealthItem("resync", "همگام‌سازی با پنل", "connection", NEUTRAL, summary)
-    summary = "حجم و انقضای همهٔ سرویس‌ها دوباره از پاسارگارد"
+    summary = "حجم، انقضا و آدرس لینک همهٔ سرویس‌ها دوباره از پاسارگارد"
     tone = ""
     if run is not None and run.finished_at:
         summary = f"آخرین بار {to_fa_digits(run.synced)} سرویس به‌روز شد"
+        if run.links_moved:
+            summary += f"؛ آدرس {to_fa_digits(run.links_moved)} لینک عوض شد"
         if run.unread or run.failed_pages:
             summary += f"؛ {to_fa_digits(run.unread)} خوانده نشد"
             tone = WARN

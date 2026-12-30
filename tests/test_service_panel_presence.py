@@ -192,6 +192,19 @@ class QuotaCacheRefreshTests(PresenceFixture):
         self.assertIsNone(row.volume_exhausted_at)
         self.assertEqual(row.cleanup_volume_warn_stage, 0)
 
+    async def test_the_scan_moves_a_link_to_the_panels_new_address_and_keeps_its_token(self) -> None:
+        async with self.Session() as session:
+            await session.execute(
+                sa.update(UserService).where(UserService.pg_username.in_(["alive", "outage"]))
+                .values(subscription_url="https://old.example/sub/MINE")
+            )
+            await session.commit()
+        panel = self.panel()
+        panel.answers[11] = {"id": 11, "status": "active", "subscription_url": "https://sub.example:8443/x/FRESH"}
+        await self.scan(panel)
+        self.assertEqual((await self.row("alive")).subscription_url, "https://sub.example:8443/x/MINE")
+        self.assertEqual((await self.row("outage")).subscription_url, "https://old.example/sub/MINE")
+
     async def test_missing_unreadable_and_partial_answers_leave_the_cache_alone(self) -> None:
         await self.scan(self.panel())  # 11 answers without an expiry: not enough to trust
         for name in ("gone", "alive", "outage"):
