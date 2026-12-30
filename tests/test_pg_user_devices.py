@@ -82,6 +82,11 @@ class DeviceTests(PlatformAccountCase):
             with self.subTest(words=words), patch.object(self.panel, "get_user_templates_simple", read):
                 self.assertIn(words, (await self.get_page("/pg/users")).text)
 
+    async def test_the_template_window_is_not_blank_when_the_whole_panel_is_down(self) -> None:
+        down = AsyncMock(side_effect=PasarGuardError("down", status_code=503))
+        with patch("app.api.pg_user_pages.read_user_page", down):
+            self.assertIn("قالب‌ها از پاسارگارد خوانده نشد", (await self.get_page("/pg/users")).text)
+
     async def test_one_device_is_removed_with_a_reason_and_logged(self) -> None:
         self.assertIn("err", await self.post("/pg/users/7/devices/11/delete", {"reason": ""}))
         self.assertEqual(self.panel.removed(), [])

@@ -89,13 +89,16 @@ def _is_permission_refusal(result: object) -> bool:
     return isinstance(result, PasarGuardError) and result.status_code == 403
 
 
+TEMPLATES_UNREAD = "قالب‌ها از پاسارگارد خوانده نشد؛ صفحه را دوباره باز کنید."
+
+
 def _no_templates_text(answer: object) -> str:
     """Why the window that creates from a template has none to offer."""
     if _is_permission_refusal(answer):
         return "نقش پاسارگارد شما قالب‌ها را نمی‌بیند."
     if isinstance(answer, Exception):
         logger.warning("pg users: PasarGuard templates fetch failed", exc_info=answer)
-        return "قالب‌ها از پاسارگارد خوانده نشد؛ صفحه را دوباره باز کنید."
+        return TEMPLATES_UNREAD
     return "قالبی برای شما نیست؛ قالب در پاسارگارد ساخته می‌شود."
 
 
@@ -121,7 +124,7 @@ def register_pg_user_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
         templates: list[dict] = []
         groups: list[dict] = []
         groups_fetch_failed = False
-        no_templates_text = ""
+        no_templates_text = TEMPLATES_UNREAD
         require_template = must_use_template(staff)
         try:
             pg = await staff_pg_read_client(session, staff)
