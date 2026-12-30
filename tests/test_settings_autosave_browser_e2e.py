@@ -221,6 +221,30 @@ class SettingsAutosaveTests(RoutesHarness):
         self.assertEqual(got["seen"], [False, True, False])
         self.assertEqual(got["order"], DEFAULT_SETTINGS["menu_order"])
 
+    async def test_the_reset_of_a_page_is_a_red_button_of_the_header_menu(self) -> None:
+        def steps(page: Page) -> dict:
+            page.set_viewport_size({"width": 390, "height": 844})
+            page.locator(".page-more-btn").click()
+            page.wait_for_function("() => document.querySelector('#modal-page-more').getAnimations({ subtree: true }).every((one) => one.playState !== 'running')")
+            found = page.evaluate("""() => { const box = document.querySelector('#modal-page-more'), button = box.querySelector('.btn-danger');
+              const at = (el) => el.getBoundingClientRect(), text = document.createRange(); text.selectNodeContents(button);
+              const icon = at(button.querySelector('svg')), words = at(text), own = at(button);
+              const left = Math.min(icon.left, words.left) - own.left, right = own.right - Math.max(icon.right, words.right);
+              return { below: Math.round(own.top - at(box.querySelector('.ui-modal-head')).bottom), off: Math.abs(left - right),
+                left: Math.round(at(box.querySelector('.ui-modal-panel')).bottom - own.bottom),
+                painted: getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)',
+                rows: box.querySelector('[data-page-more-rows]').checkVisibility() }; }""")
+            page.keyboard.press("Escape")
+            page.set_viewport_size({"width": 1280, "height": 800})
+            page.wait_for_function("() => document.querySelector('#page-more .btn-danger')")
+            return found
+
+        got = await self.drive(steps, "/settings?tab=buttons")
+        self.assertEqual(got["below"], 16, "the button must not touch the line under the title")
+        self.assertLess(got["off"], 2, "its icon and name stand in the middle")
+        self.assertLess(got["left"], 40, "no empty room under a single button")
+        self.assertEqual((got["painted"], got["rows"]), (True, False))
+
     async def test_the_list_of_colours_names_the_shipped_one(self) -> None:
         def steps(page: Page) -> list[str]:
             page.locator(".ui-select:has([data-ui-select-name=s_btn_style_cancel], [name=s_btn_style_cancel]) .ui-select-toggle").click()

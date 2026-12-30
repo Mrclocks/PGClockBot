@@ -194,7 +194,7 @@ function measureLayout() {
   }
 
   // «⋯» is for two actions or more: a single one has a place of its own on the page. Only a dangerous one may hide alone.
-  const menu = [...document.querySelectorAll('[data-page-more-rows] .btn:not(.page-settings-row)')].filter(shown);
+  const menu = [...document.querySelectorAll(':is([data-page-more-rows], [data-page-more-danger]) .btn:not(.page-settings-row)')].filter(shown);
   if (menu.length === 1 && !menu[0].matches('.btn-danger')) add('MENU', 'the only action behind «⋯»:', menu[0]);
 
   // A button that states no colour is black here and Safari's own blue on an iPhone. A rule in a layer loses to every
