@@ -66,8 +66,8 @@ from app.services.service_plan_change import may_change_plan
 from app.services.service_scope import customer_may_use_service
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
-from app.services.service_link_repair import ensure_saved_link
-from app.services.service_live_info import fetch_live_service_info, with_stored_quota
+from app.services.service_link_repair import ensure_saved_link, refresh_saved_link
+from app.services.service_live_info import LINK_REFUSED_CODE, fetch_live_service_info, with_stored_quota
 from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
 from app.services.renewal_suggestion import renewal_suggestion
@@ -656,7 +656,9 @@ async def _open_service_card(
         return
     await ensure_saved_link(session, svc)
     info = await fetch_live_service_info(svc, client_factory=get_pg)
-    if info.get("error_code") == "subscription_not_found" and await _panel_user_is_gone(session, svc):
+    if info.get("error_code") == LINK_REFUSED_CODE and await refresh_saved_link(session, svc, info=info):
+        info = await fetch_live_service_info(svc, client_factory=get_pg)
+    if info.get("error_code") == LINK_REFUSED_CODE and await _panel_user_is_gone(session, svc):
         await _show_missing_service(callback, svc, ui)
         return
     if info.get("status") and "expire" in info:
@@ -733,7 +735,7 @@ async def svc_link(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
     await callback.answer()
-    await ensure_saved_link(session, svc)
+    await refresh_saved_link(session, svc)
     url = svc.subscription_url or ""
     back = link_card_markup(svc_id, ui)
     if url:
@@ -832,6 +834,7 @@ async def svc_wireguard(callback: CallbackQuery, session: AsyncSession, db_user:
     if not await customer_may_use_service(session, svc, db_user.id, current_shop_reseller_id()):
         await callback.answer(feedback.NOT_FOUND, show_alert=True)
         return
+    await refresh_saved_link(session, svc)
     fetched = await fetch_wireguard(
         absolutize_subscription_url(svc.subscription_url) or svc.subscription_url,
         username=svc.pg_username,

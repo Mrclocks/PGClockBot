@@ -118,7 +118,7 @@ class ResyncTests(ToolHarness):
         await self.seed_services()
         asked: list[list[int]] = []
 
-        async def infos(_pg, services):
+        async def infos(_pg, services, **_options):
             asked.append([int(s.id) for s in services])
             return [{"status": "active", "expire": EXPIRE_TS, "data_limit": 5 * 1024**3} for _ in services]
 
@@ -131,10 +131,30 @@ class ResyncTests(ToolHarness):
         self.assertIsNone(stored[14])
         self.assertEqual(await self.actions(), ["همگام‌سازی سرویس‌ها با پنل"])
 
+    async def test_links_at_an_old_address_move_and_the_page_counts_them(self) -> None:
+        await self.seed_services()
+        async with self.Session() as session:
+            for service_id, url in ((11, "https://old.example/sub/T11"), (12, "https://sub.example:2096/sub/T12")):
+                (await session.get(UserService, service_id)).subscription_url = url
+            await session.commit()
+
+        async def infos(_pg, services, *, with_links=False):
+            self.assertTrue(with_links)
+            return [{"status": "active", "expire": EXPIRE_TS, "data_limit": 1,
+                     "subscription_url": f"https://sub.example:2096/sub/fresh{s.id}"} for s in services]
+
+        run = await self.run_resync(infos)
+        self.assertEqual(run.links_moved, 1)
+        async with self.Session() as session:
+            urls = [(await session.get(UserService, i)).subscription_url for i in (11, 12, 13)]
+        self.assertEqual(urls, ["https://sub.example:2096/sub/T11", "https://sub.example:2096/sub/T12", None])
+        page = (await self.call(OWNER_SESSION, "GET", "/tools/maintenance")).text
+        self.assertIn("آدرس ۱ لینک عوض شد", page)
+
     async def test_a_failing_page_is_skipped_and_the_run_goes_on(self) -> None:
         await self.seed_services()
 
-        async def infos(_pg, services):
+        async def infos(_pg, services, **_options):
             if int(services[0].id) == 11:
                 raise TimeoutError("panel slow")
             return [None for _ in services]
@@ -147,7 +167,7 @@ class ResyncTests(ToolHarness):
         await self.seed_services()
         release = asyncio.Event()
 
-        async def infos(_pg, services):
+        async def infos(_pg, services, **_options):
             await release.wait()
             return [None for _ in services]
 

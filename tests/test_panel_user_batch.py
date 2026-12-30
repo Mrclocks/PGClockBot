@@ -163,3 +163,8 @@ class ClientRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.requests[0].url.path, "/api/users")
         self.assertEqual(query.get_list("ids"), ["7", "9"])
         self.assertEqual((query.get("limit"), query.get("offset")), ("2", "0"))
+        self.assertNotIn("load_sub", query)
+
+    async def test_links_are_asked_for_only_when_needed(self) -> None:
+        await self.client.list_users_by_ids([7], with_links=True)
+        self.assertEqual(self.requests[0].url.params.get("load_sub"), "true")
