@@ -1254,8 +1254,8 @@ class ServiceLinkReset(Base):
     """A customer's own change of a service's subscription link.
 
     ``pending`` -> ``done`` / ``failed``, or ``unknown`` when the panel's answer was lost; the job then
-    reads the panel and never revokes again. Only the SHA-256 of the old token is kept, to tell
-    whether the panel changed it. At most one open change per service (partial unique index).
+    asks the panel whether the old link still opens and never revokes again. Only the SHA-256 of the old
+    token is kept, as a record of which link was changed. At most one open change per service (partial unique index).
     """
 
     __tablename__ = "service_link_resets"

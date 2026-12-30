@@ -2,10 +2,11 @@
 
 The change is claimed in the database (one open change per service) and committed before the panel
 is called. When the panel answers, the new link is saved on the service. When its answer is lost,
-the change becomes ``unknown`` and is never revoked again: the panel user is read and the link is
-compared with the old token's hash. A changed link is saved and the change is done; a link still
-unchanged once the answer can no longer arrive means the revoke did not happen, and the change fails
-without counting against the customer's limit.
+the change becomes ``unknown`` and is never revoked again: the panel is asked whether the link saved
+before the change still opens. The panel makes another token on every read, so a different link proves
+nothing. A link the panel refuses while a fresh one opens was revoked: the fresh one is saved and the
+change is done. A link that still opens once the answer can no longer arrive means the revoke did not
+happen, and the change fails without counting against the customer's limit.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Protocol
 
 import httpx
 from sqlalchemy import func, or_, select, update
@@ -25,7 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, ServiceLinkReset, UserService
 from app.services.panel_identity import for_panel_user
-from app.services.pasarguard import PasarGuardError, extract_sub_token, get_pg, get_pg_for_reseller
+from app.services.pasarguard import PasarGuardError, extract_sub_token, get_pg, get_pg_for_reseller, is_pg_not_found
 from app.services.service_freeze import can_be_frozen, has_open_order, is_on_paid_plan, open_freeze
 from app.services.service_link_reset_settings import (
     COOLDOWN,
@@ -84,6 +85,18 @@ def _as_utc(moment: datetime) -> datetime:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=timezone.utc)
 
 
+class SavedLink(Protocol):
+    """A service row, or the columns of one, with the link saved on it."""
+
+    pg_username: str | None
+    subscription_url: str | None
+    subscription_token: str | None
+
+
+def _saved_token(service: SavedLink) -> str | None:
+    return (service.subscription_token or "").strip() or extract_sub_token(service.subscription_url)
+
+
 @dataclass(frozen=True, slots=True)
 class OpenReset:
     """The values of a change that the panel steps need; read once, so a rollback cannot expire them."""
@@ -93,14 +106,15 @@ class OpenReset:
     shop_id: int | None
     pg_user_id: int
     pg_username: str
-    old_token_hash: str = field(repr=False)
+    saved_url: str | None = field(repr=False)
+    saved_token: str | None = field(repr=False)
     status: str
     created_at: datetime
 
     @classmethod
-    def of(cls, row: ServiceLinkReset, pg_username: str | None) -> OpenReset:
-        return cls(int(row.id), row.service_id, row.shop_id, row.pg_user_id, pg_username or "",
-                   row.old_token_hash, row.status, _as_utc(row.created_at))
+    def of(cls, row: ServiceLinkReset, service: SavedLink) -> OpenReset:
+        return cls(int(row.id), row.service_id, row.shop_id, row.pg_user_id, service.pg_username or "",
+                   service.subscription_url, _saved_token(service), row.status, _as_utc(row.created_at))
 
 
 def token_hash(token: str) -> str:
@@ -186,7 +200,7 @@ async def _assert_within_limits(session: AsyncSession, service_id: int, policy: 
 
 
 def _current_token(service: UserService) -> str:
-    token = (service.subscription_token or "").strip() or extract_sub_token(service.subscription_url)
+    token = _saved_token(service)
     if not token:
         raise ValueError(NO_LINK)
     return token
@@ -208,7 +222,7 @@ async def _claim(
         )
         session.add(row)
         await session.flush()
-        claimed = OpenReset.of(row, service.pg_username)
+        claimed = OpenReset.of(row, service)
         await session.commit()
     except IntegrityError:
         await session.rollback()
@@ -290,16 +304,40 @@ async def start_link_reset(
     return await _revoke(session, row, pg, now)
 
 
+async def _is_refused(pg: Any, token: str, url: str | None) -> bool:
+    """True only for the panel's own 404; any other failure is raised, because it says nothing about the link."""
+    try:
+        await asyncio.wait_for(pg.subscription_info(token, subscription_url=url), timeout=PANEL_TIMEOUT_SECONDS)
+    except PasarGuardError as exc:
+        if is_pg_not_found(exc):
+            return True
+        raise
+    return False
+
+
+async def _was_revoked(pg: Any, row: OpenReset, fresh: PanelLink) -> bool:
+    """Whether the panel refuses the link saved before the change.
+
+    A 404 can also mean that this server does not serve subscriptions, so the fresh link has to open.
+    A link saved meanwhile by a renewal may open while the old one is dead; the change then fails, which
+    only lets the customer try again. The opposite answer would leave a leaked link open unnoticed.
+    """
+    if not row.saved_token or not await _is_refused(pg, row.saved_token, row.saved_url):
+        return False
+    return not await _is_refused(pg, fresh.token, fresh.url)
+
+
 async def resolve_open_reset(session: AsyncSession, row: OpenReset, pg: Any, *, now: datetime) -> str:
     """Find out what the panel did with an open change by reading it; never revokes. Returns the status."""
     expected = row.status
     try:
         link = await read_panel_link(pg, row.pg_user_id)
+        is_revoked = link is not None and await _was_revoked(pg, row, link)
     except PANEL_READ_ERRORS:
         logger.warning("link reset check failed service=%s; retried later", row.service_id, exc_info=True)
         await _settle(session, row, expected=expected, status=expected, now=now)
         return expected
-    if link is not None and token_hash(link.token) != row.old_token_hash:
+    if is_revoked:
         return STATUS_DONE if await _finish(session, row, link, expected=expected, now=now) else expected
     if now - row.created_at >= SETTLE_AFTER:
         await _settle(session, row, expected=expected, status=STATUS_FAILED, now=now)
@@ -311,14 +349,14 @@ async def resolve_open_reset(session: AsyncSession, row: OpenReset, pg: Any, *, 
 async def _due_resets(session: AsyncSession, now: datetime) -> list[OpenReset]:
     """Unknown changes, and pending ones whose request ended long ago (a crash after the claim)."""
     rows = await session.execute(
-        select(ServiceLinkReset, UserService.pg_username)
+        select(ServiceLinkReset, UserService.pg_username, UserService.subscription_url, UserService.subscription_token)
         .join(UserService, UserService.id == ServiceLinkReset.service_id)
         .where(
             ServiceLinkReset.status.in_(OPEN_STATUSES),
             or_(ServiceLinkReset.status == STATUS_UNKNOWN, ServiceLinkReset.created_at < now - SETTLE_AFTER),
         ).order_by(ServiceLinkReset.id).limit(JOB_BATCH)
     )
-    return [OpenReset.of(row, pg_username) for row, pg_username in rows]
+    return [OpenReset.of(row.ServiceLinkReset, row) for row in rows]
 
 
 async def process_open_link_resets(session: AsyncSession, *, now: datetime | None = None) -> int:

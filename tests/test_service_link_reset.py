@@ -41,6 +41,11 @@ class FakePanel:
         self.apply_when_lost = True
         self.refuse: int | None = None
         self.read_fails = False
+        # PasarGuard puts the time in the token: every read returns another link and the earlier ones still open.
+        self.token_per_read = False
+        self.reads = 0
+        self.refuses_all = False
+        self.info_error: Exception | None = None
 
     async def revoke_sub_by_id(self, user_id: int) -> dict:
         if self.refuse is not None:
@@ -56,7 +61,16 @@ class FakePanel:
         assert use_cache is False or reads_are_uncached()
         if self.read_fails and self.revoked:
             raise TimeoutError("panel down")
-        return {"id": user_id, "username": PANEL_NAMES[user_id], "subscription_url": self.current}
+        self.reads += 1
+        url = f"{self.current}-{self.reads}" if self.token_per_read else self.current
+        return {"id": user_id, "username": PANEL_NAMES[user_id], "subscription_url": url}
+
+    async def subscription_info(self, token: str, *, subscription_url: str | None = None) -> dict:
+        if self.info_error is not None:
+            raise self.info_error
+        if self.refuses_all or token.split("-")[0] != self.current.rsplit("/", 1)[1]:
+            raise PasarGuardError("Not Found", 404)
+        return {"status": "active"}
 
 
 class LinkResetHarness(unittest.IsolatedAsyncioTestCase):
@@ -180,6 +194,50 @@ class LinkResetTests(LinkResetHarness):
         self.assertEqual([r.status for r in await self.resets()], ["failed"])
         self.assertEqual(self.pg.revoked, [500])
         self.assertEqual((await self.service()).subscription_url, OLD_URL)
+
+    async def test_another_token_on_every_read_is_not_taken_for_a_revoke(self) -> None:
+        self.pg.token_per_read = self.pg.lose_answer = True
+        self.pg.apply_when_lost = False
+        self.assertEqual((await self.start()).status, "unknown")
+        await self.age_resets(6)
+        self.assertEqual(await self.run_job(), 0)
+        self.assertEqual([r.status for r in await self.resets()], ["failed"])
+        self.assertEqual((await self.service()).subscription_url, OLD_URL)
+        self.pg.lose_answer = False
+        self.assertEqual((await self.start()).status, "done")
+
+    async def test_a_revoke_whose_answer_was_lost_is_proven_by_the_dead_old_link(self) -> None:
+        self.pg.token_per_read = self.pg.lose_answer = True
+        self.assertEqual((await self.start()).status, "done")
+        self.assertTrue((await self.service()).subscription_url.startswith(NEW_URL))
+        self.assertEqual(self.pg.revoked, [500])
+
+    async def test_a_link_check_without_an_answer_keeps_the_change_open(self) -> None:
+        self.pg.token_per_read = self.pg.lose_answer = True
+        self.pg.info_error = PasarGuardError("bad gateway", 502)
+        self.assertEqual((await self.start()).status, "unknown")
+        await self.age_resets(30)
+        self.assertEqual(await self.run_job(), 0)
+        self.assertEqual([r.status for r in await self.resets()], ["unknown"])
+        self.pg.info_error = None
+        self.assertEqual(await self.run_job(), 1)
+
+    async def test_a_server_that_serves_no_subscriptions_proves_no_revoke(self) -> None:
+        self.pg.token_per_read = self.pg.lose_answer = self.pg.refuses_all = True
+        self.assertEqual((await self.start()).status, "unknown")
+        self.assertEqual((await self.service()).subscription_url, OLD_URL)
+
+    async def test_a_link_saved_by_a_renewal_meanwhile_is_not_taken_for_a_revoke(self) -> None:
+        self.pg.token_per_read = self.pg.lose_answer = True
+        self.pg.apply_when_lost = False
+        await self.start()
+        async with self.Session() as session:
+            service = await session.get(UserService, 10)
+            service.subscription_url, service.subscription_token = f"{OLD_URL}-9", "OLDTOKEN000-9"
+            await session.commit()
+        await self.age_resets(6)
+        await self.run_job()
+        self.assertEqual([r.status for r in await self.resets()], ["failed"])
 
     async def test_an_unreadable_panel_leaves_the_change_open_until_the_job_sees_the_new_link(self) -> None:
         self.pg.lose_answer, self.pg.read_fails = True, True
