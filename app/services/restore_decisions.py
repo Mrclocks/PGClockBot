@@ -65,6 +65,17 @@ async def run_review(session: AsyncSession, pg: Any) -> bool:
         return True
 
 
+async def ask_again_on_new_panel(*, old_address: str, new_address: str) -> None:
+    """Answers were about the panel the bot talked to until now; another address is looked at from the start."""
+    if old_address == new_address:
+        return
+    async with _turn:
+        review = read_review()
+        if review:
+            review.update(answered=[], begun=[], questions=[], panel_down=False)
+            save_review(review)
+
+
 async def end_review(session: AsyncSession) -> None:
     """The owner starts work with whatever is still open; what the live database knew is still put back."""
     async with _turn:
