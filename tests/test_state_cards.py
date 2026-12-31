@@ -155,6 +155,8 @@ def test_restore_review_says_what_it_waits_for() -> None:
     assert silent.tone == "err"
     waiting = restore_review_card({"questions": [{}, {}], "panel_down": True})
     assert (waiting.tone, waiting.value) == ("warn", "۲ مورد منتظر شماست")
+    other_panel = restore_review_card({"questions": [{"kind": "panel"}]})
+    assert (other_panel.tone, other_panel.value) == ("err", "پنل قبلی نیست")
 
 
 if __name__ == "__main__":
