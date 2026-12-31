@@ -2049,7 +2049,7 @@ async def start_method_payment(
         user_id=user_id,
         amount=order.amount,
         method=method,
-        verifier_destination=destination_for_verifier(order.reseller_id, destination)
+        verifier_destination=await destination_for_verifier(session, order.reseller_id, destination)
         if method == PaymentMethod.CARD.value else None,
         status=PaymentStatus.PENDING.value,
     )

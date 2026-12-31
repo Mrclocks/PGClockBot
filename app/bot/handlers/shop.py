@@ -2274,7 +2274,7 @@ async def pay_card_cb(
     if not card:
         await callback.answer("این کارت دیگر فعال نیست", show_alert=True)
         return
-    if on(ui.get("pay_card_auto_enabled")) and not is_delegated(order.reseller_id):
+    if on(ui.get("pay_card_auto_enabled")) and not await is_delegated(session, order.reseller_id):
         secret = str(ui.get("card_auto_webhook_secret") or "").strip()
         if not secret or len(secret) < 16:
             await callback.answer(

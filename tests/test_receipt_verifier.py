@@ -18,12 +18,13 @@ from sqlalchemy import inspect, text
 
 from app.db.models import Order, Payment
 from app.services import receipt_verifier as verifier
+from app.services import receipt_verifier_config as config
 from app.services import receipts
 from app.services.approval_rule import ApprovalLimits
 from app.services.receipt_risk import ReceiptRisk
 from app.services.orders import start_card_payment
 from tests.test_payment_claims import PaymentClaimCase
-from tests.postgres_support import scoped_sync_engine
+from tests.postgres_support import PostgresTestCase, scoped_sync_engine
 from tests.test_scheduled_approval import ApprovalTestCase
 
 CARD = "1234567890123456"
@@ -32,16 +33,15 @@ RISK = ReceiptRisk("low", ())
 PHOTO = verifier.Evidence(None, b"photo", False, RISK, ApprovalLimits(100000, False))
 
 
-class ContractTests(unittest.IsolatedAsyncioTestCase):
+class ContractTests(PostgresTestCase):
     @patch.dict(os.environ, ENV)
     async def test_only_a_matching_strict_reply_can_decide(self) -> None:
-        endpoint = verifier.endpoint_for(None)
-        self.assertIsNotNone(endpoint)
-        self.assertIsNone(verifier.endpoint_for(17))
-        self.assertIsNone(verifier.destination_for_verifier(17, CARD))
-        for decision, key, expected in [
-            ("approve", "id", "approve"), ("reject", "id", "reject"), ("approve", "other", "review"),
-        ]:
+        async with self.Session() as session:
+            endpoint = (await config.route_of(session, None)).endpoint
+            self.assertIsNotNone(endpoint)
+            self.assertIsNone(await config.route_of(session, 17))
+            self.assertIsNone(await verifier.destination_for_verifier(session, 17, CARD))
+        for decision, key, expected in [("approve", "id", "approve"), ("reject", "id", "reject"), ("approve", "other", None)]:
             def respond(request: httpx.Request) -> httpx.Response:
                 self.assertEqual(request.headers["idempotency-key"], "id")
                 self.assertEqual(request.headers["authorization"], "Bearer " + "x" * 40)
@@ -49,14 +49,19 @@ class ContractTests(unittest.IsolatedAsyncioTestCase):
                 return httpx.Response(200, stream=httpx.ByteStream(body))
 
             async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-                self.assertEqual(await verifier.request_verdict(client, endpoint, {"receipt_id": "id"}), expected)
+                if expected:
+                    self.assertEqual(await verifier.request_verdict(client, endpoint, {"receipt_id": "id"}), expected)
+                else:
+                    with self.assertRaises(verifier.UnusableReply):
+                        await verifier.request_verdict(client, endpoint, {"receipt_id": "id"})
 
     @patch.dict(os.environ, ENV)
-    def test_incomplete_configuration_reserves_manual_review(self) -> None:
+    async def test_incomplete_configuration_reserves_manual_review(self) -> None:
         os.environ["RECEIPT_VERIFIER_MAIN_URL"] = "http://example.invalid"
-        self.assertIsNone(verifier.endpoint_for(None))
-        self.assertIsNotNone(verifier.destination_for_verifier(None, ""))
-        self.assertNotEqual(verifier.destination_for_verifier(None, CARD), CARD)
+        async with self.Session() as session:
+            self.assertIsNone((await config.route_of(session, None)).endpoint)
+            self.assertIsNotNone(await verifier.destination_for_verifier(session, None, ""))
+            self.assertNotEqual(await verifier.destination_for_verifier(session, None, CARD), CARD)
 
 
 @patch.dict(os.environ, ENV)
@@ -65,7 +70,7 @@ class VerificationTests(ApprovalTestCase):
         async with self.Session() as session:
             user = await self._user(session)
             payment = await self._receipt(session, user=user)
-            payment.verifier_destination = verifier.destination_for_verifier(None, CARD)
+            payment.verifier_destination = await verifier.destination_for_verifier(session, None, CARD)
             await self._receipt(session, user=user, order_status="delivered")
             await self._receipt(session, user=user, shop=self.shop_a.id, order_status="delivered")
             await self._receipt(session, order_status="delivered")
@@ -91,7 +96,7 @@ class VerificationTests(ApprovalTestCase):
             order.user_id = (await self._user(session)).id
             with patch.object(verifier, "request_verdict", AsyncMock()) as post:
                 for payment in (wrong_shop, wrong_user):
-                    payment.verifier_destination = verifier.destination_for_verifier(None, CARD)
+                    payment.verifier_destination = await verifier.destination_for_verifier(session, None, CARD)
                     await session.commit()
                     self.assertEqual(await verifier.verify_photo(session, payment, PHOTO), "review")
                 post.assert_not_awaited()
@@ -99,7 +104,7 @@ class VerificationTests(ApprovalTestCase):
     async def test_staff_wins_during_request(self) -> None:
         async with self.Session() as session:
             payment = await self._receipt(session)
-            payment.verifier_destination = verifier.destination_for_verifier(None, CARD)
+            payment.verifier_destination = await verifier.destination_for_verifier(session, None, CARD)
             await session.commit()
 
             async def decide(*args: object) -> str:
@@ -117,7 +122,7 @@ class VerificationTests(ApprovalTestCase):
     async def test_review_and_network_failure_never_fall_through_to_local_approval(self) -> None:
         async with self.Session() as session:
             payment = await self._receipt(session)
-            payment.verifier_destination = verifier.destination_for_verifier(None, CARD)
+            payment.verifier_destination = await verifier.destination_for_verifier(session, None, CARD)
             await session.commit()
             with (
                 patch.object(verifier, "request_verdict", AsyncMock(side_effect=["review", TimeoutError(), ValueError()])),
@@ -137,7 +142,7 @@ class VerificationTests(ApprovalTestCase):
     async def test_decisions_use_existing_handlers_and_respect_holds(self) -> None:
         async with self.Session() as session:
             payment = await self._receipt(session)
-            payment.verifier_destination = verifier.destination_for_verifier(None, CARD)
+            payment.verifier_destination = await verifier.destination_for_verifier(session, None, CARD)
             await session.commit()
             with (
                 patch.object(verifier, "request_verdict", AsyncMock(side_effect=["approve", "approve", "reject"])),

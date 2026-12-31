@@ -21,7 +21,6 @@ from app.bot.handlers import shop as shop_handlers
 from app.db.models import Payment
 from app.services import notifications, receipts
 from app.services import receipt_verifier as verifier
-from app.services.approval_rule import ApprovalLimits
 from app.services.orders import start_card_payment
 from app.services.verifier_handoff import HANDOFF_AFTER, hand_over_unfinished, unfinished_reviews
 from tests.postgres_support import scoped_sync_engine
@@ -193,17 +192,17 @@ class BusyVerifierTests(unittest.IsolatedAsyncioTestCase):
             await release.wait()
             return "approve"
 
-        def call(shop_id: int | None) -> asyncio.Task[str]:
-            evidence = verifier.Evidence(shop_id, b"photo", False, None, ApprovalLimits(0, False))
-            return asyncio.create_task(verifier._call(endpoint, {"payment_id": 1, "receipt_id": "id"}, evidence))
+        def call(shop_id: int | None) -> asyncio.Task[verifier.Reply]:
+            payload = {"payment_id": 1, "receipt_id": "id"}
+            return asyncio.create_task(verifier._call(endpoint, payload, b"photo", shop_id=shop_id))
 
         with patch.object(verifier, "request_verdict", slow):
             running = [call(None) for _ in range(verifier.MAX_CALLS_PER_SHOP)]
             await asyncio.sleep(0)
-            self.assertEqual(await asyncio.wait_for(call(None), 2), "review")
+            self.assertEqual((await asyncio.wait_for(call(None), 2)).decision, "review")
             other_shop = call(17)
             release.set()
-            self.assertEqual(set(await asyncio.gather(*running, other_shop)), {"approve"})
+            self.assertEqual({reply.decision for reply in await asyncio.gather(*running, other_shop)}, {"approve"})
         self.assertFalse(verifier._running_calls)
 
 
@@ -211,6 +210,7 @@ class CheckoutTests(unittest.IsolatedAsyncioTestCase):
     async def _tap(self) -> AsyncMock:
         callback = MagicMock(data="pay:card:7", answer=AsyncMock())
         session = MagicMock()
+        session.scalar = AsyncMock(return_value=None)
         session.get = AsyncMock(return_value=SimpleNamespace(id=7, user_id=1, reseller_id=None, amount=50000))
         start = AsyncMock(return_value=SimpleNamespace(id=99, verifier_destination="encrypted"))
         ui = {"pay_card_enabled": "1", "card_number": CARD, "pay_card_auto_enabled": "1", "card_auto_webhook_secret": ""}

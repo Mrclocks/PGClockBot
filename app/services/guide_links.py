@@ -24,6 +24,7 @@ _PATHS: dict[str, str] = {
     "/deposits": "deposits",
     "/trust": "trust",
     "/receipt-reasons": "trust",
+    "/receipt-verifier": "finance",
     "/store": "store",
     "/plans": "plans",
     "/trial-users": "trial-users",

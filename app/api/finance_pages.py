@@ -41,6 +41,7 @@ from app.services import customer_trust as trust
 from app.services.panel_sidebar_counts import refresh_work_counts
 from app.services.order_search import order_list_query, payment_search_clause
 from app.services.payment_voids import list_voids
+from app.services.platform_identity import is_explicit_owner_staff
 from app.services.payment_receipts import MAX_EXTRA_RECEIPTS, photo_counts, receipt_file_id
 from app.services.receipt_matching import receipt_matches_for_page
 from app.services.receipt_texts import texts_of_payments
@@ -193,6 +194,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
             "can_orders": can_orders,
             "can_payments": can_payments,
             "can_finance_settings": can_finance_settings,
+            "can_receipt_verifier": staff.get("role") == "admin" and is_explicit_owner_staff(staff),
             "can_receipt_reasons": can_finance_settings and _has_shop(staff),
             "can_view_trust": can_view_trust,
             "can_use_deposits": can_use_deposits,

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon as btn_icon %}
+{% from "macros.html" import page_header, act_label, empty_state, error_flash %}
+{% from "_ds.html" import ds_switch, ds_foot, ds_modal_head, item_row, item_table %}
+
+{# Add / edit form of one shop's service. ``key`` is the shop's or 'new'; after a refused save ``reopen`` holds what was typed.
+   The saved token is never sent to the page. #}
+{% macro verifier_modal(key, title, url='', is_enabled=false) %}
+{% set mid = 'modal-verifier-' ~ key %}
+{% set is_open = reopen and reopen.key == key %}
+{% if is_open %}{% set url = reopen.url %}{% set is_enabled = reopen.is_enabled %}{% endif %}
+<div class="ui-modal ds{% if is_open %} open{% endif %}" id="{{ mid }}"{% if not is_open %} hidden{% endif %}>
+  <div class="ui-modal-backdrop" data-modal-close></div>
+  <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="{{ mid }}-title">
+    {{ ds_modal_head('shield', title, mid ~ '-title') }}
+    <form method="post" action="/receipt-verifier/{{ key }}" class="form-stack ds-body" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if is_open and flash_err %}{{ error_flash(flash_err, 'alert') }}{% endif %}
+      <div class="ds-card">
+        {% if key == 'new' %}
+        <label class="form-field">فروشگاه
+          <select name="shop" class="select-block" required>
+            {% for shop_key, label in shops %}<option value="{{ shop_key }}"{% if is_open and reopen.shop == shop_key %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endif %}
+        <label class="form-field">آدرس سرویس
+          <input name="url" dir="ltr" required maxlength="{{ url_max }}" inputmode="url" autocapitalize="off" spellcheck="false" value="{{ url }}" placeholder="https://verifier.example.com/receipts">
+        </label>
+        <label class="form-field">رمز سرویس
+          <input name="token" type="password" dir="ltr" minlength="{{ token_min }}" maxlength="{{ token_max }}" autocomplete="new-password" autocapitalize="off" spellcheck="false"{% if key == 'new' %} required{% endif %}>
+          <small class="muted">{% if key == 'new' %}دست‌کم {{ token_min | num }} نویسه. رمزنگاری می‌شود و دیگر نمایش داده نمی‌شود.{% else %}رمز ذخیره شده است. فقط برای عوض کردنش پر کنید.{% endif %}</small>
+        </label>
+      </div>
+      <div class="ds-card"><div class="ds-rows">{{ ds_switch('is_enabled', 'روشن', 'رسید سفارش‌های تازه به این سرویس برود', is_enabled, id=mid ~ '-enabled') }}</div></div>
+      {{ ds_foot('ثبت سرویس' if key == 'new' else 'ذخیره') }}
+    </form>
+  </div>
+</div>
+{% endmacro %}
+
+{% block title %}سرویس بررسی رسید{% endblock %}
+{% block content %}
+<div class="ds">
+{% call(slot) page_header('shield', 'سرویس بررسی رسید', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
+  {%- if slot == 'primary' and shops and verifiers %}
+  <button type="button" class="btn" data-modal-open="modal-verifier-new">{{ act_label('سرویس جدید') }}</button>
+  {%- endif %}
+{% endcall %}
+
+<div class="ds-note" data-tone="warn">{{ btn_icon('info') }}<span>عکس رسید و شمارهٔ کامل کارت مقصد برای سرویس می‌رود و جوابش می‌تواند سفارش را تأیید یا رد کند. فقط سرویس مورد اعتماد را وصل کنید.</span></div>
+{% if server_shops %}
+<div class="ds-note">{{ btn_icon('info') }}<span>این فروشگاه‌ها از متغیرهای سرور تنظیم شده‌اند: {{ server_shops | join('، ') }}. سرویسی که اینجا ثبت کنید جای آن را می‌گیرد.</span></div>
+{% endif %}
+
+{% if verifiers %}
+{% call item_table(['فروشگاه', 'سرویس', 'آخرین تماس', 'وضعیت'], (verifiers | length | fa) ~ ' سرویس') %}
+  {% for v in verifiers %}
+  {% set last %}{% if v.last_outcome_at %}{{ v.last_outcome_at | moment }}{% endif %}{% endset %}
+  {% set address %}{% if v.problem %}<span class="badge danger">{{ v.problem }}</span> {% endif %}<bdi dir="ltr">{{ v.host }}</bdi>{% endset %}
+  {% call item_row('modal-verifier-' ~ v.key, v.shop_label, address, last, v.is_enabled) %}
+    <form method="post" action="/receipt-verifier/{{ v.key }}/test">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-sm btn-ghost">{{ btn_icon('refresh', 'btn-ico') }}تست اتصال</button>
+    </form>
+    <form method="post" action="/receipt-verifier/{{ v.key }}/{{ 'off' if v.is_enabled else 'on' }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-sm btn-ghost">{{ btn_icon('power', 'btn-ico') }}{{ 'خاموش کردن' if v.is_enabled else 'روشن کردن' }}</button>
+    </form>
+    <form method="post" action="/receipt-verifier/{{ v.key }}/remove" data-confirm="سرویس «{{ v.shop_label }}» حذف شود؟ رسیدهای بازی که به آن سپرده شده‌اند به ادمین می‌رسند." data-confirm-title="حذف سرویس" data-confirm-danger="1" data-confirm-label="حذف">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button type="submit" class="btn btn-sm btn-danger">{{ btn_icon('trash', 'btn-ico') }}حذف</button>
+    </form>
+  {% endcall %}
+  {% endfor %}
+{% endcall %}
+{% else %}
+<div class="card">{{ empty_state('سرویسی وصل نیست', 'shield', action_label='سرویس جدید' if shops else none, action_modal='modal-verifier-new', hint='رسیدها را خودتان یا تأیید خودکار بررسی می‌کند.') }}</div>
+{% endif %}
+</div>
+
+{% if shops %}{{ verifier_modal('new', 'سرویس جدید') }}{% endif %}
+{% for v in verifiers %}{{ verifier_modal(v.key, v.shop_label, v.url, v.is_enabled) }}{% endfor %}
+{% endblock %}

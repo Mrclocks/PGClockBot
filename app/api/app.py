@@ -1606,6 +1606,9 @@ def create_api_app(lifespan=None) -> FastAPI:
     from app.api.receipt_reason_pages import register_receipt_reason_pages
 
     register_receipt_reason_pages(app, render=render, require_perm=require_perm, get_db=get_db)
+    from app.api.receipt_verifier_pages import register_receipt_verifier_pages
+
+    register_receipt_verifier_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.trust_pages import register_trust_pages
 
     register_trust_pages(app, render=render, require_perm=require_perm, get_db=get_db)
