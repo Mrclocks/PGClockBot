@@ -13,6 +13,7 @@ from trial_users_support import NOW, OWNER, TrialUsersTestCase, shop_staff
 
 from app.api.trial_users_pages import register_trial_users_pages
 from app.db.models import MarketingPreference, UserService
+from app.services.users import get_all_settings
 from app.services.marketing_nav import TRIAL_USERS, marketing_sections
 from app.services.trial_users import normalize_filter, trial_state, trial_summary
 
@@ -135,6 +136,7 @@ class ListBehaviourTests(TrialUsersTestCase):
                 await self._buy(session, user)
             await session.commit()
             counts: list[int] = []
+            await get_all_settings(session)  # kept in a cache; only the page's own queries count
             for limit in (2, 30):
                 statements: list[str] = []
                 listener = lambda *args: statements.append(args[2])  # noqa: E731 - test shorthand

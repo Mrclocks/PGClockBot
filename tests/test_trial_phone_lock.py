@@ -73,12 +73,12 @@ class SamePhoneTests(TrialLockTestCase):
             with patch("app.services.users.current_shop_reseller_id", return_value=None):
                 await create_order(
                     session, user_id=first.id, plan_id=plan.id,
-                    trial_phone_hash=_hash("+98 912 123 4567"), trial_telegram_id=first.telegram_id,
+                    trial_phone_hash=_hash("+98 912 123 4567"),
                 )
                 with self.assertRaisesRegex(ValueError, "قبلاً"):
                     await create_order(
                         session, user_id=second.id, plan_id=plan.id,
-                        trial_phone_hash=_hash("09121234567"), trial_telegram_id=second.telegram_id,
+                        trial_phone_hash=_hash("09121234567"),
                     )
 
 
@@ -128,7 +128,7 @@ class TrialButtonTests(TrialLockTestCase):
     async def test_a_verified_number_skips_the_contact_prompt(self) -> None:
         complete, callback, state = await self._tap({"trial_require_contact": "1"}, verified_hash="v" * 64)
         kwargs = complete.await_args.kwargs
-        self.assertEqual((kwargs["trial_phone_hash"], kwargs["trial_telegram_id"]), ("v" * 64, 33))
+        self.assertEqual(kwargs["trial_phone_hash"], "v" * 64)
         callback.message.answer.assert_not_awaited()
         state.set_state.assert_not_awaited()
 

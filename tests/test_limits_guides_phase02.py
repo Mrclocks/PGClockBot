@@ -112,7 +112,6 @@ class LimitsGuidesPhase02Tests(unittest.IsolatedAsyncioTestCase):
                     user_id=user_a.id,
                     plan_id=plan.id,
                     trial_phone_hash=phone_hash,
-                    trial_telegram_id=int(user_a.telegram_id),
                 )
                 with self.assertRaises(ValueError) as ctx:
                     await create_order(
@@ -120,7 +119,6 @@ class LimitsGuidesPhase02Tests(unittest.IsolatedAsyncioTestCase):
                         user_id=user_b.id,
                         plan_id=plan.id,
                         trial_phone_hash=phone_hash,
-                        trial_telegram_id=int(user_b.telegram_id),
                     )
                 self.assertIn("قبلاً", str(ctx.exception))
 
