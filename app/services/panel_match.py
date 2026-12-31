@@ -36,6 +36,8 @@ CONFIRM_LIMIT = 20
 CONFIRM_CONCURRENCY = 5
 READ_TIMEOUT_SECONDS = 20.0
 NOT_FOUND, FORBIDDEN = 404, 403
+# Answers of a panel that has no page for the signed-in admin, or keeps it from this login.
+NO_OWN_ACCOUNT = frozenset({FORBIDDEN, NOT_FOUND, 405})
 
 
 class PanelUnreadable(RuntimeError):
@@ -71,9 +73,15 @@ async def _sample(session: AsyncSession, *, platform_only: bool) -> dict[int, st
     return found
 
 
-async def _signs_in_as_owner(pg: Any) -> bool:
-    """A panel admin that is not the owner is told «not found» about other admins' users."""
-    _features, _role, is_owner = acl_from_admin_payload(await pg.get_current_admin())
+async def signs_in_as_owner(pg: Any) -> bool:
+    """A panel admin that is not the owner is told «not found» about other admins' users, groups and templates."""
+    try:
+        admin = await pg.get_current_admin()
+    except PasarGuardError as exc:
+        if exc.status_code in NO_OWN_ACCOUNT:
+            return False
+        raise
+    _features, _role, is_owner = acl_from_admin_payload(admin)
     return is_owner
 
 
@@ -127,7 +135,7 @@ async def match_panel(session: AsyncSession, pg: Any) -> PanelMatch:
     """
     try:
         with uncached_reads():
-            is_owner = await asyncio.wait_for(_signs_in_as_owner(pg), READ_TIMEOUT_SECONDS)
+            is_owner = await asyncio.wait_for(signs_in_as_owner(pg), READ_TIMEOUT_SECONDS)
             wanted = await _sample(session, platform_only=not is_owner)
             # No transaction stays open while the panel answers.
             await session.commit()

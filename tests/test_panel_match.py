@@ -107,6 +107,14 @@ class PanelMatchTests(PostgresTestCase):
         assert (await self.match(FakePanel({}, is_owner=False))).checked == 0
         assert (await self.match(FakePanel({}))).is_other_panel
 
+    async def test_a_panel_that_does_not_describe_its_admin_is_still_compared(self) -> None:
+        await self.add(3)
+        await self.add(2, start=10, shop_id=SHOP)
+        panel = FakePanel({})
+        panel.error = PasarGuardError("not found", 404)
+        match = await self.match(panel)
+        assert match == PanelMatch(checked=3, found=0) and match.is_other_panel
+
     async def test_a_silent_panel_says_nothing(self) -> None:
         await self.add(2)
         panel = FakePanel({})
