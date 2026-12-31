@@ -42,6 +42,26 @@ class LimitSnapshotCardsTests(unittest.TestCase):
         self.assertIn("حداکثر مدت هر کاربر", labels)
         users = next(c for c in cards if c["key"] == "users")
         self.assertIn("4 از 10", users["value"])
+        self.assertEqual((users["meter"]["pct"], users["meter"]["remain"]), (40.0, 6))
+
+    def test_a_quota_is_a_bar_and_any_other_bound_a_line(self):
+        from app.api.app import templates
+        from app.services.pg_quota import limit_snapshot_cards
+
+        gigabyte = 1024 ** 3
+        board = templates.env.get_template("_pg_limit_cards.html").module.pg_snapshot_limit_board
+        full = str(board(limit_snapshot_cards({
+            "restricted": True, "max_users": 10, "current_users": 4, "remaining_users": 6,
+            "account_data_limit": 50 * gigabyte, "account_used_traffic": 0, "per_user_expire_max": 30 * 86400,
+        })))
+        self.assertEqual(full.count('role="meter"'), 2)
+        self.assertIn("۴۰٪", full)
+        self.assertNotIn("بایت", full, "nothing used yet reads in the unit of the limit")
+        self.assertRegex(full, r"حداکثر مدت هر کاربر</span><b>۳۰ روز")
+        unread = str(board(limit_snapshot_cards({"restricted": True, "max_users": 10})))
+        self.assertNotIn('role="meter"', unread, "no share is made up while the use is unknown")
+        self.assertRegex(unread, r"سقف کاربران</span><b>۱۰")
+        self.assertEqual(str(board([])).strip(), "")
 
 
 class PgHomeBundlePermissionTests(unittest.IsolatedAsyncioTestCase):
@@ -79,8 +99,6 @@ class SurfaceContractTests(unittest.TestCase):
         plans = (ROOT / "app/web/templates/plans.html").read_text(encoding="utf-8")
         self.assertIn("pg_snapshot_limit_board", plans)
         self.assertNotIn("سقف زنده این حساب پاسارگارد", plans)
-        # Non-owner account-limit boxes on /plans: heading only, no board/box captions.
-        self.assertIn("box_captions=false", plans)
         self.assertNotIn("پلن‌ها نباید از محدودیت زنده این نقش بیشتر باشند", plans)
         edit = (ROOT / "app/web/templates/plan_edit.html").read_text(encoding="utf-8")
         self.assertIn("pg_snapshot_limit_board", edit)

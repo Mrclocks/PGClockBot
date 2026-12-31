@@ -26,7 +26,7 @@
 {% if role_blocked_plans %}<div class="flash warn">برای تحویل، این پلن‌ها باید قالب داشته باشند: {{ role_blocked_plans | join('، ') }}</div>{% endif %}
 {% if uncategorized_notice is defined and uncategorized_notice %}<div class="flash warn" role="status"><p class="flash-copy">{{ uncategorized_notice.text }}</p><a class="btn btn-ghost btn-sm" href="#plan-cat-other" aria-label="دیدن پلن‌های بدون دسته">نمایش</a></div>{% endif %}
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
-{{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف حساب پاسارگارد', caption='', box_captions=false) }}
+{{ pg_snapshot_limit_board(pg_limit_cards) }}
 
 <div data-plans-panel="users" role="tabpanel"{% if plans_tab != 'users' %} hidden{% endif %}>
 {% set trial_on = values.get('trial_enabled') in ['1','true','yes','on'] %}

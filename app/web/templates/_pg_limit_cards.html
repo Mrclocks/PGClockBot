@@ -1,64 +1,40 @@
-{% from "_icons.html" import icon %}
-{# Live PG account limits as panel stat boxes — never a top-of-page warning flash. #}
-{% from "macros.html" import card_title %}
-{% macro pg_limit_stat(label, value, caption='') -%}
-<div class="stat">
-  <div class="stat-top">
-    <span class="stat-ico" aria-hidden="true">
-      {{ icon('template') }}
-    </span>
-    <span>{{ label }}</span>
-  </div>
-  <strong>{{ value }}</strong>
-  {% if caption %}<small class="muted">{{ caption }}</small>{% endif %}
-</div>
+{# The limits of one PasarGuard account (DESIGN_SYSTEM.md §6-4): whose they are and its state, a bar for every quota,
+   and one line for every bound that has no use to measure. #}
+{% from "_icons.html" import icon_tile %}
+{% from "_pg_quota_gauges.html" import quota_bar %}
+
+{% macro _limit_box(title, account, state, state_label, meters, lines) -%}
+<section class="ds status-box limit-box" aria-label="{{ title }}"><div class="hub-list">
+  <div class="hub-row" data-state="{{ state }}">{{ icon_tile('limits', class_name='hub-ico') }}<span class="hub-text"><span class="hub-label">{{ title }}</span>{% if account %}<small class="muted"><bdi>{{ account }}</bdi></small>{% endif %}</span>{% if state_label %}<span class="hub-value">{{ state_label }}</span>{% endif %}</div>
+  {%- if meters %}
+  <div class="limit-bars">{% for label, meter in meters %}{{ quota_bar(meter, label) }}{% endfor %}</div>
+  {%- endif %}
+  {%- for label, value in lines %}
+  <p class="limit-line"><span>{{ label }}</span><b>{{ value | fa }}</b></p>
+  {%- endfor %}
+</div></section>
 {%- endmacro %}
 
-{% macro pg_snapshot_limit_board(cards, heading='سقف حساب پاسارگارد', caption='محدودیت زنده همین نقش', box_captions=true) -%}
+{# ``cards`` of limit_snapshot_cards: what a plan has to stay within. #}
+{% macro pg_snapshot_limit_board(cards, heading='سقف حساب پاسارگارد') -%}
 {% if cards %}
-<section class="card pg-limit-board" aria-label="{{ heading }}">
-  <header class="home-periods-head">
-    {{ card_title('limits', heading) }}
-    {% if caption %}<p class="muted">{{ caption }}</p>{% endif %}
-  </header>
-  <div class="home-panel-grid">
-    {% for c in cards %}
-    {{ pg_limit_stat(c.label, c.value, (c.caption or '') if box_captions else '') }}
-    {% endfor %}
-  </div>
-</section>
+{%- set meters, lines = [], [] -%}
+{%- for card in cards -%}
+{%- if card.meter -%}{% set _ = meters.append((card.label, card.meter)) %}{%- else -%}{% set _ = lines.append((card.label, card.value)) %}{%- endif -%}
+{%- endfor -%}
+{{ _limit_box(heading, '', 'ok', '', meters, lines) }}
 {% endif %}
 {%- endmacro %}
 
-{% macro pg_overview_limit_board(ov) -%}
-{% if ov and ov.ready and (ov.users or ov.traffic or ov.constraints) %}
-{% from "_pg_quota_gauges.html" import pg_quota_gauge %}
-<section class="card pg-limit-board pg-quota-top home-quota-card" aria-label="سقف حساب پاسارگارد">
-  <header class="home-periods-head">
-    {{ card_title('limits', 'سقف حساب پاسارگارد') }}
-    <p class="muted">
-      {% if ov.username %}<span dir="ltr">{{ ov.username }}</span>{% endif %}
-      {% if ov.status_label %}
-      <span class="badge {{ ov.status_badge or 'neutral' }}">{{ ov.status_label }}</span>
-      {% endif %}
-    </p>
-  </header>
-  {% if ov.users or ov.traffic %}
-  <div class="home-gauges pg-quota-gauges pg-quota-gauges-embed">
-    {% if ov.users %}{{ pg_quota_gauge(ov.users, 'کاربران', 'Users', 'pg-users') }}{% endif %}
-    {% if ov.traffic %}{{ pg_quota_gauge(ov.traffic, 'حجم', 'Traffic', 'pg-traffic') }}{% endif %}
-  </div>
-  {% endif %}
-  {% if ov.constraints %}
-  <div class="home-panel-grid pg-limit-constraints">
-    {% for c in ov.constraints %}
-    {{ pg_limit_stat(c.label, c.value_text) }}
-    {% endfor %}
-  </div>
-  {% endif %}
-  {% if ov.lifetime_text %}
-  <p class="muted stack-mt">مصرف lifetime: <b dir="ltr">{{ ov.lifetime_text }}</b></p>
-  {% endif %}
-</section>
+{# ``overview`` of build_reseller_pg_overview: the account of the person who looks. #}
+{% macro pg_overview_limit_board(overview) -%}
+{% if overview and overview.ready and (overview.users or overview.traffic or overview.constraints) %}
+{%- set meters, lines = [], [] -%}
+{%- if overview.users -%}{% set _ = meters.append(('کاربر', overview.users)) %}{%- endif -%}
+{%- if overview.traffic -%}{% set _ = meters.append(('حجم', overview.traffic)) %}{%- endif -%}
+{%- for bound in overview.constraints or [] -%}{% set _ = lines.append((bound.label, bound.value_text)) %}{%- endfor -%}
+{%- if overview.lifetime_text -%}{% set _ = lines.append(('مصرف کل تا امروز', overview.lifetime_text)) %}{%- endif -%}
+{%- set state = {'active': 'ok', 'ok': 'ok', 'warn': 'warn', 'err': 'err'}.get(overview.status_badge, 'neutral') -%}
+{{ _limit_box('سقف حساب', overview.username, state, overview.status_label, meters, lines) }}
 {% endif %}
 {%- endmacro %}

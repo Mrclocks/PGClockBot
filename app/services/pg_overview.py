@@ -84,9 +84,14 @@ def admin_usage_snapshot(admin: dict | None, role: dict | None = None) -> dict[s
         "traffic_limit": data_limit,
         "traffic_text": traffic_text,
         "lifetime_used": lifetime,
-        "lifetime_text": format_bytes(lifetime) if lifetime is not None else None,
+        "lifetime_text": used_volume_text(lifetime) if lifetime is not None else None,
         "ready": True,
     }
+
+
+def used_volume_text(used: int) -> str:
+    """An amount already used; nothing yet reads as gigabytes, the unit of the limit beside it."""
+    return format_bytes(used) if used else "0 گیگ"
 
 
 def _role_limits(admin: dict | None, role: dict | None) -> dict:
@@ -162,7 +167,7 @@ def traffic_meter(used: int | None, limit: int | None) -> dict[str, Any]:
     """A volume quota as a meter: share used, tone, and the used, limit and remaining amounts as text."""
     return _meter(
         label="حجم", used=used, limit=limit, used_label="مصرف‌شده", remain_label="باقی‌مانده",
-        format_value=format_bytes, kind="bytes",
+        format_value=used_volume_text, kind="bytes",
     )
 
 
@@ -379,7 +384,7 @@ async def build_reseller_pg_overview(
         out["users"] = users_meter(total_users, max_users)
         out["traffic"] = traffic_meter(used_traffic, data_limit)
         if lifetime is not None:
-            out["lifetime_text"] = format_bytes(lifetime)
+            out["lifetime_text"] = used_volume_text(lifetime)
 
         # Admin-account day/expire is not supported by PasarGuard — omit time meter.
         out["time"] = None

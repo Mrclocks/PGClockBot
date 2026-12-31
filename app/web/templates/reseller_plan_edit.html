@@ -14,7 +14,7 @@
 {{ page_header('plan-edit', plan.name, back='/plans?tab=resellers', back_label='پلن نماینده') }}
 
 {% from "_pg_limit_cards.html" import pg_snapshot_limit_board %}
-{{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف ادمین اصلی', caption='') }}
+{{ pg_snapshot_limit_board(pg_limit_cards, heading='سقف ادمین اصلی') }}
 
 {# flash_ok / flash_err rendered once in base.html #}
 

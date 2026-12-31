@@ -681,14 +681,16 @@ async def load_staff_limit_snapshot(
     }
 
 
-def limit_snapshot_cards(snapshot: Mapping[str, Any] | None) -> list[dict[str, str]]:
-    """UI cards for a live PG limit snapshot. Empty when unrestricted."""
+def limit_snapshot_cards(snapshot: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """UI cards for a live PG limit snapshot. Empty when unrestricted. A quota with a known use has a ``meter``."""
     from app.services.formatting import format_bytes
+    # pg_overview imports this module.
+    from app.services.pg_overview import traffic_meter, users_meter
 
     snap = snapshot or {}
     if not snap.get("restricted"):
         return []
-    cards: list[dict[str, str]] = []
+    cards: list[dict[str, Any]] = []
 
     max_users = snap.get("max_users")
     current = snap.get("current_users")
@@ -702,6 +704,7 @@ def limit_snapshot_cards(snapshot: Mapping[str, Any] | None) -> list[dict[str, s
                 "label": "سقف کاربران",
                 "value": f"{used}{int(max_users)}",
                 "caption": caption,
+                "meter": users_meter(int(current), int(max_users)) if current is not None else None,
             }
         )
 
@@ -716,6 +719,7 @@ def limit_snapshot_cards(snapshot: Mapping[str, Any] | None) -> list[dict[str, s
                 "label": "سقف حجم حساب",
                 "value": f"{format_bytes(used_t)} از {format_bytes(acct)}",
                 "caption": caption,
+                "meter": traffic_meter(used_t, acct),
             }
         )
 
