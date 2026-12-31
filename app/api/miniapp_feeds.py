@@ -41,6 +41,7 @@ from app.services.receipt_review import may_review_receipts
 from app.services.service_controls import import_offered
 from app.services.service_scope import SERVICE_SEARCH_MAX_LENGTH, page_customer_services
 from app.services.staff_ticket_desk import has_staff_desk
+from app.services.trial_offer import catalog_shows_trial
 from app.services.users import get_all_settings, on
 from app.services.wallet import list_activity
 
@@ -54,8 +55,10 @@ ACTIVITY_MAX = 50
 _ID_MAX = 2**31 - 1
 
 
-async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = None) -> dict:
-    """Active plans of this Mini App's shop (its trial first) with their displayed quote.
+async def catalog_plans_payload(
+    session: AsyncSession, *, shop_id: int | None = None, customer_id: int | None = None
+) -> dict:
+    """Active plans of this Mini App's shop with their displayed quote; its trial is first when ``customer_id`` may see it.
 
     ``shop_id`` None is the platform catalog; a shop sees only the plans it sells.
     ``custom_plans`` lists the custom plans on sale (the shop's, then each category's) with their ranges.
@@ -63,9 +66,11 @@ async def catalog_plans_payload(session: AsyncSession, *, shop_id: int | None = 
     ui = await get_all_settings(session, reseller_id=shop_id)
     owner = Plan.owner_reseller_id.is_(None) if shop_id is None else Plan.owner_reseller_id == int(shop_id)
     platform = (Plan.is_active.is_(True), owner)
-    trial = await session.scalar(
-        select(Plan).where(*platform, Plan.is_trial.is_(True)).order_by(Plan.id).limit(1)
-    )
+    trial = None
+    if customer_id is not None and await catalog_shows_trial(session, ui, customer_id):
+        trial = await session.scalar(
+            select(Plan).where(*platform, Plan.is_trial.is_(True)).order_by(Plan.id).limit(1)
+        )
     plans = list(
         await session.scalars(
             select(Plan)
@@ -144,7 +149,9 @@ def register_miniapp_feeds(app: FastAPI, *, get_db) -> None:
     async def mini_plans(request: Request, session: AsyncSession = Depends(get_db)):
         user = await load_mini_user(session, request)
         _require_commerce(user)
-        return _no_store(await catalog_plans_payload(session, shop_id=mini_scope(request).shop_id))
+        return _no_store(
+            await catalog_plans_payload(session, shop_id=mini_scope(request).shop_id, customer_id=int(user.id))
+        )
 
     @app.get("/api/mini/activity")
     async def mini_activity(

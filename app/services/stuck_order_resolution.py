@@ -39,6 +39,7 @@ from app.services.orders import is_mutation_order_note
 from app.services.payer_notify import notify_payer
 from app.services.plan_change_notes import renewal_label
 from app.services.shop_scope import assert_order_retry_in_scope
+from app.services.trial_claims import release_trial_claim
 from app.services.wallet import credit_wallet
 
 logger = logging.getLogger(__name__)
@@ -248,6 +249,8 @@ async def _refund_claimed(
     amount = sum(max(0, int(p.amount or 0)) for p in payments)
     await claim()
     await _close_application(session, order, actor)
+    # Nothing was delivered, so a trial is the customer's to take again.
+    await release_trial_claim(session, order)
     if amount > 0:
         user = await session.get(BotUser, user_id)
         if user is None:

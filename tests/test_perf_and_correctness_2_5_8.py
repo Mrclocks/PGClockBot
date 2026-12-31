@@ -82,7 +82,7 @@ class WalletClaimTests(unittest.IsolatedAsyncioTestCase):
     async def test_claim_rejects_second_pay(self):
         from app.services.orders import _claim_payable_order
 
-        order = SimpleNamespace(id=5, status=OrderStatus.PENDING.value)
+        order = SimpleNamespace(id=5, status=OrderStatus.PENDING.value, note=None, plan_id=None)
         session = AsyncMock()
         session.execute = AsyncMock(return_value=SimpleNamespace(rowcount=0))
         session.get = AsyncMock(

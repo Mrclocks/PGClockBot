@@ -136,6 +136,7 @@ from app.services.settings_operation_fields import (
     SALES_STATE_FIELDS,
     STARS_FIELDS,
     TRIAL_MIN_AGE_FIELD,
+    TRIAL_QUOTA_FIELDS,
     USAGE_ALERT_FIELDS,
     WALLET_TOPUP_FIELDS,
 )
@@ -441,6 +442,7 @@ SECTIONS: dict[str, dict] = {
             ("trial_gate", "شرایط دریافت تست", [
                 ("trial_require_contact", "تأیید شماره تماس", "toggle"),
                 ("trial_require_iran_phone", "فقط شماره ایران", "toggle"),
+                *TRIAL_QUOTA_FIELDS,
                 TRIAL_MIN_AGE_FIELD,
             ]),
         ],
