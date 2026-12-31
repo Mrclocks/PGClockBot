@@ -52,6 +52,32 @@ def test_a_backup_without_env_can_be_restored_but_says_what_stays_behind():
     assert report.as_dict()["facts"]["include_env"] is False
 
 
+def _panel_check(report: pre.Preflight) -> pre.Check:
+    return next(check for check in report.checks if check.code == "panel_not_included")
+
+
+@pytest.mark.usefixtures("pg_install")
+def test_the_report_says_pasarguard_is_not_in_the_backup():
+    created = backup_mod.create_backup(note="t", created_by="test")
+    check = _panel_check(pre.preflight(Path(created["path"]), server_ip=_server_ip))
+    assert check.level == pre.WARN
+    assert "همان پاسارگاردی وصل می‌ماند" in check.detail
+    assert check.params == {"panel_host": ""}
+
+
+@pytest.mark.usefixtures("pg_install")
+@pytest.mark.parametrize(("address", "expected"), [
+    ("https://old-panel.example.com:8000/secret-path/", "پاسارگارد old-panel.example.com وصل می‌شود"),
+    ("http://127.0.0.1:8000", "پاسارگارد روی همین سرور وصل می‌شود"),
+    ("not an address", "همان پاسارگاردی وصل می‌ماند"),
+])
+def test_a_backup_with_env_names_the_panel_the_bot_will_use_but_not_its_path(address, expected):
+    with patch.object(pre, "env_value", return_value=address), patch.object(pre, "_resolve", return_value=set()):
+        check = _panel_check(pre.preflight(_backup_with_env(), server_ip=_server_ip))
+    assert expected in check.detail
+    assert "secret-path" not in check.detail + str(check.params)
+
+
 @pytest.mark.usefixtures("pg_install")
 def test_a_domain_that_points_here_is_confirmed():
     path = _backup_with_env()

@@ -22,6 +22,7 @@ from app.services.backup import (
     restore_paths,
     validate_backup_archive,
 )
+from app.services.backup_env import env_value
 from app.services.backup_postgres import newest_restore_client
 from app.services.backup_restore import RestoreRequest, disk_need, human_size
 from app.services.numbers import to_fa_digits
@@ -36,6 +37,8 @@ WARN = "warn"
 BLOCK = "block"
 WEB_LOGIN_MEMBER = "data/web_admin.json"
 CERT_MEMBER = "data/certs/fullchain.pem"
+ENV_MEMBER = "env/.env"
+THIS_SERVER = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 @dataclass(slots=True)
@@ -154,6 +157,32 @@ def _env_check(facts: BackupFacts, members: set[str]) -> Check:
     )
 
 
+def _panel_host(zip_path: Path) -> str:
+    """Host of the PasarGuard this backup's .env connects to; never the path, which may be a private one."""
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            text = archive.read(ENV_MEMBER).decode("utf-8", errors="replace")
+        return (urlsplit(env_value(text, "PG_BASE_URL") or "").hostname or "").lower()
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile):
+        return ""
+
+
+def _panel_check(facts: BackupFacts, panel_host: str) -> Check:
+    """PasarGuard keeps its own data, so say what this backup lacks and which panel the bot talks to afterwards."""
+    if not facts.include_env or not panel_host:
+        after = "بعد از ریستور، ربات به همان پاسارگاردی وصل می‌ماند که الان در این سرور تنظیم شده است."
+    elif panel_host in THIS_SERVER:
+        after = "با تنظیمات این بکاپ (.env)، ربات به پاسارگارد روی همین سرور وصل می‌شود."
+    else:
+        after = f"با تنظیمات این بکاپ (.env)، ربات به پاسارگارد {panel_host} وصل می‌شود."
+    return Check(
+        WARN, "پاسارگارد در این بکاپ نیست",
+        "کاربرها، گروه‌ها و نودهای پاسارگارد فقط در بکاپ خود پاسارگارد هستند. اگر پاسارگارد را هم از نو نصب "
+        f"کرده‌اید، اول بکاپ خودش را در آن برگردانید و بعد این بکاپ را ریستور کنید. {after}",
+        "panel_not_included", {"panel_host": panel_host if facts.include_env else ""},
+    )
+
+
 def _is_ip(host: str) -> bool:
     try:
         ipaddress.ip_address(host)
@@ -207,7 +236,10 @@ def preflight(zip_path: Path, *, server_ip: Callable[[], str]) -> Preflight:
     facts = _facts(zip_path, manifest)
     members = _members(zip_path)
     version, update_channel = _version_check(manifest, facts)
-    checks = [version, _tools_check(manifest), _disk_check(zip_path, manifest), _env_check(facts, members)]
+    checks = [
+        version, _tools_check(manifest), _disk_check(zip_path, manifest), _env_check(facts, members),
+        _panel_check(facts, _panel_host(zip_path)),
+    ]
     domain = _domain_check(facts, members, server_ip)
     if domain is not None:
         checks.append(domain)
