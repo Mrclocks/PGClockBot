@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.pg_admin_subscription import get_subscription, restore_subscription_access
 from app.services.representative_rebuild import rebuild_representative
 from app.services.restore_carry import carry_facts, close_orders
-from app.services.restore_compare import ENDED, MISSING, OPEN_WORK, PanelUnreadable, compare
+from app.services.restore_compare import ENDED, MISSING, OPEN_WORK, OTHER_PANEL, PanelUnreadable, compare
 from app.services.restore_facts import FINISHED_WORK
 from app.services.restore_review import drop_review, read_review, save_review
 
@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 GRACE = timedelta(days=3)
 ALREADY_ANSWERED = "این مورد قبلاً تعیین تکلیف شده است"
 UNKNOWN_CHOICE = "انتخاب نامعتبر است"
+PANEL_KEY = f"{OTHER_PANEL}:"
 # One process serves the panel and the jobs; two runs at once would only repeat each other's panel calls.
 _turn = asyncio.Lock()
 
@@ -36,14 +37,14 @@ async def _refresh(session: AsyncSession, pg: Any, review: dict[str, Any]) -> bo
     if "carried" not in review:
         review["carried"] = (await carry_facts(session, review.get("facts"))).as_dict()
         save_review(review)
+    answered = set(review.get("answered") or [])
     try:
-        found = await compare(session, pg, review.get("facts"))
+        found = await compare(session, pg, review.get("facts"), is_panel_accepted=PANEL_KEY in answered)
     except PanelUnreadable:
         logger.warning("restore review: the panel did not answer", exc_info=True)
         review["panel_down"] = True
         save_review(review)
         return False
-    answered = set(review.get("answered") or [])
     begun = [item for item in review.get("questions") or [] if item["key"] in (review.get("begun") or [])]
     questions = {item["key"]: item for item in [*begun, *(q.as_dict() for q in found)] if item["key"] not in answered}
     review.update(questions=list(questions.values()), panel_down=False)
@@ -120,6 +121,7 @@ CHOICES: dict[tuple[str, str], Action] = {
     (ENDED, "cut"): _cut,
     (OPEN_WORK, "done"): _close_work,
     (OPEN_WORK, "again"): _keep,
+    (OTHER_PANEL, "accept"): _keep,
 }
 
 
@@ -142,8 +144,11 @@ async def decide(session: AsyncSession, pg: Any, key: str, choice: str) -> bool:
         await action(session, pg, question)
         review["answered"] = sorted({*(review.get("answered") or []), key})
         review["questions"] = [q for q in review["questions"] if q["key"] != key]
+        save_review(review)
+        if key == PANEL_KEY and not await _refresh(session, pg, review):
+            # What the other panel lacks was not asked before the owner said it is the right one.
+            return False
         if review["questions"] or review.get("panel_down"):
-            save_review(review)
             return False
         drop_review()
         logger.warning("restore review finished: every question was answered, work starts again")
