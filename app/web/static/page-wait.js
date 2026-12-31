@@ -2,7 +2,8 @@
    next page at once; only a page that takes longer shows the grey places of its cards (page-wait.css), and the page
    itself is asked for in the same moment, so nothing here holds it back.
 
-   Everything drawn here looks right standing still: WebKit freezes animations once a page change has begun. */
+   WebKit (every iPhone browser) draws nothing more of a page once it is being left, so there the grey places are drawn
+   with the tap, unless this page answered at once the last time. Everything here looks right standing still. */
 (function (root) {
   "use strict";
 
@@ -61,6 +62,22 @@
     return `${url.pathname}|${kept}`;
   }
 
+  /** Milliseconds from the tap to the grey places; ``last`` is how long this page took to answer the last time. */
+  function waitBefore(stopsDrawing, last) {
+    return stopsDrawing && !(last < SHOW_AFTER_MS) ? 0 : SHOW_AFTER_MS;
+  }
+
+  /** Safari, and every browser of an iPhone: Chrome and Edge elsewhere name Chrome too. */
+  function isWebKit(agent) {
+    return /AppleWebKit\//.test(agent) && !/Chrom(e|ium)\//.test(agent);
+  }
+
+  /** Where the cover starts and how tall it is, from the top of the screen: past both edges, within the page. */
+  function coverPlace(top, height, scrolled, pageHeight) {
+    const from = top > 0 ? top : Math.max(0 - scrolled, -height / 2);
+    return { from, height: Math.max(0, Math.min(height * 1.5, pageHeight - scrolled) - from) };
+  }
+
   /** ``pages`` with this one last; the oldest ones make room. */
   function withPage(pages, key, page) {
     const rest = (Array.isArray(pages) ? pages : []).filter((entry) => entry[0] !== key);
@@ -84,13 +101,14 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { guessPage, pageKey, withPage, opensPage, SHAPES, SHOW_AFTER_MS, SEND_AFTER_MS };
+    module.exports = { guessPage, pageKey, withPage, opensPage, waitBefore, isWebKit, coverPlace, SHAPES, SHOW_AFTER_MS, SEND_AFTER_MS };
     return;
   }
 
   const doc = root.document;
   const cover = doc.getElementById("page-wait");
   const main = doc.querySelector(".main-body");
+  const stopsDrawing = isWebKit(root.navigator.userAgent);
   let timers = [];
   let undo = [];
 
@@ -111,6 +129,12 @@
     return has(".hub-row .tile") ? "menu" : "form";
   }
 
+  /** How long this page took to answer, or nothing when it came from the browser's own store. */
+  function answerTime() {
+    const visit = root.performance.getEntriesByType("navigation")[0];
+    return visit && visit.type === "navigate" && visit.responseStart > 0 ? Math.round(visit.responseStart) : undefined;
+  }
+
   /** What this page is called and looks like, for the next time it is opened: a row or a card does not say it. */
   function rememberPage() {
     if (!main) {
@@ -126,6 +150,7 @@
       shape: shapeHere(),
       hasTabs: has(".section-tabs"),
       hasSearch: has(".search-bar"),
+      took: answerTime(),
     };
     try { root.sessionStorage.setItem(PAGES, JSON.stringify(withPage(readPages(), pageKey(new URL(root.location.href)), page))); } catch (_) { /* storage is off: the menu's own names are used */ }
   }
@@ -228,6 +253,12 @@
     return main.getBoundingClientRect().top + scrolled + parseFloat(root.getComputedStyle(main).paddingTop);
   }
 
+  /** The corner an absolute part of the page is placed from. */
+  function originOf(node) {
+    const parent = node.offsetParent && root.getComputedStyle(node.offsetParent).position !== "static" ? node.offsetParent : doc.documentElement;
+    return parent.getBoundingClientRect();
+  }
+
   function draw(page, strip, isSent) {
     if (isSent && doc.querySelector(".ui-modal.open")) {
       change(doc.documentElement, (node) => node.setAttribute("data-page-sent", ""), (node) => node.removeAttribute("data-page-sent"));
@@ -239,15 +270,20 @@
     // Under a strip that is in sight the header and the tabs stay; elsewhere the cover starts behind the header.
     const isUnderStrip = Boolean(strip) && strip.getBoundingClientRect().top > 0;
     const top = isUnderStrip ? topAfter(strip) || strip.getBoundingClientRect().bottom : contentTop();
-    cover.style.left = `${frame.left}px`;
+    cover.hidden = false;
+    const isPart = root.getComputedStyle(cover).position === "absolute";
+    const place = isPart ? coverPlace(isUnderStrip ? top : 0, root.innerHeight, root.scrollY, doc.documentElement.scrollHeight)
+      : { from: isUnderStrip ? top : 0, height: root.innerHeight - (isUnderStrip ? top : 0) };
+    const origin = isPart ? originOf(cover) : { left: 0, top: 0 };
+    cover.style.left = `${frame.left - origin.left}px`;
     cover.style.width = `${frame.width}px`;
-    cover.style.top = isUnderStrip ? `${top}px` : "0";
+    cover.style.top = `${place.from - origin.top}px`;
+    cover.style.height = `${place.height}px`;
     const body = cover.firstElementChild;
     body.style.marginInlineStart = `${frame.right - column.right + parseFloat(padding.paddingRight)}px`;
     body.style.width = `${column.width - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight)}px`;
-    body.style.paddingTop = isUnderStrip ? "0" : `${top}px`;
+    body.style.paddingTop = isUnderStrip ? "0" : `${top - place.from}px`;
     body.innerHTML = (page.hasTabs && !isUnderStrip ? TABS : "") + (page.hasSearch ? SEARCH : "") + (SHAPES[page.shape] || SHAPES.form);
-    cover.hidden = false;
   }
 
   function stop() {
@@ -269,15 +305,17 @@
       if (link) turnMenu(url, link);
     }
     const strip = link && link.closest(".section-tabs");
-    timers = [root.setTimeout(() => draw(page, strip, !to), to ? SHOW_AFTER_MS : SEND_AFTER_MS)];
+    const after = to ? waitBefore(stopsDrawing, page.took) : SEND_AFTER_MS;
+    if (after) timers = [root.setTimeout(() => draw(page, strip, !to), after)];
+    else draw(page, strip, false);
     // A form that takes this long is still at work: its page never comes back to be sent twice.
     if (to) timers.push(root.setTimeout(stop, GIVE_UP_MS));
   }
 
-  /** Opens ``href``. The page change waits for one frame: with a plain tap WebKit often skipped painting the new header. */
+  /** Opens ``href`` once what the tap changed is painted: WebKit draws nothing more after that. */
   function go(href, link) {
     start(href, link);
-    root.requestAnimationFrame(() => root.location.assign(href));
+    root.requestAnimationFrame(() => root.setTimeout(() => root.location.assign(href), 0));
   }
 
   root.panelWait = { start, stop, go };

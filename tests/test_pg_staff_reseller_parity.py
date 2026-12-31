@@ -52,11 +52,6 @@ class ConstraintBoxesTests(unittest.TestCase):
             src = Path(rel).read_text(encoding="utf-8")
             self.assertNotIn("c.hint", src)
             self.assertIn("pg_overview_limit_board", src)
-        gauges = Path("app/web/templates/_pg_quota_gauges.html").read_text(encoding="utf-8")
-        self.assertIn("باقی‌مانده", gauges)
-        self.assertNotIn("pg-gauge-pulse", gauges)
-        self.assertIn("is-exhausted", gauges)
-        self.assertIn("home-gauge", gauges)
 
     def test_status_meta_still_works(self):
         self.assertEqual(_status_meta("limited"), ("محدود", "warn"))
@@ -80,20 +75,29 @@ class WiringTests(unittest.TestCase):
         self.assertNotIn("VPN", src)
         self.assertNotIn('class="meter"', src)
         self.assertIn("pg_overview_limit_board", src)
-        cards = Path("app/web/templates/_pg_limit_cards.html").read_text(encoding="utf-8")
-        self.assertIn("pg_quota_gauge", cards)
-        self.assertIn("pg-quota-top", cards)
-        gauges = Path("app/web/templates/_pg_quota_gauges.html").read_text(encoding="utf-8")
-        self.assertIn("باقی‌مانده {{ meter.remain_text | fa }}", gauges)
-        self.assertIn("ratio_text", Path("app/services/pg_overview.py").read_text(encoding="utf-8"))
+
+    def test_the_limits_of_an_account_show_its_state_what_is_used_and_what_is_left(self):
+        from app.api.app import templates
+        from app.services.pg_overview import traffic_meter, users_meter
+
+        gigabyte = 1024 ** 3
+        overview = {
+            "ready": True, "username": "<shop>", "status_label": "محدود", "status_badge": "warn", "users": users_meter(8, 10),
+            "traffic": traffic_meter(0, 10 * gigabyte), "lifetime_text": "0 گیگ",
+            "constraints": [{"label": "حداقل حجم کاربر", "value_text": "1 گیگ"}],
+        }
+        board = str(templates.env.get_template("_pg_limit_cards.html").module.pg_overview_limit_board(overview))
+        self.assertRegex(board, r'data-state="warn"(?s:.)*محدود')
+        self.assertIn("&lt;shop&gt;", board)
+        self.assertEqual(board.count('role="meter"'), 2)
+        for text in ("۸۰٪", "۸ از ۱۰", "۰ از ۱۰ گیگ", "مانده <bdi>۲", "<b>۰ گیگ</b>", "حداقل حجم کاربر</span><b>۱ گیگ"):
+            self.assertIn(text, board)
+        self.assertNotIn("بایت", board)
 
     def test_dashboard_status_is_badge_not_box(self):
         # Status badge lives on reseller web home / PG overview, not bot نمای کلی
         src = Path("app/web/templates/_reseller_home_dash_body.html").read_text(encoding="utf-8")
         self.assertIn("pg_overview_limit_board", src)
-        cards = Path("app/web/templates/_pg_limit_cards.html").read_text(encoding="utf-8")
-        self.assertIn("ov.status_label", cards)
-        self.assertIn("ov.status_badge", cards)
         self.assertNotIn("<span>وضعیت</span>", src)
         self.assertNotIn("VPN", src)
 

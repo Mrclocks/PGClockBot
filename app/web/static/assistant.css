@@ -2,27 +2,9 @@
    by its clip alone; the page dim is the only other moving layer. */
 /* Text on the brand colour is the main button's. */
 .asst-win { --asst-on: var(--btn-main-fg); }
-.asst-dim {
-  position: fixed;
-  inset: 0;
-  /* Over the page's header (56) too: the whole page behind the window is dimmed and blurred alike. */
-  z-index: 57;
-  display: none;
-  visibility: hidden;
-  transition: visibility 0s linear var(--sheet-out);
-}
-/* The fixed box itself stays unpainted: Safari 26 takes the colour of its bottom toolbar from a painted fixed box at
-   the screen's edge (panel.css, mobile geometry, rule E). The dim runs on below it (--edge-bleed). */
-.asst-dim::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 calc(-1 * var(--edge-bleed));
-  background: var(--sheet-dim);
-  -webkit-backdrop-filter: var(--scrim-blur);
-  backdrop-filter: var(--scrim-blur);
-  opacity: 0;
-  transition: opacity var(--sheet-out) var(--ease-in);
-}
+/* A phone: a tap beside the window closes it. The dim itself is the page's (phone-windows.css). */
+.asst-dim { position: fixed; z-index: 57; bottom: 0; left: 0; display: none; width: 1px; height: 1px; }
+.asst-dim::before { content: ""; position: absolute; bottom: 0; left: 0; width: var(--view-w); height: 100lvh; }
 .asst-win {
   /* The button's centre, seen from the window: 8 between them, then half the button. */
   --asst-ox: calc(var(--asst-size) / 2);
@@ -58,7 +40,7 @@
   visibility: visible;
   transition: clip-path var(--sheet-in) var(--ease-out), visibility 0s linear 0s;
 }
-.asst-weak .asst-dim::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+.asst-weak .page-dim { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .asst-weak .asst-win { --sheet-head-glass: var(--sheet-bar); --sheet-head-blur: none; --dock-glass-bg: var(--dock-glass-solid); }
 /* The fine line of every window, over what scrolls in it. */
 .asst-win::after { content: ""; position: absolute; z-index: 3; inset: 0; border-radius: inherit; box-shadow: var(--sheet-edge); pointer-events: none; }
@@ -187,9 +169,7 @@ html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; heig
 .asst-win :is(button, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 @media (max-width: 900px) {
-  .asst-dim { display: block; }
-  .asst-open .asst-dim { visibility: visible; transition: none; }
-  .asst-open .asst-dim::before { opacity: 1; transition: opacity var(--sheet-in) var(--ease-out); }
+  .asst-open .asst-dim { display: block; }
   .asst-win {
     --asst-ox: calc(100% - var(--asst-size) / 2);
     inset-inline: var(--asst-inline);
@@ -203,11 +183,10 @@ html .asst-win .asst-ask input[type="text"] { flex: 1 1 auto; min-width: 0; heig
      included (--asst-top and --asst-kb, assistant.js). */
   /* The page behind it is one solid colour, as behind every window (panel-look.css §7). */
   .asst-open body.kbd-up .shell { visibility: hidden; transition: visibility 0s linear var(--motion-fast); }
-  .asst-open body.kbd-up .asst-dim::before { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
   .asst-open:has(> body.kbd-up), .asst-open body.kbd-up { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
   body.kbd-up .asst-win { top: calc(var(--asst-top, 0px) + var(--hdr-top)); bottom: calc(var(--asst-kb, 0px) + var(--space-1)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .asst-win, .asst-open .asst-win, .asst-dim, .asst-dim::before, .asst-open .asst-dim::before { transition: none; }
+  .asst-win, .asst-open .asst-win { transition: none; }
   .asst-typing::before { animation: none; }
 }

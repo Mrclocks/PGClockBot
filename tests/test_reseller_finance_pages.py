@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
@@ -76,7 +77,8 @@ class OwnerTests(FinancePagesCase):
         self.assertEqual(wallet.status_code, 200)
         self.assertIn("کیف پول", wallet.text)
         credit = await self.client.get("/my-subscription/credit")
-        self.assertNotIn("999", credit.text)  # the other shop's statement
+        # The other shop's statement; the version in a stylesheet's address may hold any digits.
+        self.assertNotIn("999", re.sub(r"\?v=\w+", "", credit.text))
         charges = await self.client.get("/my-subscription/charges")
         self.assertNotIn("theirs", charges.text)
         self.assertIn("mine", charges.text)

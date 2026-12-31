@@ -19,7 +19,7 @@
   --line: var(--border);
   --dash: color-mix(in srgb, var(--border) 85%, transparent);
   --sel-line: transparent;
-  --sel-bg: color-mix(in srgb, var(--brand) 13%, transparent);
+  --sel-bg: color-mix(in srgb, var(--brand) 16%, transparent);
   --sel-fg: var(--brand-fg);
   --box-bg: var(--bg-card);
   --inner-bg: var(--control-bg);
@@ -67,9 +67,6 @@
 .ui-modal.ds.ds-dialog .ds-body { gap: var(--space-2); }
 .ui-modal.ds.ds-dialog .ui-modal-scroll .ds-foot { margin: 0 calc(-1 * var(--space-2)); }
 @media (max-width: 640px) {
-  /* A phone sheet floats 8 from the sides, clear of the home indicator, and is as tall as what it holds. */
-  .ui-modal.ds { padding: calc(var(--space-1_5) + var(--safe-top)) var(--space-1) var(--sheet-end-gap); align-items: flex-end; }
-  .ui-modal.ds .ui-modal-panel { width: 100%; max-height: 100%; }
   /* A window with little in it is still a window a thumb can aim at, not a strip on the edge. */
   .ui-modal.ds:not(.ds-dialog, #modal-page-more) .ui-modal-panel { min-height: var(--sheet-min-h); }
 }
@@ -296,7 +293,7 @@
 .ds .text-default { --put-gap: calc((var(--ctl-h) - var(--lbl-h)) / 2); position: relative; display: block; }
 .ds .text-default > input { width: 100%; }
 .ds .text-default:has(> [data-put-default]:not([hidden])) > input { padding-left: calc(var(--space-2) * 6); }
-.ds .text-default > [data-put-default] { --control-bg: var(--card); position: absolute; top: var(--put-gap); left: var(--put-gap); color: var(--foreground); }
+.ds .text-default > [data-put-default] { --mini-bg: var(--card); position: absolute; top: var(--put-gap); left: var(--put-gap); color: var(--foreground); }
 /* The touch area is as high as the field. */
 .ds .text-default > [data-put-default]::after { content: ""; position: absolute; inset: calc(-1 * var(--put-gap)); }
 /* Beside the title of an order it hangs into the gaps around the line, so nothing moves when it comes or goes. */
@@ -432,7 +429,7 @@
 .ds .section-tabs:not(.settings-subtabs) a.is-next { background: var(--seg-on); }
 .ds .ds-seg { width: 100%; }
 .ds .ds-seg button { flex: 1 1 0; }
-.ds .ds-seg button:disabled { opacity: .45; cursor: not-allowed; }
+.ds .ds-seg button:disabled { opacity: var(--off-part); cursor: not-allowed; }
 .ds .sales-seg { width: auto; display: inline-flex; }
 .ds .sales-seg button, .ds .sales-seg a { flex: 0 0 auto; padding: 0 var(--space-1_5); font-size: var(--fs-2); }
 .ds .ds-tab-count {
@@ -864,7 +861,7 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--dock-tint);
+  background: var(--fill);
   color: var(--muted-fg);
   cursor: pointer;
   touch-action: manipulation;

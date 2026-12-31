@@ -90,6 +90,21 @@ class UiAuditMeasureTests(unittest.TestCase):
         self.assertEqual([found["rule"] for found in pale], ["CONTRAST"])
         self.assertEqual(self._found("note.style.color = '#aeaeb2'; one.style.background = '#1c1c1e'; one.style.color = '#fff'", "measureContrast"), [])
 
+    def test_a_control_that_is_off_keeps_words_that_can_be_read(self) -> None:
+        plant = ("note.insertAdjacentHTML('afterend', '<button class=\"btn\" disabled style=\"background:#d8d9e2;color:%s;opacity:%s\">پیش‌فرض</button>')")
+        faded = self._found(plant % ("#545564", "0.45"), "measureContrast")
+        self.assertIn("CONTRAST", {found["rule"] for found in faded})
+        self.assertIn("off", " ".join(found["text"] for found in faded))
+        self.assertEqual(self._found(plant % ("#545564", "0.8"), "measureContrast"), [])
+
+    def test_a_line_or_a_quiet_button_that_melts_into_its_ground_is_reported(self) -> None:
+        line = "note.insertAdjacentHTML('afterend', '<div style=\"border-top:1px solid %s;height:40px;width:200px\"></div>')"
+        button = "note.insertAdjacentHTML('afterend', '<button class=\"btn\" style=\"background:%s;color:#16171b\">ویرایش</button>')"
+        for plant, pale, clear in ((line, "#f4f4f6", "#d4d5e2"), (button, "#f6f6f8", "#dcdde8")):
+            with self.subTest(plant=plant[40:60]):
+                self.assertEqual([found["rule"] for found in self._found(plant % pale, "measureContrast")], ["FAINT"])
+                self.assertEqual(self._found(plant % clear, "measureContrast"), [])
+
     def test_the_button_at_the_foot_of_a_box_is_measured_as_a_button_not_as_a_row(self) -> None:
         box = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\"><form class=\"%s\"><button class=\"btn\" style=\"height:%dpx\">تمدید</button></form></div>')"
         self.assertNotIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row-act", 46))})

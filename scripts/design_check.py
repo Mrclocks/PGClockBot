@@ -237,7 +237,7 @@ def css_findings(source: str) -> list[Finding]:
         findings.extend(
             Finding("raw-gradient", number, match.group(0)[:60])
             for match in GRADIENT.finditer(code)
-            if "mask" not in match.group(1) and "var(--edge-fade)" not in match.group(2)
+            if "mask" not in match.group(1)
         )
         findings.extend(
             Finding("raw-glass", number, match.group(0)[:60])

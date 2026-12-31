@@ -8,7 +8,7 @@
   --foreground: #f7f7fa;
   --surface: #23242c;
   --surface-2: #2e2f39;
-  --line: #32333d;
+  --line: rgb(176 180 220 / 0.11);
   --hint: #b0b1be;
   --brand: #0071e3;
   --brand-fg: #6cb7ff;
@@ -71,7 +71,6 @@
   --scrim-blur: blur(6px);
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04), 0 2px 12px rgb(0 0 0 / 0.4);
   /* How much of the page is left right at the screen's edge, under the header and the bar. */
-  --edge-fade: 45%;
   /* The head of a window: its own colour with what scrolls under it showing through (panel.css, --sheet-head-*). */
   --sheet-head-glass: color-mix(in srgb, var(--sheet-bg) 60%, transparent);
   --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
@@ -156,8 +155,8 @@
   --tile-gray: #7f8092;
   --foreground: #16171b;
   --surface: #ffffff;
-  --surface-2: #f0f1f6;
-  --line: #e2e3ec;
+  --surface-2: #e8e9f0;
+  --line: rgb(78 82 140 / 0.24);
   --hint: #545564;
   --brand: #0071e3;
   --brand-fg: #0057ae;
@@ -165,10 +164,10 @@
   --warn: #8f3f00;
   --danger-base: #a30f20;
   --danger-solid: #d70015;
-  --track: #c6c8d6;
-  --bar-track: #dfe0ea;
+  --track: #b3b5c7;
+  --bar-track: rgb(78 82 140 / 0.16);
   --check-line: color-mix(in srgb, var(--tint) 30%, transparent);
-  --fill: #dfe0ea;
+  --fill: rgb(78 82 140 / 0.16);
   --ok-soft: rgba(48, 184, 84, 0.16);
   --warn-soft: rgba(250, 138, 30, 0.16);
   --danger-soft: rgba(255, 56, 60, 0.12);
@@ -178,7 +177,7 @@
   --sel-bg: rgba(0, 113, 227, 0.1);
   --sheet-bg: #e9eaf1;
   --sheet-card: #ffffff;
-  --sheet-box: #f0f1f6;
+  --sheet-box: #e8e9f0;
   --glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.2));
   --glass-solid: #f7f7fb;
   --glass-fg: #16171b;
@@ -283,13 +282,6 @@ svg { flex-shrink: 0; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); --sheet-head-glass: var(--sheet-bg); }
 }
-/* The page fades into its own colour before it reaches the header and the bar, so words under the glass never mix
-   with the words on it. */
-body::before, body:not(.no-tabbar)::after {
-  content: ""; position: fixed; z-index: 14; inset-inline: 0; pointer-events: none;
-}
-body::before { top: 0; height: calc(var(--hdr-top) + var(--dock-h) + var(--space-3)); background: linear-gradient(color-mix(in srgb, var(--bg) var(--edge-fade), transparent) 12%, transparent); }
-body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--nav-h) + var(--space-2)); background: linear-gradient(transparent, color-mix(in srgb, var(--bg) var(--edge-fade), transparent) 88%); }
 .view-head {
   position: sticky; top: var(--hdr-top); z-index: 15;
   display: flex; align-items: center; gap: var(--space-1); height: var(--dock-h);

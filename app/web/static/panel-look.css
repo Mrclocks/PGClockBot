@@ -317,7 +317,6 @@
    through its keyboard and moves fixed boxes with it, so no dim laid over the page covers that strip for sure; with
    nothing on the page there is nothing to show through. The page keeps its place, height and scroll. */
 body.kbd-up.modal-open .shell { visibility: hidden; transition: visibility 0s linear var(--motion-fast); }
-body.kbd-up.modal-open .ui-modal-backdrop { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
 html:has(> body.kbd-up.modal-open), body.kbd-up.modal-open { background: var(--sheet-ground); transition: background-color var(--motion-fast) var(--ease-out); }
 /* The fine line around a window lies over its title and its buttons, whose own ground would cover it. */
 .ui-modal.ds .ui-modal-panel::after {
@@ -354,8 +353,7 @@ html:has(> body.kbd-up.modal-open), body.kbd-up.modal-open { background: var(--s
 .ui-modal.ds.ds-dialog .ds-foot-btns > .btn:first-child:not(:only-child) { flex-grow: 1; }
 /* A question that also wants a reason written comes from the bottom of a phone, where the keyboard and the thumb are. */
 @media (max-width: 640px) {
-  .ui-modal.ds.ds-dialog:has(#confirm-reason-slot:not([hidden])) { --ds-slide: calc(100% + var(--space-2)); --ds-slide-opacity: 1; align-items: flex-end; padding-inline: var(--space-1); }
-  .ui-modal.ds.ds-dialog:has(#confirm-reason-slot:not([hidden])) .ui-modal-panel { width: 100%; }
+  .ui-modal.ds.ds-dialog:has(#confirm-reason-slot:not([hidden])) { --ds-slide: calc(100% + var(--space-2)); --ds-slide-opacity: 1; }
 }
 
 /* Lists, «⋯» menus and the calendar are one kind of sheet: the same solid surface, shadow and flat rows of one height,
@@ -394,32 +392,6 @@ html[data-theme] body > :is(.ui-select-menu, .row-actions-menu).is-ported {
 @media (prefers-reduced-motion: reduce) { :is(.ui-select-menu, .row-actions-menu).is-ported, .date-pop { animation: none; } }
 html.lite :is(.ui-select-menu, .row-actions-menu).is-ported, html.lite .date-pop { animation: none; }
 
-/* ===================================================================== 8. The edges of a phone's page */
-@media (max-width: 900px) and (min-height: 501px) {
-  /* The page fades into its own colour before it reaches the header and the bar, so words under the glass never
-     mix with the words on it. Plain colour, no blur: it costs a weak phone nothing. */
-  .shell::before, .shell::after {
-    content: "";
-    position: fixed;
-    z-index: 40;
-    inset-inline: 0;
-    pointer-events: none;
-  }
-  .shell::before { top: 0; height: calc(var(--hdr-top) + var(--dock-h) + var(--space-3)); background: linear-gradient(color-mix(in srgb, var(--background) var(--edge-fade), transparent) 12%, transparent); }
-  .shell:has(> .bottom-dock)::after { bottom: 0; height: calc(var(--dock-bottom) + var(--dock-h) + var(--space-2)); background: linear-gradient(transparent, color-mix(in srgb, var(--background) var(--edge-fade), transparent) 88%); }
-}
-/* On a desktop only the page's own header floats; the fade is as wide as the page's column. */
-@media (min-width: 901px) {
-  .page-head[data-page-head="capsule"]::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: calc(-1 * var(--space-3)) calc(-1 * var(--space-3)) auto;
-    height: calc(var(--dock-h) + var(--space-5));
-    background: linear-gradient(color-mix(in srgb, var(--background) var(--edge-fade), transparent) 40%, transparent);
-    pointer-events: none;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   .area-item, .area-toggle svg { transition: none; }
 }
@@ -518,6 +490,10 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .status-box .hub-row[data-state="disabled"] .tile { --tile-bg: var(--tile-gray); }
 .status-box .hub-value { display: flex; flex: 0 1 auto; align-items: center; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
 .status-box .hub-value::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--st-tone); }
+/* The limits of one account (_pg_limit_cards.html): the row, a bar for every quota, a line for every other bound. */
+.limit-bars { display: grid; gap: var(--space-2_5); padding: var(--row-air) 0 var(--space-2); border-top: 1px solid var(--line); }
+.limit-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-height: var(--row-h); margin: 0; border-top: 1px solid var(--line); color: var(--muted-fg); font-size: var(--fs-2); }
+.limit-line b { color: var(--foreground); font-size: var(--fs-3); font-weight: 600; }
 .st { --st-tone: var(--ok); display: flex; align-items: center; gap: var(--space-1_5); min-height: var(--row-h); padding: var(--space-1) var(--card-pad); color: var(--foreground); font-size: var(--fs-3); text-decoration: none; }
 .st[data-state="warn"] { --st-tone: var(--warn); }
 .st[data-state="err"] { --st-tone: var(--destructive); }
@@ -716,7 +692,7 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .plan-kind-bar { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 0 0; }
 .plan-kind-bar [hidden] { display: none; }
 .plan-kind-hint { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); text-align: center; }
-.ds :is(.ds-chips button, .ds-mini, .ds-tag):not([aria-checked="true"], [aria-pressed="true"], :has(input:checked)) { background: var(--control-bg, var(--fill)); }
+.ds :is(.ds-chips button, .ds-mini, .ds-tag):not([aria-checked="true"], [aria-pressed="true"], :has(input:checked)) { background: var(--mini-bg, var(--fill)); }
 .ui-modal.ds .ds-fold-chev { background: var(--sheet-field); }
 
 /* A setting whose value is a number or a short choice: its name and one line of help, the value at the end of the row. */
@@ -728,6 +704,8 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ds .setting-pair > input { text-align: center; }
 /* A box inside a card is one step down, so its fields take the card's own colour and stay visible. */
 .ds .pay-dest-row { --control-bg: var(--card); }
+/* The dark grey of a button is one fixed colour, so on such a box it takes the next one to stay visible. */
+html:not([data-theme="light"]) .ds .pay-dest-row { --fill: var(--fill-strong); }
 
 /* Many folds of one kind (a menu each, a method each) are one card of rows. */
 .ds .fold-group { display: flex; flex-direction: column; gap: var(--space-1); }

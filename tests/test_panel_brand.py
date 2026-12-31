@@ -81,7 +81,7 @@ class PresetTests(unittest.TestCase):
                 # The page, a card, and the strongest greys words stand on: a button in a window, the open page in the sidebar.
                 for background in ("#16171b", "#23242c", "#393a45", "#3a3b48"):
                     self.assertGreaterEqual(_contrast(preset.dark_text, background), 4.5)
-                for background in ("#ffffff", "#e9eaf1", "#dfe0ea", "#eaeaf1"):
+                for background in ("#ffffff", "#e9eaf1", "#d0d2e1", "#eaeaf1"):
                     self.assertGreaterEqual(_contrast(preset.light_text, background), 4.5)
                 self.assertGreaterEqual(_contrast(preset.dark_brand, "#23242c"), 3.0)
                 self.assertGreaterEqual(_contrast(preset.light_brand, "#ffffff"), 3.0)

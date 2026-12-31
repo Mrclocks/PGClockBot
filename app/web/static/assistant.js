@@ -57,6 +57,7 @@
 
     function setOpen(open) {
       page.classList.toggle(OPEN_CLASS, open);
+      if (root.phoneWindows) root.phoneWindows[open ? "opened" : "closed"]();
       win.inert = !open;
       button.setAttribute("aria-expanded", String(open));
       button.setAttribute("aria-label", open ? "بستن دستیار" : "باز کردن دستیار هوشمند");
