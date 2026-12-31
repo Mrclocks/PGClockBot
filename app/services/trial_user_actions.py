@@ -144,6 +144,7 @@ async def reset_trials(session: AsyncSession, *, staff: dict, shop_id: int | Non
     wanted = parse_bulk_ids(user_ids)
     reset = 0
     if wanted:
+        now = datetime.now(timezone.utc)
         rules = trial_rules(await get_all_settings(session, reseller_id=shop_id))
         trials = trial_orders_subquery(shop_id)
         targets = (
@@ -153,10 +154,10 @@ async def reset_trials(session: AsyncSession, *, staff: dict, shop_id: int | Non
             .where(
                 TrialClaim.shop_key == trial_shop_key(shop_id), BotUser.id.in_(wanted),
                 ~is_buyer_clause(shop_id, BotUser.id),
-                resettable_clause(shop_id, BotUser.id, rules, datetime.now(timezone.utc)),
+                resettable_clause(shop_id, BotUser.id, rules, now),
             )
         )
-        reset = await reopen_trials(session, targets.scalar_subquery(), rules)
+        reset = await reopen_trials(session, targets.scalar_subquery(), rules, now)
     if reset:
         add_staff_action(session, actor_from_staff(staff, shop_id=shop_id), action="trial_reset",
                          target_type="customer", target_id=None, reason=f"{reset} کاربر")

@@ -33,11 +33,15 @@ def purchase_clause(order: type[Order], shop_id: int | None) -> ColumnElement[bo
 
 
 def trial_ended_clause(service: type[UserService], now: datetime) -> ColumnElement[bool]:
-    """SQL twin of ``trial_state(...)[0] == "ended"``, plus a missing or cancelled service."""
+    """The trial is over: ended, cancelled, gone from the panel, or renewed with a plan that is no trial."""
+    plan = aliased(Plan)
+    bought_plan = exists(select(plan.id).where(plan.id == service.plan_id, plan.is_trial.is_(False)))
     status = func.lower(func.trim(func.coalesce(service.quota_status, "")))
     return or_(
         service.id.is_(None),
         service.is_cancelled.is_(True),
+        service.panel_missing_at.is_not(None),
+        bought_plan,
         and_(
             service.quota_synced_at.is_not(None),
             or_(

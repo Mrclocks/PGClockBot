@@ -133,7 +133,7 @@ async def reset_trial_group(
         .order_by(TrialClaim.id)
         .limit(confirmed)
     )
-    reset = await reopen_trials(session, targets.scalar_subquery(), rules)
+    reset = await reopen_trials(session, targets.scalar_subquery(), rules, now)
     if reset:
         add_staff_action(
             session, actor_from_staff(staff, shop_id=shop_id), action="trial_reset", target_type="customer",

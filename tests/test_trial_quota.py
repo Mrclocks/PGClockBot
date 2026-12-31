@@ -141,6 +141,36 @@ class QuotaTests(QuotaCase):
             session.add(TrialClaim(user_id=self.buyer.id, shop_key="platform", created_at=at, last_claimed_at=at))
             await session.commit()
 
+    async def test_a_trial_gone_from_the_panel_or_renewed_with_a_plan_is_over(self) -> None:
+        settings = rules(3, trial_for_service_owners="1")
+        cases = {"panel_missing_at": self.now, "plan_id": self.paid_plan.id}
+        await self.deliver_trial(ends=self.now + 20 * DAY)
+        for field, value in cases.items():
+            with self.subTest(field=field):
+                async with self.Session() as session:
+                    service = await session.scalar(select(UserService))
+                    before = getattr(service, field)
+                    state = await trial_allowance(session, user_id=self.buyer.id, shop_id=None, settings=settings)
+                    self.assertTrue(state.is_running)
+                    setattr(service, field, value)
+                    await session.commit()
+                    state = await trial_allowance(session, user_id=self.buyer.id, shop_id=None, settings=settings)
+                    self.assertFalse(state.is_running)
+                    setattr(service, field, before)
+                    await session.commit()
+
+    async def test_resets_at_the_same_moment_open_one_trial_and_count_it_once(self) -> None:
+        async with self.Session() as session:
+            await self._take_trial(session, self.buyer)
+            session.add(TrialClaim(user_id=self.buyer.id, shop_key="platform"))
+            await session.commit()
+
+        async def reset() -> int:
+            async with self.Session() as session:
+                return (await reset_trials(session, staff=ADMIN, shop_id=None, user_ids=[self.buyer.id])).reset
+
+        self.assertEqual(sum(await asyncio.gather(*(reset() for _ in range(6)))), 1)
+
     async def test_someone_who_bought_is_refused_without_a_service(self) -> None:
         async with self.Session() as session:
             await self._buy(session, self.buyer)

@@ -118,14 +118,15 @@ def resettable_clause(shop_id: int | None, user_column, rules: TrialRules, now: 
     return and_(*clauses)
 
 
-async def reopen_trials(session: AsyncSession, claim_ids: ScalarSelect, rules: TrialRules) -> int:
+async def reopen_trials(session: AsyncSession, claim_ids: ScalarSelect, rules: TrialRules, now: datetime) -> int:
     """Lift the wait of these claims and, where every trial was used, give one back; nothing is committed.
 
     The count is set, not lowered, so running it twice gives one trial, never two.
     """
     result = await session.execute(
         update(TrialClaim)
-        .where(TrialClaim.id.in_(claim_ids))
+        # Checked on the row itself too: a reset that ran beside this one has already reopened it.
+        .where(TrialClaim.id.in_(claim_ids), ~quota_left_clause(rules, now))
         .values(used_count=func.least(TrialClaim.used_count, rules.limit - 1), last_claimed_at=None)
         .execution_options(synchronize_session=False)
     )
