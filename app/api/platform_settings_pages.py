@@ -43,6 +43,7 @@ from app.services.panel_switch import check_same_panel, checked_pg_username
 from app.services.pg_connection_form import (
     PgConnectionError,
     check_web_port,
+    connection_changed,
     resolve_pg_credentials,
     verify_pg_login,
 )
@@ -505,10 +506,10 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                     saved=current,
                 )
                 username = await verify_pg_login(credentials, base_url=base)
-                await check_same_panel(
-                    session, credentials, base_url=base,
-                    allow_other_panel=action == "test" or form.get("allow_other_panel"),
-                )
+                if action == "save" and connection_changed(credentials, base, current):
+                    await check_same_panel(
+                        session, credentials, base_url=base, allow_other_panel=form.get("allow_other_panel"),
+                    )
             except PgConnectionError as exc:
                 return pg_result(False, str(exc), code=400)
             if action == "test":

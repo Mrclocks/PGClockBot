@@ -59,7 +59,7 @@ class PgCredentials:
 
 
 def is_checked(raw: object) -> bool:
-    return raw is True or str(raw or "").strip().lower() in TRUE_WORDS
+    return str(raw or "").strip().lower() in TRUE_WORDS
 
 
 def saved_auth_method(saved: Mapping[str, str]) -> str:

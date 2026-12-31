@@ -144,6 +144,15 @@ class SettingsPageTests(RoutesHarness):
         self.assertEqual(response.status_code, 400)
         self.written.assert_not_called()
 
+    async def test_the_old_panel_page_saves_an_unchanged_connection_without_comparing(self) -> None:
+        cookie = f"session={self.signer.dumps(OWNER_SESSION)}; csrf=token"
+        headers = {"cookie": cookie, "x-csrf-token": "token", "origin": "http://panel.test"}
+        form = {"PG_BASE_URL": OLD, "PG_AUTH_METHOD": "password", "PG_USERNAME": "root", "ajax": "1", "action": "save"}
+        panel = PanelAnswers({})
+        with panel.installed():
+            response = await self.client.post("/settings?tab=pasarguard", headers=headers, data=form)
+        self.assertEqual((response.status_code, panel.bases), (200, []))
+
 
 @pytest.mark.parametrize(("new", "answered"), [(NEW, []), (OLD, ["panel:"])])
 def test_answers_about_the_old_panel_do_not_count_for_a_new_address(tmp_path, monkeypatch, new, answered):
