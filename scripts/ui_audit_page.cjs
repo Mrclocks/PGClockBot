@@ -215,7 +215,8 @@ function measureLayout() {
   return [...found.values()];
 }
 
-/** Text against what is really behind it, in the theme that is on now (at least 4.5). */
+/** What is drawn against what is really behind it, in the theme that is on now: words at least 4.5, the words of a control
+    that is off 3, and enough of a step for a line between two rows and for the body of a control (DESIGN_SYSTEM.md §2). */
 function measureContrast() {
   const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), memo = {};
   const rgba = (colour) => {
@@ -233,18 +234,55 @@ function measureContrast() {
     }
     return layers.reduceRight((base, layer) => over(layer, base), rgba('Canvas'));
   };
+  const ratioOf = (a, b) => { const [low, high] = [light(a), light(b)].sort((x, y) => x - y); return (high + 0.05) / (low + 0.05); };
+  // A see-through control mixes with what is behind it, and so do its words.
+  const see = (el) => { let part = 1; for (let node = el; node; node = node.parentElement) part *= Number(getComputedStyle(node).opacity); return part; };
+  const thin = (colour, part) => [colour[0], colour[1], colour[2], colour[3] * part];
+  const named = (el) => `${el.tagName.toLowerCase()}.${String(el.className.baseVal ?? el.className).split(' ').slice(0, 3).join('.')}`;
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const LINE_STEP = dark ? 1.2 : 1.35, BODY_STEP = dark ? 1.15 : 1.2, OFF_WORDS = 3;
   // The colours were just switched: land every colour change now instead of measuring half way.
   document.getAnimations().forEach((move) => { if (move.effect && move.effect.getComputedTiming().endTime < 5000) move.finish(); });
   const open = [...document.querySelectorAll('.ui-modal.open')].pop();
   const found = new Map();
   for (const el of (open || document.body).querySelectorAll('*')) {
     if (![...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim())) continue;
-    if (el.closest('svg, .sr-only, :disabled, [aria-disabled="true"], [data-audit-skip]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
-    const style = getComputedStyle(el), base = behind(el), a = light(base), b = light(over(rgba(style.color), base));
-    const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-    if (ratio >= 4.45) continue;
-    const name = `${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 3).join('.')}`;
-    found.set(name, { rule: 'CONTRAST', text: `${ratio.toFixed(1)} ${name} «${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 24)}»` });
+    if (el.closest('svg, .sr-only, [data-audit-skip]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const off = el.closest(':disabled, [aria-disabled="true"], .is-disabled'), part = off ? see(off) : 1;
+    const ground = off ? behind(off.parentElement) : null, base = off ? over(thin(behind(el), part), ground) : behind(el);
+    const ink = over(thin(rgba(getComputedStyle(el).color), part), off && part < 1 ? base : behind(el)), ratio = ratioOf(ink, base);
+    if (ratio >= (off ? OFF_WORDS : 4.5) - 0.05) continue;
+    found.set(named(el), { rule: 'CONTRAST', text: `${ratio.toFixed(1)} ${off ? 'off ' : ''}${named(el)} «${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 24)}»` });
+  }
+  const step = (what, el, colour, least) => {
+    const base = behind(el), ratio = ratioOf(over(thin(colour, see(el)), base), base);
+    if (ratio < least - 0.005) found.set(`${what} ${named(el)}`, { rule: 'FAINT', text: `${ratio.toFixed(2)} ${what} of ${named(el)}` });
+  };
+  const bodyStep = (el, body) => {
+    // A button inside a field stands on the field, and a field drawn by its own wrapper has no body to measure.
+    const field = getComputedStyle(el).position === 'absolute' && el.parentElement.querySelector(':scope > input, :scope > textarea');
+    const base = behind(field && field !== el ? field : el.parentElement);
+    if (el.parentElement.matches('.search-bar-field')) return;
+    const ratio = ratioOf(over(thin(body, see(el)), base), base);
+    if (ratio < BODY_STEP - 0.005) found.set(`body ${named(el)}`, { rule: 'FAINT', text: `${ratio.toFixed(2)} body of ${named(el)} on ${named(el.parentElement)}` });
+  };
+  const CONTROL = 'button, .btn, input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color]), textarea, .ui-switch-track';
+  for (const el of (open || document.body).querySelectorAll('*')) {
+    if (el.closest('svg, .sr-only, [data-audit-skip]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    const box = el.getBoundingClientRect();
+    if (box.width < 12 || !box.height) continue;
+    for (const pseudo of [null, '::before', '::after']) {
+      const style = getComputedStyle(el, pseudo);
+      if (pseudo && (style.content === 'none' || style.content === 'normal')) continue;
+      const size = pseudo ? parseFloat(style.height) : box.height, fill = rgba(style.backgroundColor);
+      if (size > 0 && size <= 2 && fill[3] && parseFloat(style.width) > 40) step('line', pseudo ? el : el.parentElement, fill, LINE_STEP);
+      for (const side of ['Top', 'Bottom']) {
+        const line = rgba(style[`border${side}Color`]);
+        if (parseFloat(style[`border${side}Width`]) > 0 && parseFloat(style[`border${side}Width`]) <= 2 && style[`border${side}Style`] !== 'none' && line[3] && !el.matches(CONTROL) && style.borderLeftWidth === '0px') step('line', el, line, LINE_STEP);
+      }
+    }
+    const body = rgba(getComputedStyle(el).backgroundColor);
+    if (el.matches(CONTROL) && body[3] && el.parentElement) bodyStep(el, body);
   }
   return [...found.values()];
 }

@@ -44,7 +44,7 @@
   border-color: var(--destructive);
 }
 .list-editor-toggle:disabled {
-  opacity: .5;
+  opacity: var(--off-part);
   cursor: default;
 }
 .list-editor-summary {

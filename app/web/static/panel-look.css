@@ -716,7 +716,7 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .plan-kind-bar { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 0 0; }
 .plan-kind-bar [hidden] { display: none; }
 .plan-kind-hint { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); text-align: center; }
-.ds :is(.ds-chips button, .ds-mini, .ds-tag):not([aria-checked="true"], [aria-pressed="true"], :has(input:checked)) { background: var(--control-bg, var(--fill)); }
+.ds :is(.ds-chips button, .ds-mini, .ds-tag):not([aria-checked="true"], [aria-pressed="true"], :has(input:checked)) { background: var(--mini-bg, var(--fill)); }
 .ui-modal.ds .ds-fold-chev { background: var(--sheet-field); }
 
 /* A setting whose value is a number or a short choice: its name and one line of help, the value at the end of the row. */
@@ -727,7 +727,7 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ds .setting-pair { display: grid; grid-template-columns: 72px auto; flex: 0 0 auto; gap: var(--space-1); }
 .ds .setting-pair > input { text-align: center; }
 /* A box inside a card is one step down, so its fields take the card's own colour and stay visible. */
-.ds .pay-dest-row { --control-bg: var(--card); }
+.ds .pay-dest-row { --control-bg: var(--card); --fill: var(--fill-strong); }
 
 /* Many folds of one kind (a menu each, a method each) are one card of rows. */
 .ds .fold-group { display: flex; flex-direction: column; gap: var(--space-1); }

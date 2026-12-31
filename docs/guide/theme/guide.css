@@ -4,8 +4,8 @@
   color-scheme: light;
   --bg: #e9eaf1;
   --card: #fff;
-  --fill: #dfe0ea;
-  --line: #e2e3ec;
+  --fill: rgba(78, 82, 140, 0.16);
+  --line: rgba(78, 82, 140, 0.24);
   --ink: #16171b;
   --sub: #545564;
   --brand: #0071e3;
@@ -34,7 +34,7 @@
     --bg: #16171b;
     --card: #23242c;
     --fill: #32333d;
-    --line: #32333d;
+    --line: rgba(176, 180, 220, 0.11);
     --ink: #f7f7fa;
     --sub: #b0b1be;
     --brand: #0071e3;
@@ -53,7 +53,7 @@
   --bg: #16171b;
   --card: #23242c;
   --fill: #32333d;
-  --line: #32333d;
+  --line: rgba(176, 180, 220, 0.11);
   --ink: #f7f7fa;
   --sub: #b0b1be;
   --brand: #0071e3;
