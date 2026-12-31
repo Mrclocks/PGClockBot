@@ -16,13 +16,14 @@ from app.services.orders import (
     manual_fulfill_unpaid_order,
     settle_failed_free_delivery,
 )
+from app.services.stuck_order_resolution import cancel_and_refund
 from app.services.trial_claims import trial_needs_contact
 from app.services.trial_offer import customer_trial_plans
 from app.services.trial_user_actions import reset_trials
 from app.services.users import reset_shop_reseller_id, set_setting, set_shop_reseller_id
 from tests.test_miniapp_shop_readonly import SHOP
 from tests.test_miniapp_shop_purchase import SHOP_TRIAL, ShopPurchaseFixture
-from tests.trial_users_support import TrialUsersTestCase
+from tests.trial_users_support import OWNER, TrialUsersTestCase
 
 UI = {"trial_enabled": "1"}
 
@@ -112,6 +113,16 @@ class ClaimRuleTests(TrialUsersTestCase):
             claim = (await self._claims(session))[0]
             self.assertEqual((claim.phone_hash, claim.telegram_id), ("h" * 64, 501))
 
+    async def test_staff_closing_an_undelivered_trial_gives_it_back(self) -> None:
+        async with self.Session() as session:
+            stuck = await create_order(session, user_id=self.buyer.id, plan_id=self.trial_plan.id)
+            stuck.status = OrderStatus.PAID.value
+            stuck.updated_at = datetime.now(timezone.utc) - timedelta(days=1)
+            await session.commit()
+            await cancel_and_refund(session, OWNER, stuck.id, actor="admin")
+            self.assertEqual(await self._claims(session), [])
+            await create_order(session, user_id=self.buyer.id, plan_id=self.trial_plan.id)
+
     def test_the_iran_only_rule_asks_for_a_number_by_itself(self) -> None:
         self.assertTrue(trial_needs_contact({"trial_require_iran_phone": "1"}))
         self.assertTrue(trial_needs_contact({"trial_require_contact": "1"}))
@@ -134,6 +145,11 @@ class MiniAppTrialTests(ShopPurchaseFixture):
 
     async def test_a_silent_panel_returns_the_trial(self) -> None:
         with patch("app.services.orders.assert_order_deliverable", side_effect=ValueError("پنل پاسخ نمی‌دهد")):
+            self.assertEqual((await self.post("/api/mini/buy", {"plan_id": SHOP_TRIAL, "price": 0})).status_code, 400)
+        self.assertEqual(await self._state(), (OrderStatus.CANCELLED.value, 0))
+
+    async def test_a_refused_service_name_returns_the_trial(self) -> None:
+        with patch("app.api.miniapp_buy_extras.name_order_at_checkout", side_effect=ValueError("نام آزاد نیست")):
             self.assertEqual((await self.post("/api/mini/buy", {"plan_id": SHOP_TRIAL, "price": 0})).status_code, 400)
         self.assertEqual(await self._state(), (OrderStatus.CANCELLED.value, 0))
 

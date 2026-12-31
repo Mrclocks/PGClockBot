@@ -161,7 +161,7 @@ async def purchase(
             session, key=ask.key, user_id=user_id, shop_id=shop_id, plan_id=ask.plan_id, expected_price=ask.price
         )
         await record_order_funnel(session, order, STEP_PAY_START, key=f"pay_start:order:{order.id}")
-        await name_order_at_checkout(session, order, buyer_id=user_id, raw=ask.service_name)
+        await _name(session, order, buyer_id=user_id, raw=ask.service_name)
         await session.refresh(user)
         if ask.staff_free:
             return await deliver_free(session, order, user), False
@@ -180,6 +180,15 @@ async def purchase(
             raise exc from None
         if twin is not None and twin.status == OrderStatus.DELIVERED.value:
             return twin, True
+        raise
+
+
+async def _name(session: AsyncSession, order: Order, *, buyer_id: int, raw: str | None) -> None:
+    order_id = int(order.id)
+    try:
+        await name_order_at_checkout(session, order, buyer_id=buyer_id, raw=raw)
+    except ValueError:
+        await close_failed_trial(session, order_id)
         raise
 
 
