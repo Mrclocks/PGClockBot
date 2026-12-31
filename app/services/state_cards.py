@@ -88,7 +88,7 @@ def restore_review_card(review: Mapping[str, Any]) -> StateCard:
     """After a restore: is the bot comparing, does it wait for the owner, or can it not see the panel?"""
     caption, held = "بعد از بازیابی", "تا پایان بررسی، فروش و کارهای خودکار متوقف است"
     questions = review.get("questions") or []
-    if any(question["kind"] == "panel" for question in questions):
+    if any(question.get("kind") == "panel" for question in questions):
         return StateCard(ERR, caption, "پنل قبلی نیست", held)
     if questions:
         return StateCard(WARN, caption, f"{_fa(len(questions))} مورد منتظر شماست", held)
