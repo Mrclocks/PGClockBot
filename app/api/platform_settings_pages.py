@@ -29,6 +29,7 @@ from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.chat_cleanup_config import chat_cleanup_payload
 from app.services.connection_guides import prune_guide_media, serialize_submitted_guides
 from app.services.crypto_rate_rules import normalize_rules_form
+from app.services.trial_limits import normalize_trial_quota_form
 from app.services.gateway_enable_checks import payment_tab_error
 from app.services.image_signatures import matches_image_extension
 from app.services.main_menu_items import SHOW_SHOP_SETTING, TEXT_SHOP_HIDDEN_MEANS, check_menu_order, with_shop_item
@@ -972,6 +973,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
         normalize_threshold_form(payload)
         normalize_service_action_values(payload)
         normalize_rules_form(payload)
+        normalize_trial_quota_form(payload)
         if tab == "daily_report":
             from app.services.daily_report import (
                 ACTOR_OWNER,

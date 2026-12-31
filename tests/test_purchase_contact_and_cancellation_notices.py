@@ -165,6 +165,7 @@ class ContactAndNoticeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_trial_keeps_its_separate_contact_requirement(self) -> None:
         await set_setting(self.session, "purchase_require_contact", "1", reseller_id=0)
+        await set_setting(self.session, "trial_for_service_owners", "1", reseller_id=0)
         self.assertEqual((await create_order(self.session, user_id=1, plan_id=2)).amount, 0)
         await set_setting(self.session, "trial_require_contact", "1", reseller_id=0)
         with self.assertRaisesRegex(ValueError, "تست"):

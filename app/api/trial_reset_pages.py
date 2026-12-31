@@ -29,6 +29,7 @@ GROUP_HINTS = {
     "buyers": "تست گرفته‌اند و بعد خرید کرده‌اند",
     "non_buyers": "تست گرفته‌اند و هنوز خریدی نکرده‌اند",
 }
+BUYERS_CLOSED = "تست برای خریداران بسته است؛ اول «نمایش به مشتریان» را در پلن تست روشن کنید"
 # Fixed messages for the redirect; the query carries a code or a number, never text to show.
 ERRORS = {
     "invalid": "درخواست نامعتبر بود؛ صفحه را تازه کنید و دوباره امتحان کنید",
@@ -63,6 +64,8 @@ class RetrialGroupView:
 
 def retrial_row(group: RetrialGroupCount) -> RetrialRow:
     taken = f"از {fa_num(group.trials)} تست‌گرفته"
+    if group.is_closed:
+        return RetrialRow(group.key, group.label, GROUP_ICONS[group.key], f"{BUYERS_CLOSED} · {taken}")
     if not group.ready:
         return RetrialRow(group.key, group.label, GROUP_ICONS[group.key], f"کسی برای ریست نیست · {taken}")
     ready = fa_num(group.ready)

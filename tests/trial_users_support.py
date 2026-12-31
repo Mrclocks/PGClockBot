@@ -58,17 +58,17 @@ class TrialUsersTestCase(unittest.IsolatedAsyncioTestCase):
         await session.flush()
         return user
 
-    async def _order(self, session, user, plan, *, shop=None, amount=0, status="delivered", note=None, service_id=None) -> Order:
+    async def _order(self, session, user, plan, *, shop=None, amount=0, status="delivered", note=None, service_id=None, at=None) -> Order:
         order = Order(
             user_id=user.id, plan_id=plan.id, reseller_id=shop, amount=amount,
-            status=status, note=note, service_id=service_id,
+            status=status, note=note, service_id=service_id, **({"created_at": at} if at else {}),
         )
         session.add(order)
         await session.flush()
         return order
 
-    async def _take_trial(self, session, user, *, shop=None, service=None) -> Order:
-        order = await self._order(session, user, self.trial_plan, shop=shop, service_id=service.id if service else None)
+    async def _take_trial(self, session, user, *, shop=None, service=None, at=None) -> Order:
+        order = await self._order(session, user, self.trial_plan, shop=shop, service_id=service.id if service else None, at=at)
         return order
 
     async def _buy(self, session, user, *, shop=None, amount=50000, **kwargs) -> Order:

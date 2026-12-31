@@ -34,6 +34,8 @@ NEW_KEYS = (
     "receipt_auto_match_enabled",
     "receipt_match_window_minutes",
     "trial_min_account_minutes",
+    "trial_limit_per_user",
+    "trial_interval_days",
     "screen_editor_enabled",
 )
 NUMBER_LIMITS = {
@@ -43,6 +45,8 @@ NUMBER_LIMITS = {
     "capacity_warn_pct": (1, 100),
     "receipt_match_window_minutes": (1, 10080),
     "trial_min_account_minutes": (0, 10080),
+    "trial_limit_per_user": (1, 10),
+    "trial_interval_days": (1, 365),
 }
 
 
