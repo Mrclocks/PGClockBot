@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import hashlib
 import logging
@@ -18,6 +17,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.py_compat import timeout as asyncio_timeout
 from app.db.models import Order, OrderStatus, Payment, PaymentMethod, PaymentStatus
 from app.services.approval_rule import ApprovalLimits
 from app.services.receipt_risk import REASON_UNASSESSED, ReceiptRisk
@@ -130,7 +130,7 @@ async def verify_photo(session: AsyncSession, payment: Payment, evidence: Eviden
     }
     await session.commit()
     try:
-        async with asyncio.timeout(12), httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
+        async with asyncio_timeout(12), httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
             payload["image_base64"] = base64.b64encode(evidence.image).decode("ascii")
             decision = await request_verdict(client, endpoint, payload)
     except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValidationError, ValueError):
