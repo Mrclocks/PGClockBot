@@ -74,13 +74,14 @@
   /* The head of a window: its own colour with what scrolls under it showing through (panel.css, --sheet-head-*). */
   --sheet-head-glass: color-mix(in srgb, var(--sheet-bg) 60%, transparent);
   --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
-  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.16);
+  --sheet-head-foot: inset 0 -1px 0 var(--line);
   /* The sheet and the result popup are the same glass, thicker so their text reads over the page. */
   --pop-glass: color-mix(in srgb, var(--card) 86%, transparent);
   --pop-blur: blur(24px) saturate(1.8);
   --pop-dim: rgba(0, 0, 0, 0.45);
   /* How strongly a notice is tinted with its tone. */
   --note-tint: 14%; --chev-pull: -5px;
+  --note-btn: rgb(190 194 232 / 0.17); --off-part: 0.8;
 
 
   /* The panel's corners: 28 card, 22 box inside a card, 36 sheet, 8 icon tile, and a full capsule for controls. */
@@ -185,10 +186,9 @@
   --menu-bg: #ffffff;
   --glass-blur: blur(8px) saturate(2) brightness(1.03);
   --sheet-head-blur: blur(14px) saturate(1.8);
-  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.9), 0 0.5px 0 rgb(0 0 0 / 0.08);
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.95), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.75), inset 0 0 6px rgb(255 255 255 / 0.3), 0 0 0 0.5px rgb(0 0 0 / 0.09), 0 2px 12px rgb(0 0 0 / 0.08);
   --pop-dim: rgba(0, 0, 0, 0.28);
-  --note-tint: 10%;
+  --note-tint: 15%; --note-btn: var(--card);
 }
 
 /* Tints of the (possibly custom) accent. Without color-mix the default blue's tints above stay. */
@@ -498,12 +498,14 @@ input[inputmode="numeric"] { font-feature-settings: "ss01"; }
 @media (hover: hover) and (pointer: fine) {
   .btn:hover { opacity: 0.88; }
 }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.ghost { --btn-bg: var(--fill); --btn-fg: var(--fg); }
 .btn.is-danger { --btn-bg: var(--danger-solid); --btn-fg: var(--on-solid); }
-.btn.is-soft-danger { --btn-bg: var(--danger-soft); --btn-fg: var(--danger); }
+/* A tone's shade is mixed over the card, so the same button is as visible on the window's grey as on a card. */
+.btn.is-soft-danger { --btn-bg: color-mix(in srgb, var(--tile-red) 28%, var(--card)); --btn-fg: var(--danger); }
 .btn.is-warn { --btn-bg: var(--warn-soft); --btn-fg: var(--warn); }
-.btn.is-copied { --btn-bg: var(--ok-soft); --btn-fg: var(--ok); }
+.btn.is-copied { --btn-bg: color-mix(in srgb, var(--tile-green) 28%, var(--card)); --btn-fg: var(--ok); }
+/* As in the panel: a button that is off is grey whatever it does, and still readable. */
+.btn.btn.btn:disabled { --btn-bg: var(--fill); --btn-fg: var(--muted-fg); opacity: var(--off-part); cursor: not-allowed; }
 .btn.sm { height: var(--cmp-h); min-height: var(--cmp-h); padding: 0 var(--space-1_5); font-size: var(--fs-2); }
 .btn.sm svg { width: 16px; height: 16px; }
 .btn.block { width: 100%; }
@@ -953,7 +955,7 @@ input[type="checkbox"]:checked::after {
 .note-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-0); overflow-wrap: anywhere; }
 .note-text strong { font-weight: 600; }
 .note-text > span { color: var(--muted-fg); font-size: var(--fs-2); line-height: 20px; }
-:is(.error-box, .note) > .btn { --btn-bg: var(--card); }
+:is(.error-box, .note) > .btn { --btn-bg: var(--note-btn); }
 /* As on the panel's phone pages: a long sentence keeps the whole width and its button stands under it. */
 :is(.error-box, .note).is-long { display: grid; grid-template-columns: auto minmax(0, 1fr); row-gap: var(--space-1); align-items: start; }
 .is-long > .btn { grid-column: 2; justify-self: start; }
@@ -1038,7 +1040,7 @@ body.no-tabbar .toast { bottom: calc(var(--nav-bottom) + var(--space-2)); }
   animation: sheet-up var(--sheet-in) var(--ease-out);
 }
 @keyframes sheet-up { from { transform: translateY(calc(100% + var(--space-3))); } to { transform: none; } }
-/* Header: the title in the middle and the close circle at its side, no line under them but the light at its foot (--sheet-head-foot). */
+/* Header: the title in the middle and the close circle at its side, and one line under them, that of every row (--sheet-head-foot). */
 .sheet-head {
   position: sticky; top: 0; z-index: 1; height: var(--sheet-head-h); flex-shrink: 0;
   display: grid; place-items: center; margin-inline: calc(-1 * var(--space-2)); padding-inline: var(--sheet-head-h);

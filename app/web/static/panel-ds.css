@@ -205,7 +205,7 @@
 .ds .ds-card-flush { padding: 0; gap: 0; overflow: hidden; }
 .ds .ds-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--box-gap) var(--space-1_5); align-items: start; }
 /* A field in a half column may shrink below its content width (date and time fields: see panel.css). */
-.ds .ds-grid-2 > .form-field, .ds .ds-grid-2 input { min-width: 0; }
+.ds .ds-grid-2 > .form-field, .ds .ds-grid-2 :is(input, .ui-select) { min-width: 0; }
 /* Side by side, a label that wraps to two lines would push its input below its neighbour's. A plain field (label
    text, one control, an optional hint) shares three rows with the field beside it, so labels, inputs and hints line
    up. A field with any other structure keeps its own column layout. */
@@ -331,10 +331,10 @@
   border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-3); font-weight: var(--btn-fw); color: var(--sel-fg); cursor: pointer;
 }
 .ds .ds-link-btn svg, .ds .ds-add svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-/* A note is a page's notice inside a card: the same tint and the same round icon beside its first line. */
+/* A note is a page's notice inside a card or a window: the same tint, always over the colour of a card, and the same round icon beside its first line. */
 .ds .ds-note {
   display: flex; align-items: flex-start; gap: var(--space-1_5); padding: var(--space-1_5); border-radius: var(--inner-radius);
-  background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), transparent); font-size: var(--fs-2); line-height: 1.6;
+  background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), var(--bg-card)); font-size: var(--fs-2); line-height: 1.6;
 }
 .ds .ds-note > svg {
   flex: 0 0 auto; box-sizing: border-box; width: var(--note-ico); height: var(--note-ico); padding: var(--space-0); border-radius: 50%;
@@ -347,7 +347,6 @@
 /* On the page itself a note is the page's notice (.flash): the same colour, corner and air. */
 .ds > .ds-note, .ds > form > .ds-note, .ds .hub-group > .ds-note, .ds .ds-note--page {
   padding: var(--note-air) var(--box-pad); border-radius: var(--radius);
-  background: color-mix(in srgb, var(--note-tone, var(--tile-blue)) var(--note-tint), var(--bg-card));
 }
 .ds .ds-note[data-tone="danger"] { --note-tone: var(--tile-red); }
 .ds .ds-note[data-tone="ok"] { --note-tone: var(--tile-green); }
@@ -478,7 +477,7 @@
 .ds .ds-tags, .ds .ui-switch-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds .ds-tag, .ds .ui-switch-chip {
   position: relative; gap: var(--space-1); min-height: var(--cmp-h); padding: 0 var(--space-1_5); margin: 0;
-  border-radius: var(--control-radius); border: 1px solid var(--edge); background: color-mix(in srgb, var(--tint) 6%, transparent); font-size: var(--fs-3); font-weight: 500; cursor: pointer; direction: rtl; flex-direction: row-reverse;
+  border-radius: var(--control-radius); border: 1px solid var(--edge); background: var(--mini-bg, var(--fill)); font-size: var(--fs-3); font-weight: 500; cursor: pointer; direction: rtl; flex-direction: row-reverse;
 }
 .ds .form-field > small.ds-need, .ds .ds-need { color: var(--danger-text); font-size: var(--fs-2); }
 .ds .ds-tag input { position: absolute; opacity: 0; pointer-events: none; }

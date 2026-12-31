@@ -1,6 +1,6 @@
 "use strict";
 const assert = require("node:assert/strict");
-const {nextHome, isDanger} = require("../app/web/static/page-head.js");
+const {nextHome, isDanger, hasMenu} = require("../app/web/static/page-head.js");
 
 // The page's other actions live in the «⋯» window on a phone and beside the title on a desktop.
 assert.equal(nextHome(true, false), "window");
@@ -14,4 +14,6 @@ const element = (classes, children = []) => ({classList: {contains: (name) => cl
 assert.equal(isDanger(element(["btn", "btn-danger"])), true);
 assert.equal(isDanger(element([], [element([]), element(["btn", "btn-danger"])])), true);
 assert.equal(isDanger(element(["btn", "btn-ghost"], [element([])])), false);
+// One action is a circle of the header itself; «⋯» starts at two.
+assert.deepEqual([0, 1, 2, 5].map(hasMenu), [false, false, true, true]);
 console.log("Page header «⋯»: the actions move between the header and the window passed");

@@ -40,7 +40,7 @@ ACTIONS = """() => {
   head.querySelector('.page-head-actions')?.remove();
   head.insertAdjacentHTML('beforeend',
     '<div class="page-head-actions">' +
-      '<div class="page-more" id="page-more" data-page-more><button type="button" class="btn btn-ghost">برچسب</button></div>' +
+      '<div class="page-more" id="page-more" data-page-more><button type="button" class="btn btn-ghost">برچسب</button><button type="button" class="btn btn-ghost">بررسی</button></div>' +
       '<button type="button" class="page-more-btn" aria-label="گزینه‌های بیشتر">⋯</button>' +
       '<button type="button" class="btn">+</button>' +
     '</div>');
@@ -441,6 +441,17 @@ class FloatingHeaderTests(unittest.TestCase):
             self.assertEqual(shape["color"], title["color"])
         self.assertEqual(more["left"] - primary["right"], GAP, "two shapes, not one capsule")
         self.assertEqual(rest["display"], "none")
+
+    def test_an_action_that_is_alone_is_a_circle_of_the_header_instead_of_more(self) -> None:
+        def probe(page):
+            page.evaluate(ACTIONS)
+            page.evaluate("() => { const box = document.getElementById('page-more'); box.lastElementChild.remove(); }")
+            return [page.evaluate(BOX, sel) for sel in ("#page-more > .btn", ".page-head-actions > .btn", ".page-more-btn")]
+
+        alone, primary, more = self._run(probe, dashboard=False)
+        for key in ("width", "height", "radius", "background", "blur"):
+            self.assertEqual(alone[key], primary[key], key)
+        self.assertEqual(more["display"], "none")
 
     def test_scrolling_leaves_the_brand_and_the_bar_as_they_are(self) -> None:
         def probe(page):

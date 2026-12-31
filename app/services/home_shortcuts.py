@@ -141,13 +141,13 @@ def _panel_work(reach: _Reach) -> tuple[_Offer, ...]:
     """The server, the settings and the person's own package."""
     bot_settings = reach.first("bot_settings", "shop_settings")
     return (
-        ("pg_overview" in reach.pages, Shortcut("pg_overview", "پاسارگارد", "/pg", "server")),
+        ("pg_overview" in reach.pages, Shortcut("pg_overview", "پاسارگارد", "/pg", "pg")),
         ("pg_nodes" in reach.pages, Shortcut("pg_nodes", "نودها", "/pg/nodes", "nodes")),
         ("my_subscription" in reach.pages, Shortcut("my_subscription", "اشتراک من", "/my-subscription", "card")),
         (bot_settings, Shortcut("bot_settings", "تنظیمات ربات", bot_settings, "bot")),
         (bot_settings and "finance" in reach.pages,
          Shortcut("payment_settings", "کارت بانکی", PAYMENT_SETTINGS_HREF, "card")),
-        ("staff_actions" in reach.pages, Shortcut("staff_actions", "گزارش کارکنان", "/staff-actions", "monitor")),
+        ("staff_actions" in reach.pages, Shortcut("staff_actions", "گزارش کارکنان", "/staff-actions", "receipt")),
         (reach.is_owner, Shortcut("backup", "بکاپ", "/settings?tab=backup", "download")),
         (reach.is_owner, Shortcut("update", "آپدیت", "/settings?tab=update", "refresh")),
     )

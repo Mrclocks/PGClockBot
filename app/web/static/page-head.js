@@ -1,5 +1,6 @@
 /* «⋯» of the page header (DESIGN_SYSTEM.md §7). On a phone, and beside an open card (side-card.js), the page's other actions are the rows of one window, opened
-   like every window of the panel, with the dangerous ones as red buttons under them; on a desktop the same elements stand beside the title. They are moved, never
+   like every window of the panel, with the dangerous ones as red buttons under them; on a desktop the same elements stand beside the title. An action
+   that is alone never moves: it is a circle in the header itself. They are moved, never
    copied, so ids, forms and listeners stay single. */
 (function (root) {
   "use strict";
@@ -15,8 +16,11 @@
     return [item].concat(Array.from(item.children)).some(function (el) { return el.classList.contains("btn-danger"); });
   }
 
+  /** «⋯» holds a choice: one action needs no window. */
+  function hasMenu(count) { return count > 1; }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { nextHome: nextHome, isDanger: isDanger };
+    module.exports = { nextHome: nextHome, isDanger: isDanger, hasMenu: hasMenu };
   }
   if (typeof document === "undefined") return;
 
@@ -26,7 +30,7 @@
     var danger = document.querySelector("[data-page-more-danger]");
     // In the order of the header, which they go back to.
     var items = header ? Array.from(header.children) : [];
-    if (!header || !rows || !root.matchMedia) return;
+    if (!header || !rows || !root.matchMedia || !hasMenu(items.length)) return;
     var phone = root.matchMedia("(max-width: 900px) and (min-height: 501px)");
     var isInWindow = false;
     var isBeside = false, isWantedBeside = false;

@@ -181,14 +181,19 @@ def md_to_html(src: str) -> str:
 
 
 def figure_html(name: str, caption: str) -> str:
-    """A picture of the panel from docs/guide/img, with its real size so the page does not jump."""
+    """A picture of the panel from docs/guide/img, one for each theme, with its real size so the page does not jump."""
     data = (IMAGES / f"{name}.webp").read_bytes()
     # A lossy WebP keeps its width and height in 14 bits each right after the start code.
     width, height = (int.from_bytes(data[at : at + 2], "little") & 0x3FFF for at in (26, 28))
     text = html.escape(caption, quote=True)
     return (
-        f'<figure class="guide-shot"><img src="../img/{name}.webp" alt="{text}" width="{width}" height="{height}" '
-        f'loading="lazy" decoding="async"><figcaption>{text}</figcaption></figure>'
+        '<figure class="guide-shot">'
+        + "".join(
+            f'<img class="is-{theme}" src="../img/{file}.webp" alt="{text}" width="{width}" height="{height}" '
+            f'loading="lazy" decoding="async">'
+            for theme, file in (("light", name), ("dark", f"{name}-dark"))
+        )
+        + f"<figcaption>{text}</figcaption></figure>"
     )
 
 

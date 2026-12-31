@@ -296,7 +296,7 @@ SECTION_ICONS: dict[str, str] = {
     SHOP_BROADCAST: "megaphone",
     CHANNELS: "telegram",
     SHOP_CHANNELS: "telegram",
-    TRIAL_USERS: "users",
+    TRIAL_USERS: "trial",
     FUNNEL: "sales",
 }
 

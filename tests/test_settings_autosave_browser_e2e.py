@@ -221,29 +221,29 @@ class SettingsAutosaveTests(RoutesHarness):
         self.assertEqual(got["seen"], [False, True, False])
         self.assertEqual(got["order"], DEFAULT_SETTINGS["menu_order"])
 
-    async def test_the_reset_of_a_page_is_a_red_button_of_the_header_menu(self) -> None:
+    async def test_the_reset_of_a_page_is_a_circle_of_the_header_that_asks_at_once(self) -> None:
         def steps(page: Page) -> dict:
             page.set_viewport_size({"width": 390, "height": 844})
-            page.locator(".page-more-btn").click()
-            page.wait_for_function("() => document.querySelector('#modal-page-more').getAnimations({ subtree: true }).every((one) => one.playState !== 'running')")
-            found = page.evaluate("""() => { const box = document.querySelector('#modal-page-more'), button = box.querySelector('.btn-danger');
-              const at = (el) => el.getBoundingClientRect(), text = document.createRange(); text.selectNodeContents(button);
-              const icon = at(button.querySelector('svg')), words = at(text), own = at(button);
-              const left = Math.min(icon.left, words.left) - own.left, right = own.right - Math.max(icon.right, words.right);
-              return { below: Math.round(own.top - at(box.querySelector('.ui-modal-head')).bottom), off: Math.abs(left - right),
-                left: Math.round(at(box.querySelector('.ui-modal-panel')).bottom - own.bottom),
-                painted: getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)',
-                rows: box.querySelector('[data-page-more-rows]').checkVisibility() }; }""")
+            found = page.evaluate("""() => { const button = document.querySelector('#page-more .btn-danger'), dots = document.querySelector('.page-more-btn');
+              const at = (el) => el.getBoundingClientRect(), own = at(button), icon = at(button.querySelector('svg'));
+              return { dots: dots.checkVisibility(), size: [own.width, own.height], name: button.textContent.trim(),
+                off: Math.max(Math.abs((icon.left + icon.right) - (own.left + own.right)), Math.abs((icon.top + icon.bottom) - (own.top + own.bottom))) / 2,
+                overflow: button.scrollWidth - button.clientWidth }; }""")
+            page.locator("#page-more .btn-danger").click()
+            page.wait_for_selector("#modal-confirm.open")
+            found["asked"] = page.locator("#modal-confirm").inner_text()
             page.keyboard.press("Escape")
             page.set_viewport_size({"width": 1280, "height": 800})
-            page.wait_for_function("() => document.querySelector('#page-more .btn-danger')")
+            page.wait_for_function("() => document.querySelector('#page-more .btn-danger').getBoundingClientRect().width > 100")
             return found
 
         got = await self.drive(steps, "/settings?tab=buttons")
-        self.assertEqual(got["below"], 16, "the button must not touch the line under the title")
-        self.assertLess(got["off"], 2, "its icon and name stand in the middle")
-        self.assertLess(got["left"], 40, "no empty room under a single button")
-        self.assertEqual((got["painted"], got["rows"]), (True, False))
+        self.assertFalse(got["dots"], "no «⋯» for one action")
+        self.assertEqual(got["size"], [54, 54])
+        self.assertLess(got["off"], 1, "its icon stands in the middle")
+        self.assertLessEqual(got["overflow"], 0)
+        self.assertEqual(got["name"], "برگشت همه به پیش‌فرض")
+        self.assertIn("برگشت همه به پیش‌فرض", got["asked"])
 
     async def test_the_list_of_colours_names_the_shipped_one(self) -> None:
         def steps(page: Page) -> list[str]:

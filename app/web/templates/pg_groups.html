@@ -122,7 +122,8 @@
         </div>
       </div>
       <div class="ui-switch-list">
-        {{ switch('is_disabled', 'غیرفعال', id='pg-group-edit-disabled') }}
+        <input type="hidden" name="has_state" value="1">
+        {{ switch('is_enabled', 'فعال', help='خاموش: گروه در پاسارگارد غیرفعال می‌شود', id='pg-group-edit-enabled') }}
       </div>
       </div></section>
       <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
@@ -137,7 +138,7 @@
   const form = document.getElementById('pg-group-edit-form');
   if (!form) return;
   const nameEl = document.getElementById('pg-group-edit-name');
-  const disabledEl = document.getElementById('pg-group-edit-disabled');
+  const enabledEl = document.getElementById('pg-group-edit-enabled');
   const titleEl = document.getElementById('pg-group-edit-title');
 
   function fillEdit(btn){
@@ -145,7 +146,7 @@
     form.action = '/pg/groups/' + gid + '/edit';
     if (titleEl) titleEl.textContent = 'ویرایش گروه #' + gid;
     if (nameEl) nameEl.value = btn.getAttribute('data-name') || '';
-    if (disabledEl) disabledEl.checked = btn.getAttribute('data-disabled') === '1';
+    if (enabledEl) enabledEl.checked = btn.getAttribute('data-disabled') !== '1';
     const tags = new Set((btn.getAttribute('data-tags') || '').split('\u001f').filter(Boolean));
     form.querySelectorAll('input[name^="tag_"]').forEach(function(inp){
       inp.checked = tags.has(String(inp.value));
@@ -167,7 +168,7 @@
       form.action = '/pg/groups/' + gid + '/edit';
       if (titleEl) titleEl.textContent = 'ویرایش گروه #' + gid;
       if (nameEl) nameEl.value = {{ (edit_group.get('name') or '')|tojson }};
-      if (disabledEl) disabledEl.checked = {{ 'true' if edit_group.get('is_disabled') else 'false' }};
+      if (enabledEl) enabledEl.checked = {{ 'false' if edit_group.get('is_disabled') else 'true' }};
       const tags = new Set({{ (edit_group.get('inbound_tags') or [])|tojson }});
       form.querySelectorAll('input[name^="tag_"]').forEach(function(inp){
         inp.checked = tags.has(String(inp.value));

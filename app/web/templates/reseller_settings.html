@@ -7,7 +7,7 @@
 {% from "_settings_hub.html" import area_section_rows %}
 {% macro in_use(custom, current, default) -%}
 <small class="muted field-hint-stack url-in-use">
-  <span>{% if custom %}<span class="badge approved">اختصاصی</span>{% else %}<span class="badge pending">پیش‌فرض</span>{% endif %} <code dir="ltr">{{ current or '—' }}</code></span>
+  <span>{% if custom %}<span class="badge approved">اختصاصی</span>{% else %}پیش‌فرض{% endif %} <code dir="ltr">{{ current or '—' }}</code></span>
   {% if custom %}<span>پیش‌فرض: <code dir="ltr">{{ default or '— تنظیم نشده —' }}</code></span>{% endif %}
 </small>
 {%- endmacro %}
@@ -46,7 +46,7 @@
       </label>
       {% if urls.custom_panel or urls.custom_pg_panel %}
       <button class="btn btn-ghost btn-block" type="button" data-clear-fields="reseller_panel_base_url,reseller_pg_panel_base_url"
-              data-clear-and-submit>{{ icon('refresh', 'btn-ico') }}بازگشت آدرس‌ها به پیش‌فرض</button>
+              data-clear-and-submit>{{ icon('restore', 'btn-ico') }}بازگشت آدرس‌ها به پیش‌فرض</button>
       {% endif %}
     </div>
   </section>

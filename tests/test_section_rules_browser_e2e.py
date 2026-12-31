@@ -28,7 +28,9 @@ PAGE = """{% from "_ds.html" import ds_sec %}{% from "_settings_hub.html" import
 <section class="edit-section"><div class="actions" id="alone"><a class="btn btn-ghost" href="#">تغییر پلن</a></div></section>
 {{ area_section_rows([{'href': '#', 'icon': 'card', 'label': 'پرداخت', 'description': 'کارت و درگاه'}]) }}
 <div class="card" id="pay"><div class="ds-grid-2"><label class="form-field">مبلغ<input></label>
-<label class="form-field">روش پرداخت<select><option>کارت به کارت با تأیید خودکار و رسید پیامکی بانک</option></select></label></div></div>
+<label class="form-field">روش پرداخت<select><option>کارت به کارت با تأیید خودکار و رسید پیامکی بانک</option></select></label></div>
+<div class="ds-grid-2"><label class="form-field">مبلغ<input></label><label class="form-field">روش پرداخت
+<span class="ui-select"><button type="button" class="ui-select-toggle"><span class="ui-select-label">کارت به کارت با تأیید خودکار</span></button></span></label></div></div>
 </div></div></main>{% for name in ('fa-number', 'panel-ds') %}<script src="{{ facts.replace('fact-icons', name) }}"></script>{% endfor %}</body></html>"""
 RULES = {"FOLD", "ALONE", "OPENED", "NOTE", "MIDDLE"}
 
@@ -77,9 +79,10 @@ class SectionRuleTests(unittest.TestCase):
     def test_a_long_choice_stays_inside_its_card(self) -> None:
         for width in (320, 390):
             page = self.open(PAGE, width)
-            card, field = (page.locator(css).bounding_box() for css in ("#pay", "#pay select"))
-            with self.subTest(width=width):
-                self.assertGreaterEqual(field["x"], card["x"] + 15)
+            card, *fields = (page.locator(css).bounding_box() for css in ("#pay", "#pay select", "#pay .ui-select"))
+            for field in fields:
+                with self.subTest(width=width, field=field):
+                    self.assertGreaterEqual(field["x"], card["x"] + 15)
 
 
 if __name__ == "__main__":

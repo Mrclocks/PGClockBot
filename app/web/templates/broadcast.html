@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state, act_label, page_links %}
+{% from "macros.html" import row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, page_header, empty_state, act_label %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview, presets_modal %}
@@ -10,12 +10,10 @@
 {% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{# Without a neighbour page or a history, the templates would stand alone behind «⋯». #}
-{% set has_menu = campaigns_page or channels_page or history %}
 {% call(slot) page_header('broadcast', 'پیام گروهی', back='/store', back_label='فروشگاه') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-bc-new">{{ act_label('پیام جدید') }}</button>
-  {%- elif slot == 'more' and has_menu %}
+  {%- elif slot == 'more' %}
   <button type="button" class="btn btn-ghost" data-modal-open="modal-msg-presets">{{ icon('template', 'more-ico') }}قالب‌های دکمه</button>
   {% if campaigns_page %}<a class="btn btn-ghost" href="{{ campaigns_page }}">{{ icon('megaphone', 'more-ico') }}کمپین‌ها</a>{% endif %}
   {% if channels_page %}<a class="btn btn-ghost" href="{{ channels_page }}">{{ icon('telegram', 'more-ico') }}کانال‌ها</a>{% endif %}
@@ -30,7 +28,6 @@
   {% endif %}
   {%- endif %}
 {% endcall %}
-{% if not has_menu %}{{ page_links([{'label': 'قالب‌های دکمه', 'icon': 'template', 'modal': 'modal-msg-presets'}]) }}{% endif %}
 
 <div class="card card-flush" id="bc-history">
   <h2 class="sr-only">پیام‌های فرستاده‌شده</h2>

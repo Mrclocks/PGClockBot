@@ -113,7 +113,9 @@ class WindowHeadGlassTests(unittest.TestCase):
                 self.assertEqual(look["parent"], "none")
                 for part in ("head", "close"):
                     self.assertTrue(40 < _redness(seen[part]) < 150, seen)
-                self.assertIn("inset", look["foot"])
+                # One line in the colour of every row's line: no white hair of light above it.
+                self.assertRegex(look["foot"], r"^rgba?\([^)]*\) 0px -1px 0px 0px inset$")
+                self.assertNotIn("255, 255, 255", look["foot"])
                 self.assertGreater(_redness(seen["body"]), 200, seen)
 
     def test_the_title_stays_readable_over_a_blue_button_and_a_white_box(self) -> None:

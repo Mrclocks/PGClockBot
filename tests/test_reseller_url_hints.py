@@ -39,7 +39,8 @@ class ResellerUrlHintTests(unittest.TestCase):
     def test_the_pasarguard_address_follows_the_same_layout(self) -> None:
         pg = hint(render(), "reseller_pg_panel_base_url")
         self.assertEqual(pg.count(DEFAULT_PG), 1)
-        self.assertIn('class="badge pending">پیش‌فرض', pg)
+        self.assertIn("پیش‌فرض", pg)
+        self.assertNotIn("pending", pg, "the usual state is not a warning (DESIGN_SYSTEM.md §2)")
 
 
 if __name__ == "__main__":

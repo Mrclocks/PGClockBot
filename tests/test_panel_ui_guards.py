@@ -138,7 +138,7 @@ class DeleteButtonAndKebabTests(unittest.TestCase):
         css = CSS.read_text(encoding="utf-8")
         for name, body in (
             ("btn-ghost", "background: var(--fill)"),
-            ("btn-danger", "background: color-mix(in srgb, var(--destructive) 16%, transparent)"),
+            ("btn-danger", "background: color-mix(in srgb, var(--destructive) 16%, var(--bg-card))"),
             ("btn-warn", "background: var(--btn-main)"),
         ):
             with self.subTest(button=name):

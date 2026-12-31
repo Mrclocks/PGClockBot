@@ -384,6 +384,8 @@
 :is(.card-buttons, .card-actions) :is(.btn, button.btn) { width: 100%; }
 /* What can be done stands on the sheet like the boxes above it. */
 .card-actions .btn-ghost { background: var(--sheet-box, var(--bg-card)); }
+/* The grey of a window hides the pale red of a card, so there it is a step fuller. */
+:is(.card-actions, .page-more-danger) .btn-danger:not(:disabled) { background: color-mix(in srgb, var(--destructive) 28%, var(--bg-card)); }
 /* Deleting is never beside another button. */
 .card-actions > :is([data-apart], :has(> [data-apart])) { order: 1; flex-basis: 100%; }
 .ui-modal.ds .ds-foot-btns > form { display: flex; flex: 2 1 0; margin: 0; }
