@@ -9,6 +9,12 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+/** Opens a page from a script as a link does, with the grey places of its cards while it is on its way (page-wait.js). */
+function openPage(href) {
+  if (window.panelWait) window.panelWait.go(href);
+  else window.location.assign(href);
+}
+
 /* The colour a bot button's select shows. The stored style comes from saved or imported settings,
    so only a known tone reaches the data-tone attribute; anything else ("inherit", "") is "default". */
 /** «+ افزودن» at the end of a list in a form, the same capsule as the templates' «ds-add» (DESIGN_SYSTEM.md §9). */
@@ -80,30 +86,12 @@ function readCsrfToken() {
      * Building a body-level form with explicit overrides (reason from JS memory)
      * makes the POST independent of kebab/edit-modal visibility.
      */
-    function armPanelNavClock() {
-      /* Shared arm for fetch/POST paths that never fire a navigational submit
-         event (confirm → submitFormPost, kebab POST). Safe no-op if missing. */
-      var clock = document.getElementById('panel-nav-clock');
-      if (!clock) return;
-      clock.hidden = false;
-      clock.setAttribute('aria-hidden', 'false');
-      try { void clock.offsetWidth; } catch (_) {}
-    }
-    function disarmPanelNavClock() {
-      var clock = document.getElementById('panel-nav-clock');
-      if (!clock) return;
-      clock.hidden = true;
-      clock.setAttribute('aria-hidden', 'true');
-    }
-    window.panelArmNavClock = armPanelNavClock;
-    window.panelDisarmNavClock = disarmPanelNavClock;
-
     function submitFormPost(form, overrides) {
       if (!form) return;
       overrides = overrides || {};
-      /* Real mutation is about to leave the page (fetch → assign/reload). Arm
-         here — not on the earlier data-confirm submit that only opens the modal. */
-      armPanelNavClock();
+      /* The change is about to leave the page (fetch → assign/reload): the wait starts here, not on the earlier
+         data-confirm submit that only opens the question. */
+      if (window.panelWait) window.panelWait.start();
       if (window.panelPlace) window.panelPlace.remember(form);
       var action = form.getAttribute('action') || form.action || window.location.href;
       var method = (form.getAttribute('method') || form.method || 'post').toLowerCase();
@@ -319,96 +307,6 @@ function readCsrfToken() {
       });
     }
     window.PanelTap = { bind: bindTap };
-    /* Lightweight nav clock — fixed, pointer-events:none, no layout reflow.
-       Show IMMEDIATELY on arm (no CSS animation-delay — WebKit freezes it during
-       MPA nav; no setTimeout delay — slow navigations often unload before 140ms
-       if the click→nav path is busy). Fast-nav flicker is preferable to never
-       painting. Matte is CSS on .panel-nav-clock.
-
-       For real internal navigations we preventDefault, arm the clock, then
-       location.assign on the next frame: with a default click WebKit often skipped
-       the paint and heavy pages never showed the clock. */
-    (function () {
-      const clock = document.getElementById('panel-nav-clock');
-      if (!clock) return;
-      function arm() {
-        clock.hidden = false;
-        clock.setAttribute('aria-hidden', 'false');
-        void clock.offsetWidth;
-      }
-      function disarm() {
-        clock.hidden = true;
-        clock.setAttribute('aria-hidden', 'true');
-      }
-      function sameDocumentNav(url) {
-        return url.origin === location.origin
-          && url.pathname === location.pathname
-          && url.search === location.search;
-      }
-      function isRealInternalNavAnchor(a) {
-        if (!a || a.target && a.target !== '' && a.target !== '_self') return false;
-        if (a.hasAttribute('download') || a.getAttribute('aria-disabled') === 'true') return false;
-        /* A link that opens a modal (its href is only the fallback without scripts) is not a page change. */
-        if (a.hasAttribute('data-modal-open')) return false;
-        const raw = a.getAttribute('href');
-        if (!raw || raw.charAt(0) === '#' || raw.indexOf('javascript:') === 0) return false;
-        let url;
-        try { url = new URL(raw, location.href); } catch (_) { return false; }
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-        if (url.origin !== location.origin) return false;
-        if (sameDocumentNav(url) && url.hash) return false;
-        return true;
-      }
-      document.addEventListener('click', function (e) {
-        if (e.defaultPrevented || e.button !== 0) return;
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        const a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-        if (!a) return;
-        if (!isRealInternalNavAnchor(a)) return;
-        e.preventDefault();
-        arm();
-        var href = a.href;
-        requestAnimationFrame(function () {
-          window.location.assign(href);
-        });
-      }, true);
-      document.addEventListener('submit', function (e) {
-        if (e.defaultPrevented) return;
-        const form = e.target;
-        if (!form || form.tagName !== 'FORM') return;
-        if (form.target && form.target !== '' && form.target !== '_self') return;
-        if (form.hasAttribute('data-no-nav-clock')) return;
-        /* data-confirm forms only open the shared modal — real POST is via
-           submitFormPost after OK. Arming here left the clock stuck on cancel. */
-        if (form.hasAttribute('data-confirm') || form.id === 'confirm-form') return;
-        arm();
-        /* Listeners after this one (the Persian validator, upload XHR) may still
-           cancel the submit; then no navigation follows and the clock would
-           cover the page forever. Re-check once dispatch has finished. */
-        setTimeout(function () {
-          if (e.defaultPrevented) disarm();
-        }, 0);
-      }, true);
-      window.addEventListener('pageshow', function () {
-        disarm();
-      });
-      window.addEventListener('pagehide', function () {
-        document.documentElement.removeAttribute('data-panel-widgets-pending');
-        clock.hidden = true;
-        clock.setAttribute('aria-hidden', 'true');
-      });
-      window.addEventListener('popstate', function () {
-        disarm();
-      });
-      /* Optional widget reads must never cover an already usable page. */
-      document.addEventListener('panel-widgets-loading', function () {
-        document.documentElement.setAttribute('data-panel-widgets-pending', '1');
-      });
-      document.addEventListener('panel-widgets-ready', function () {
-        document.documentElement.removeAttribute('data-panel-widgets-pending');
-      });
-    })();
-
     /* Permanent no-zoom: keep focused text controls at ≥16px even if CSS regresses */
     (function () {
       const MIN = 16;
@@ -1689,7 +1587,7 @@ function readCsrfToken() {
       if (navClose) {
         e.preventDefault();
         const href = navClose.getAttribute('data-modal-close-nav') || '/tickets';
-        window.location.href = href;
+        openPage(href);
         return;
       }
       const closer = e.target.closest('[data-modal-close]');
@@ -1708,7 +1606,7 @@ function readCsrfToken() {
       }
       const href = modalEscapeHref(open);
       if (href) {
-        window.location.href = href;
+        openPage(href);
         return;
       }
       closeModal(open);
@@ -2395,12 +2293,6 @@ function readCsrfToken() {
         /* Its field stays while the window fades out; emptied here, the question shrank to its two buttons for a
            moment before it was gone. The next question starts from an empty slot (panelConfirm). */
         if (modal.classList.contains('open')) closeModal(modal);
-        /* Cancel / Escape must clear any stray nav clock (e.g. older builds
-           that armed on the intercepted submit). Confirmed path arms in
-           submitFormPost instead. */
-        if (!result || !result.ok) {
-          try { disarmPanelNavClock(); } catch (_) {}
-        }
         if (r) r(result || { ok: false });
       }
 
@@ -2787,7 +2679,7 @@ function readCsrfToken() {
       function activate(table, th) {
         const href = th.getAttribute('data-sort-href');
         if (href) {
-          if (href.charAt(0) === '/' && href.charAt(1) !== '/') window.location.assign(href);
+          if (href.charAt(0) === '/' && href.charAt(1) !== '/') openPage(href);
           return;
         }
         sortTable(table, th);
@@ -4286,7 +4178,7 @@ const root = document.getElementById('upd-root');
     beginUpdate(/تلاش دوباره/.test(startBtn.textContent || ''));
   });
   if (refreshBtn) refreshBtn.addEventListener('click', () => {
-    location.href = '/settings?tab=update&force=1';
+    openPage('/settings?tab=update&force=1');
   });
   if (channelSelect) {
     channelSelect.addEventListener('change', async () => {
@@ -4384,7 +4276,7 @@ const root = document.getElementById('upd-root');
     sel.dataset.boundColorTagNav = '1';
     sel.addEventListener('change', function () {
       var href = sel.value;
-      if (href) window.location.assign(href);
+      if (href) openPage(href);
     });
   }
   function bindAll(root) {

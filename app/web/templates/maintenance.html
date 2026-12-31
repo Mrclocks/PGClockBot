@@ -4,7 +4,7 @@
 {% from "_ds.html" import restart_progress %}
 {% from "_dial.html" import dial_css %}
 {% block title %}نگهداری سرور{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{{ dial_css() }}{% endblock %}
+{% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header('sliders', 'نگهداری سرور', back='/tools', back_label='ابزار و پاکسازی') %}

@@ -87,7 +87,6 @@
 {% endmacro %}
 
 {% block title %}گزارش قطعی{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 {% if open_settings | default(false) %}
 {% include "_outage_settings.html" %}

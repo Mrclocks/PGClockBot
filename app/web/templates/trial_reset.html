@@ -3,7 +3,6 @@
 {% from "_icons.html" import icon %}
 {% from "_settings_hub.html" import status_hub %}
 {% block title %}ریست کاربران تست{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('trial', 'ریست کاربران تست', back='/trial-users', back_label='کاربران تست') }}

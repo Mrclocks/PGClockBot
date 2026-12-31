@@ -4,7 +4,7 @@
 {% from "_state_card.html" import state_card, state_card_css %}
 {% from "_icons.html" import icon %}
 {% block title %}سلامت سیستم{% endblock %}
-{% block head %}{{ state_card_css() }}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block head %}{{ state_card_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('pulse', 'سلامت سیستم', back='/tools', back_label='ابزار و پاکسازی') }}

@@ -50,7 +50,6 @@
 {% endmacro %}
 
 {% block title %}سوالات متداول{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header(settings_area.icon, 'سوالات متداول', back=settings_area.list_href, back_label=settings_area.title) %}

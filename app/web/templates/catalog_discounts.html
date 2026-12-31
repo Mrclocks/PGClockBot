@@ -4,7 +4,6 @@
 {% from "_settings_hub.html" import area_tabs %}
 {% from "_ds.html" import ds_modal, ds_foot, ds_switch %}
 {% block title %}تخفیف‌ها{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% set announcement_labels = {'running': 'در صف ارسال', 'paused': 'متوقف', 'completed': 'تکمیل‌شده', 'review': 'نیازمند بررسی'} %}

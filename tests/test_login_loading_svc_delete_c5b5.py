@@ -1,9 +1,8 @@
-"""Login atmosphere + autofill auto-submit; service delete; nav clock pending."""
+"""Login atmosphere + autofill auto-submit; service delete."""
 
 from __future__ import annotations
 
 import unittest
-import subprocess
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
@@ -35,26 +34,7 @@ class LoginAtmosphereTests(unittest.TestCase):
         self.assertIn("requestSubmit", html)
         self.assertIn(":-webkit-autofill", html)
         self.assertIn('id="login-form"', html)
-        self.assertIn("data-no-nav-clock", html)
-
-
-class NavClockWidgetsPendingTests(unittest.TestCase):
-    def test_pageshow_restores_usable_dashboard_while_widgets_pending(self) -> None:
-        result = subprocess.run(
-            ["node", "--test", "--test-name-pattern=widget reads never hold the navigation clock",
-             str(ROOT / "tests/panel_widget_request.test.cjs")],
-            capture_output=True, text=True, check=False,
-        )
-        self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
-
-    def test_deferred_homes_still_use_nav_clock(self):
-        for rel in (
-            "app/web/templates/home.html",
-            "app/web/templates/reseller_home.html",
-            "app/web/templates/pg_home.html",
-        ):
-            src = (ROOT / rel).read_text(encoding="utf-8")
-            self.assertIn("_panel_widgets_defer.html", src)
+        self.assertIn("data-no-wait", html)
 
 
 class ServiceDeleteTests(unittest.TestCase):

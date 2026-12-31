@@ -14,7 +14,7 @@
       <p>ورود به پنل</p>
     </div>
     <form class="auth-form auth-form--card" method="post" action="/login" autocomplete="on" id="login-form"
-          data-no-nav-clock>
+          data-no-wait>
       {% if error %}<div class="flash err error" role="alert"><span class="flash-ico" aria-hidden="true">{{ icon('mark') }}</span>{{ error }}</div>{% endif %}
       {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
       <p id="login-restart" class="auth-restart-hint muted" {% if request.query_params.get('restarting') != '1' %}hidden{% endif %}>

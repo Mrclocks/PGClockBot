@@ -1,7 +1,7 @@
 {% from "_icons.html" import icon as btn_icon %}
 {# «تأیید ورود کاربران جدید»: requests waiting for a decision, and the rejected or blocked ones.
    ``first_entry_requests`` is the first list (app/api/first_lists.py); without it the card stays hidden. #}
-{% from "macros.html" import empty_state, row_actions %}
+{% from "macros.html" import empty_state, row_actions, wait_lines %}
 <div class="card settings-card card-flush" id="ea-requests" data-url="/entry-approvals"{% if first_entry_requests is defined %} data-first="{{ first_entry_requests | tojson | forceescape }}"{% endif %} hidden>
   <div class="card-flush-head">
     <h2>درخواست‌های ورود</h2>
@@ -25,7 +25,7 @@
         </tr>
       </thead>
       <tbody id="ea-body" aria-live="polite">
-        <tr><td colspan="5" class="muted">در حال بارگذاری…</td></tr>
+        <tr><td colspan="5">{{ wait_lines() }}</td></tr>
       </tbody>
     </table>
   </div>

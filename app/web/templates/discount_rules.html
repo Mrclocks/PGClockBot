@@ -160,7 +160,6 @@
 {% endmacro %}
 
 {% block title %}تخفیف خودکار{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header('gift', 'تخفیف خودکار', back='/store', back_label='فروشگاه') %}
