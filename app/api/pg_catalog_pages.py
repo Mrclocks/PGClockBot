@@ -38,13 +38,18 @@ from app.services.pg_quota import (
 logger = logging.getLogger(__name__)
 
 
+def _is_disabled(form: Mapping[str, Any]) -> bool:
+    """The window has a «فعال» switch; one that was open before an update still posts the older «غیرفعال»."""
+    return not form.get("is_enabled") if form.get("has_state") else bool(form.get("is_disabled"))
+
+
 async def _save_group_form(
     session: AsyncSession, staff: dict, group_id: int | None, form: Mapping[str, Any], *, done: str
 ) -> RedirectResponse:
     tags = [str(value) for key, value in form.items() if str(key).startswith("tag_")]
     try:
         await save_group(session, await staff_pg_client(session, staff), staff, group_id, name=str(form.get("name") or ""),
-                         tags=tags, is_disabled=bool(form.get("is_disabled")))
+                         tags=tags, is_disabled=_is_disabled(form))
     except PANEL_FAILURES as exc:
         return back_to("/pg/groups", err=panel_error_text(exc))
     return back_to("/pg/groups", ok=done)

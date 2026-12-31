@@ -108,6 +108,16 @@ class PgGroupsInboundTagAllowlistTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[0], 1)
         self.assertEqual(args[1]["inbound_tags"], ["vmess-real"])
 
+    async def test_a_group_is_off_only_when_its_switch_is_off(self):
+        # A window that was open before the update still posts the older switch.
+        for form, is_disabled in (({"has_state": "1", "is_enabled": "1"}, False), ({"has_state": "1"}, True),
+                                  ({}, False), ({"is_disabled": "1"}, True)):
+            with self.subTest(form=form):
+                self.fake_pg.modify_group.reset_mock()
+                request = _FakeRequest({"name": "Team", "tag_0": "vmess-real", **form})
+                await self.edit_route.endpoint(request=request, group_id=1, staff=self.staff, session=None)
+                self.assertIs(self.fake_pg.modify_group.await_args.args[1]["is_disabled"], is_disabled)
+
 
 if __name__ == "__main__":
     unittest.main()

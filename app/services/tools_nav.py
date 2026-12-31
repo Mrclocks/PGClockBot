@@ -47,7 +47,7 @@ _SERVICE_CLEANUP = ToolSection(
 # The cleanup tab of the finance settings modal (finance_pages opens it from ``settings=cleanup``).
 _ORDER_CLEANUP = ToolSection(
     ORDER_CLEANUP, "پاکسازی سفارش‌ها", "/finance?tab=orders&settings=cleanup",
-    "حذف سفارش‌ها و پرداخت‌های رهاشده", "cart",
+    "حذف سفارش‌ها و پرداخت‌های رهاشده", "trash",
 )
 _HEALTH = ToolSection(
     HEALTH, "سلامت سیستم", HEALTH_HREF,

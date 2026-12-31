@@ -5,7 +5,7 @@
 {% block title %}کاربران تست{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('users', 'کاربران تست', back='/store', back_label='فروشگاه', settings=settings_href, settings_label='تنظیمات و محدودیت اکانت تست') }}
+{{ page_header('trial', 'کاربران تست', back='/store', back_label='فروشگاه', settings=settings_href, settings_label='تنظیمات و محدودیت اکانت تست') }}
 {% if can_retrial %}{{ page_links([{'label': 'ریست کاربران تست', 'href': retrial_href, 'icon': 'trial'}]) }}{% endif %}
 
 
