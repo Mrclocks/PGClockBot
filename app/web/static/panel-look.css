@@ -703,7 +703,7 @@ a.stat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .ds .setting-pair { display: grid; grid-template-columns: 72px auto; flex: 0 0 auto; gap: var(--space-1); }
 .ds .setting-pair > input { text-align: center; }
 /* A box inside a card is one step down, so its fields take the card's own colour and stay visible. */
-.ds .pay-dest-row { --control-bg: var(--card); --fill: var(--fill-strong); }
+.ds .pay-dest-row { --control-bg: var(--card); }
 
 /* Many folds of one kind (a menu each, a method each) are one card of rows. */
 .ds .fold-group { display: flex; flex-direction: column; gap: var(--space-1); }

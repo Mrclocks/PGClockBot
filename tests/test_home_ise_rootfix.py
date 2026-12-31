@@ -151,10 +151,12 @@ class SafeHelpersRollbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('_funnel_panel.html', page)
         self.assertNotIn("رها می‌کنند", page)
 
-    async def test_pg_quota_gauge_uses_number_test(self):
-        src = Path("app/web/templates/_pg_quota_gauges.html").read_text(encoding="utf-8")
-        self.assertIn("remain_pct is number", src)
-        self.assertNotIn("remain_pct is not none", src)
+    async def test_a_quota_without_a_share_is_drawn_as_nothing_used(self):
+        from app.api.app import templates
+
+        draw = templates.env.from_string("{% from '_pg_quota_gauges.html' import quota_bar %}{{ quota_bar(meter, 'حجم') }}")
+        meter = {"has_limit": True, "pct": None, "remain_pct": None, "tone": None, "used_text": "0 گیگ", "remain_text": "10 گیگ"}
+        self.assertIn('aria-valuenow="0"', draw.render(meter=meter))
 
 
 class RecoverSessionTests(unittest.IsolatedAsyncioTestCase):
