@@ -18,7 +18,9 @@ from app.bot.handlers import home_trial
 from app.bot.nav_inline import services_list_keyboard
 from app.bot.service_import_ui import ADD_CALLBACK, import_in_offer, import_in_services
 from app.services import service_import_config as cfg
-from app.db.models import BotUser, Plan, TrialClaim, UserService
+from sqlalchemy import update
+
+from app.db.models import BotUser, Order, Plan, TrialClaim, UserService
 from app.services.trial_offer import offerable_trial_plans
 from app.services.service_import_offer import dismiss_offer, is_offer_dismissed
 from tests.test_chat_screen import _Rules
@@ -151,6 +153,11 @@ class ChatScreenTests(_Rules):
         self.assertNotIn((int(self.chat.bot.id), 100), chat_screen._shown_keyboard)
 
 
+async def forget_purchases(session) -> None:
+    """User 1 becomes a new customer: the fixture's purchase moves to user 8."""
+    await session.execute(update(Order).where(Order.user_id == 1).values(user_id=8))
+
+
 class HomeTests(ImportCase):
     async def _home(self, ui: dict, *, user_id: int = 1) -> AsyncMock:
         message = AsyncMock()
@@ -179,6 +186,7 @@ class HomeTests(ImportCase):
     async def test_a_trial_alone_is_offered_when_adding_old_services_is_off_and_a_trial_plan_exists(self):
         async with self.Session() as session:
             session.add(Plan(id=900, name="تست", is_trial=True, is_active=True, price=0, duration_days=1))
+            await forget_purchases(session)
             await session.commit()
         message = await self._home({**OFF, "trial_enabled": "1"})
         message.offer.assert_awaited_once()
@@ -187,6 +195,7 @@ class HomeTests(ImportCase):
     async def test_a_customer_who_already_took_the_trial_is_not_offered_it_again(self):
         async with self.Session() as session:
             session.add(Plan(id=900, name="تست", is_trial=True, is_active=True, price=0, duration_days=1))
+            await forget_purchases(session)
             session.add(TrialClaim(user_id=1, shop_key="platform"))
             await session.commit()
         message = await self._home({**OFF, "trial_enabled": "1"})
@@ -255,6 +264,7 @@ class TrialOfferTests(ImportCase):
     async def _add_trial_plan(self) -> None:
         async with self.Session() as session:
             session.add(Plan(id=900, name="تست", is_trial=True, is_active=True, price=0, duration_days=1))
+            await forget_purchases(session)
             await session.commit()
 
     async def test_no_trial_plan_is_offered_while_trials_are_switched_off(self):

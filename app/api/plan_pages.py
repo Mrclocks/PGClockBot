@@ -34,7 +34,7 @@ from app.services.panel_nav import CHILD_PLANS_HREF
 from app.services.pg_role_capacity import ROLE_CAPACITY_HINT, ROLE_CAPACITY_HINT_PAYG, load_role_choices
 from app.services.renewal_carry import set_plan_carry_from_form
 from app.services.representative_rights import staff_may_manage_children
-from app.services.trial_claims import TRIAL_SERVICE_OWNERS_KEY
+from app.services.trial_quota import TRIAL_SERVICE_OWNERS_KEY
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from app.services.trial_offer import (
     TRIAL_SHOW_CLAIMED_KEY,

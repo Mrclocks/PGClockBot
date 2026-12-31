@@ -74,6 +74,7 @@ from app.services.alert_thresholds import normalize_threshold_form
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.service_actions_page import SERVICE_ACTION_TABS, normalize_service_action_values, service_actions_context
 from app.services.crypto_rate_rules import normalize_rules_form
+from app.services.trial_limits import normalize_trial_quota_form
 from app.services.user_errors import domain_error_text
 from app.services.users import (
     IMAGE_KEYS,
@@ -539,6 +540,7 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
         normalize_threshold_form(payload)
         normalize_service_action_values(payload)
         normalize_rules_form(payload)
+        normalize_trial_quota_form(payload)
 
         if tab == "daily_report":
             from app.services.daily_report import (

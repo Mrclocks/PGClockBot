@@ -20,6 +20,12 @@ from app.services.alert_thresholds import (
 from app.services.auto_renew_settings import BOT_FIELDS as AUTO_RENEW_BOT_FIELDS
 from app.services.auto_renew_timing import TIMING_BOUNDS
 from app.services.trial_guard import MAX_WAIT_MINUTES
+from app.services.trial_limits import (
+    INTERVAL_BOUNDS as TRIAL_INTERVAL_BOUNDS,
+    INTERVAL_KEY as TRIAL_INTERVAL_KEY,
+    LIMIT_BOUNDS as TRIAL_LIMIT_BOUNDS,
+    LIMIT_KEY as TRIAL_LIMIT_KEY,
+)
 from app.services.unpaid_order_settings import BOT_FIELDS as UNPAID_REMINDER_BOT_FIELDS, REMINDER_BOUNDS
 
 # (key, short label, kind) — the shape of every bot settings field.
@@ -109,6 +115,10 @@ WALLET_TOPUP_FIELDS: list[Field] = [
     ("wallet_topup_presets", "مبالغ آمادهٔ شارژ (تومان، با کاما)", "text"),
 ]
 
+TRIAL_QUOTA_FIELDS: list[Field] = [
+    (TRIAL_LIMIT_KEY, "تعداد تست هر نفر", "number"),
+    (TRIAL_INTERVAL_KEY, "فاصلهٔ دو تست (روز)", "number"),
+]
 TRIAL_MIN_AGE_FIELD: Field = ("trial_min_account_minutes", "حداقل سن حساب (دقیقه، ۰ = خاموش)", "number")
 
 # Whole-number bounds of the fields above.
@@ -120,6 +130,8 @@ OPERATION_NUMBER_BOUNDS: dict[str, tuple[int, int]] = {
     "capacity_warn_pct": (1, 100),
     "receipt_match_window_minutes": (1, MAX_RECEIPT_MATCH_MINUTES),
     "trial_min_account_minutes": (0, MAX_WAIT_MINUTES),
+    TRIAL_LIMIT_KEY: TRIAL_LIMIT_BOUNDS,
+    TRIAL_INTERVAL_KEY: TRIAL_INTERVAL_BOUNDS,
     **TIMING_BOUNDS,
     **REMINDER_BOUNDS,
 }

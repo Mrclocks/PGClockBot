@@ -5,23 +5,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Plan, TrialClaim
+from app.db.models import Plan
 from app.services.orders import list_active_plans
-from app.services.trial_claims import (
-    owns_service_besides_trial,
-    trial_open_to_service_owners,
-    trial_shop_key,
-)
+from app.services.trial_quota import is_shop_customer, trial_allowance, trial_rules
 from app.services.users import DEFAULT_SETTINGS, current_shop_reseller_id, get_setting, on, set_settings_bulk
 
 # Menu-order key of the trial button on the main keyboard; the menu editor places it like any item.
 TRIAL_MENU_KEY = "trial"
 TRIAL_LABEL_KEY = "btn_trial"
 TRIAL_PLACEMENT_KEY = "trial_button_placement"
-# On (default): the shop's trial button stays visible to a customer who already took the trial.
+# On (default): the shop's trial button stays visible to a customer who has no trial to take now.
 TRIAL_SHOW_CLAIMED_KEY = "trial_show_claimed"
 
 PLACEMENT_OFFER = "offer"
@@ -80,11 +75,11 @@ def trial_shown_to_claimed(ui: Mapping[str, str] | None) -> bool:
 
 
 async def may_offer_trial(session: AsyncSession, ui: Mapping[str, str] | None, user_id: int) -> bool:
-    """Owning a service here rules the trial out unless the shop opened it to its customers too.
+    """A customer of this shop gets no trial unless the shop opened it to them too.
 
-    An earlier trial is not such a service: a customer whose trial was reset sees the button again.
+    An earlier trial does not make someone a customer: the button comes back with their next trial.
     """
-    return trial_open_to_service_owners(ui) or not await owns_service_besides_trial(
+    return trial_rules(ui).is_open_to_customers or not await is_shop_customer(
         session, int(user_id), current_shop_reseller_id()
     )
 
@@ -93,7 +88,7 @@ async def catalog_shows_trial(session: AsyncSession, ui: Mapping[str, str] | Non
     """Whether the shop's catalog lists the trial for this customer (bot and Mini App alike)."""
     if not on((ui or {}).get("trial_enabled")) or not await may_offer_trial(session, ui, user_id):
         return False
-    return trial_shown_to_claimed(ui) or not await has_claimed_trial(session, user_id)
+    return trial_shown_to_claimed(ui) or await can_take_trial_now(session, ui, user_id)
 
 
 def menu_order_with_trial(raw_order: str, *, for_shop: bool) -> str | None:
@@ -125,20 +120,19 @@ async def save_trial_placement(session: AsyncSession, placement: str, *, reselle
     await set_settings_bulk(session, payload, reseller_id=reseller_id)
 
 
-async def has_claimed_trial(session: AsyncSession, user_id: int) -> bool:
-    row = await session.scalar(
-        select(TrialClaim.id)
-        .where(TrialClaim.user_id == int(user_id), TrialClaim.shop_key == trial_shop_key(current_shop_reseller_id()))
-        .limit(1)
+async def can_take_trial_now(session: AsyncSession, ui: Mapping[str, str] | None, user_id: int) -> bool:
+    """A trial is left, the wait since the last one is over and none is running."""
+    allowance = await trial_allowance(
+        session, user_id=int(user_id), shop_id=current_shop_reseller_id(), settings=ui
     )
-    return row is not None
+    return allowance.refusal is None
 
 
 async def offerable_trial_plans(session: AsyncSession, ui: Mapping[str, str] | None, user_id: int) -> list[Plan]:
-    """Active trial plans of this shop, empty when trials are off or this customer already took theirs."""
+    """Active trial plans of this shop, empty when trials are off or this customer has none to take now."""
     if not on((ui or {}).get("trial_enabled")):
         return []
-    if await has_claimed_trial(session, user_id):
+    if not await can_take_trial_now(session, ui, user_id):
         return []
     plans = await list_active_plans(session, include_trial=True)
     return [plan for plan in plans if plan.is_trial]

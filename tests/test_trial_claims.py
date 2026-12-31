@@ -28,7 +28,6 @@ from tests.trial_users_support import OWNER, TrialUsersTestCase
 UI = {"trial_enabled": "1"}
 
 
-
 class ClaimRuleTests(TrialUsersTestCase):
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -78,7 +77,7 @@ class ClaimRuleTests(TrialUsersTestCase):
             result = await reset_trials(session, staff={"role": "admin"}, shop_id=None, user_ids=[self.buyer.id])
             self.assertEqual((result.reset, result.refused), (0, 1))
             page = await self._list(session, {"role": "admin"}, None)
-        self.assertEqual([(row.trial_state, row.has_running_trial) for row in page.rows], [("ended", True)])
+        self.assertEqual([(row.trial_state, row.can_reset) for row in page.rows], [("ended", False)])
 
     async def test_cancelling_a_purchase_never_returns_a_used_trial(self) -> None:
         async with self.Session() as session:

@@ -57,7 +57,7 @@
     {% for row in rows %}
       {% set ops = [] %}
       {% if can_message and not row.is_blocked and not row.is_opted_out %}{% set _ = ops.append('message') %}{% endif %}
-      {% if can_retrial and not row.is_buyer and not row.is_blocked and row.trial_state == 'ended' and not row.has_running_trial %}{% set _ = ops.append('retrial') %}{% endif %}
+      {% if can_retrial and row.can_reset %}{% set _ = ops.append('retrial') %}{% endif %}
       {% if can_block and row.can_manage %}{% set _ = ops.append('unblock' if row.is_blocked else 'block') %}{% endif %}
       <tr data-uid="{{ row.user_id }}"{% if selectable %} data-bulk-ops="{{ ops | join(',') }}"{% endif %}>
         {% if selectable %}{{ table_select_cell(row.user_id) }}{% endif %}

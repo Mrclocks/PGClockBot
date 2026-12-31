@@ -1,4 +1,4 @@
-"""The claim that makes a free trial a one-time thing: taking it, giving it back, and who may take one.
+"""Taking a free trial and giving it back.
 
 Every place that sells a trial (bot, Mini App) goes through ``claim_trial`` when the order is made, so a
 button that is still on an old screen cannot pass a rule the current menu already applies.
@@ -7,55 +7,36 @@ button that is still on an old screen cannot pass a rule the current menu alread
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import datetime, timezone
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.sql.elements import ColumnElement
 
-from app.db.models import BotUser, Order, Plan, TrialClaim, UserService
+from app.db.models import BotUser, Order, Plan, TrialClaim
 from app.services.purchase_contact import verified_contact_phone_hash
-from app.services.service_scope import shop_services_clause
 from app.services.trial_guard import assert_trial_account_age
+from app.services.trial_quota import (
+    ALREADY_TAKEN,
+    is_shop_customer,
+    quota_left_clause,
+    trial_allowance,
+    trial_rules,
+    trial_shop_key,
+)
 from app.services.users import on
 
-# On: a customer who already owns a service in the shop may still take its one trial.
-TRIAL_SERVICE_OWNERS_KEY = "trial_for_service_owners"
 REQUIRE_CONTACT_KEY = "trial_require_contact"
 REQUIRE_IRAN_PHONE_KEY = "trial_require_iran_phone"
 
-ALREADY_TAKEN = "پلن تست رایگان را قبلاً دریافت کرده‌اید"
-OWNS_SERVICE = "تست رایگان فقط برای کاربری است که در این فروشگاه سرویسی ندارد"
+NOT_FOR_CUSTOMERS = "تست رایگان فقط برای کاربری است که در این فروشگاه سرویسی ندارد و خریدی نکرده است"
 CONTACT_NEEDED = "برای این تست باید شماره تماس خود را تأیید کنید؛ تست را از داخل ربات بگیرید"
 CLAIM_GONE = "نوبت این سفارش تست آزاد شده است؛ مشتری باید تست را دوباره از فروشگاه بگیرد"
-
-
-def trial_shop_key(shop_id: int | None) -> str:
-    """The ``TrialClaim.shop_key`` of a shop (``None`` = the platform)."""
-    return "platform" if shop_id is None else str(int(shop_id))
 
 
 def trial_needs_contact(settings: Mapping[str, str]) -> bool:
     """The Iran-only rule can only be checked on a shared number, so it asks for one by itself."""
     return on(settings.get(REQUIRE_CONTACT_KEY)) or on(settings.get(REQUIRE_IRAN_PHONE_KEY))
-
-
-def trial_open_to_service_owners(settings: Mapping[str, str] | None) -> bool:
-    return on((settings or {}).get(TRIAL_SERVICE_OWNERS_KEY))
-
-
-def _is_trial_service() -> ColumnElement[bool]:
-    return exists(select(Plan.id).where(Plan.id == UserService.plan_id, Plan.is_trial.is_(True)))
-
-
-async def owns_service_besides_trial(session: AsyncSession, user_id: int, shop_id: int | None) -> bool:
-    """A service of this shop other than an earlier trial, listed or already gone from the panel."""
-    found = await session.scalar(
-        select(UserService.id)
-        .where(UserService.bot_user_id == int(user_id), shop_services_clause(shop_id), ~_is_trial_service())
-        .limit(1)
-    )
-    return found is not None
 
 
 async def is_trial_order(session: AsyncSession, order: Order) -> bool:
@@ -80,32 +61,70 @@ async def _claim_phone_hash(
     return phone_hash
 
 
+async def _assert_phone_free(session: AsyncSession, *, user_id: int, shop_key: str, phone_hash: str | None) -> None:
+    """Another account that took a trial with this number uses it up for everyone."""
+    if phone_hash is None:
+        return
+    taken = await session.scalar(
+        select(TrialClaim.id).where(
+            TrialClaim.shop_key == shop_key, TrialClaim.phone_hash == phone_hash, TrialClaim.user_id != int(user_id)
+        )
+    )
+    if taken is not None:
+        raise ValueError(ALREADY_TAKEN)
+
+
 async def claim_trial(
     session: AsyncSession, *, user_id: int, shop_id: int | None, settings: Mapping[str, str],
-    phone_hash: str | None = None,
+    phone_hash: str | None = None, now: datetime | None = None,
 ) -> TrialClaim:
-    """Take the customer's trial of this shop, or raise ``ValueError`` with the reason to show.
+    """Take one of the customer's trials of this shop, or raise ``ValueError`` with the reason to show.
 
     Nothing is committed: the caller links the claim to its order in the same transaction.
     """
+    now = now or datetime.now(timezone.utc)
+    rules = trial_rules(settings)
+    shop_key = trial_shop_key(shop_id)
     phone_hash = await _claim_phone_hash(session, user_id, settings=settings, shared_hash=phone_hash)
     await assert_trial_account_age(session, user_id, settings=settings)
-    if not trial_open_to_service_owners(settings) and await owns_service_besides_trial(session, user_id, shop_id):
-        raise ValueError(OWNS_SERVICE)
-    claim = TrialClaim(
-        user_id=int(user_id),
-        shop_key=trial_shop_key(shop_id),
-        phone_hash=phone_hash,
-        telegram_id=await session.scalar(select(BotUser.telegram_id).where(BotUser.id == int(user_id))),
-    )
+    if not rules.is_open_to_customers and await is_shop_customer(session, user_id, shop_id):
+        raise ValueError(NOT_FOR_CUSTOMERS)
+    await _assert_phone_free(session, user_id=user_id, shop_key=shop_key, phone_hash=phone_hash)
+    refusal = (await trial_allowance(session, user_id=user_id, shop_id=shop_id, settings=settings, now=now)).refusal
+    if refusal:
+        raise ValueError(refusal)
+    telegram_id = await session.scalar(select(BotUser.telegram_id).where(BotUser.id == int(user_id)))
     try:
-        # The unique keys close the race between two taps and between accounts sharing a number.
         async with session.begin_nested():
+            # The count and the wait are checked again by the update itself, so of two taps one wins.
+            again = await session.scalar(
+                update(TrialClaim)
+                .where(
+                    TrialClaim.user_id == int(user_id), TrialClaim.shop_key == shop_key, quota_left_clause(rules, now)
+                )
+                .values(
+                    used_count=TrialClaim.used_count + 1,
+                    last_claimed_at=now,
+                    order_id=None,
+                    # The first number stays: replacing it would free it for another account.
+                    phone_hash=func.coalesce(TrialClaim.phone_hash, phone_hash),
+                    telegram_id=func.coalesce(TrialClaim.telegram_id, telegram_id),
+                )
+                .returning(TrialClaim)
+                .execution_options(synchronize_session=False, populate_existing=True)
+            )
+            if again is not None:
+                return again
+            claim = TrialClaim(
+                user_id=int(user_id), shop_key=shop_key, phone_hash=phone_hash, telegram_id=telegram_id,
+                used_count=1, created_at=now, last_claimed_at=now,
+            )
             session.add(claim)
             await session.flush()
+            return claim
     except IntegrityError as exc:
+        # A second tap, or another account with the same number, took it first.
         raise ValueError(ALREADY_TAKEN) from exc
-    return claim
 
 
 async def release_trial_claim(session: AsyncSession, order: Order) -> None:
@@ -114,8 +133,19 @@ async def release_trial_claim(session: AsyncSession, order: Order) -> None:
     Only the claim this order took: one without an order (its order was deleted, or it came from an
     old bot) belongs to a trial that was used, whatever else the customer cancels.
     """
+    mine = TrialClaim.order_id == int(order.id)
+    # The order made this row (both times are set together only then), so nothing older is lost with it.
     await session.execute(
-        delete(TrialClaim).where(TrialClaim.order_id == int(order.id)).execution_options(synchronize_session=False)
+        delete(TrialClaim)
+        .where(mine, TrialClaim.used_count <= 1, TrialClaim.last_claimed_at == TrialClaim.created_at)
+        .execution_options(synchronize_session=False)
+    )
+    # The customer had waited long enough for this trial, so nothing is left to wait for.
+    await session.execute(
+        update(TrialClaim)
+        .where(mine)
+        .values(used_count=func.greatest(TrialClaim.used_count - 1, 0), last_claimed_at=None, order_id=None)
+        .execution_options(synchronize_session=False)
     )
 
 
