@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from starlette.testclient import TestClient
 
 from app import config
@@ -21,14 +21,17 @@ from app.db.models import (
     OrgPrincipal,
     Payment,
     PgAdminSubscription,
+    Plan,
     ResellerProfile,
     ServiceReservation,
+    Setting,
     UserService,
 )
 from app.services import restore_decisions
 from app.services.billing import GB
 from app.services.job_metrics import tracked_job
 from app.services.pasarguard import PasarGuardError
+from app.services.plan_links import remember_names
 from app.services.restore_carry import carry_facts
 from app.services.restore_facts import read_facts
 from app.services.restore_review import (
@@ -53,6 +56,7 @@ class FakePanel:
     def __init__(self) -> None:
         self.admins: dict[str, dict] = {}
         self.users: dict[int, dict] = {}
+        self.groups: dict[int, str] = {}
         self.is_down = False
         self.fail_owner_once = False
 
@@ -102,6 +106,14 @@ class FakePanel:
     async def list_users_by_ids(self, ids):
         self._answer()
         return {"users": [self.users[i] for i in ids if i in self.users]}
+
+    async def get_groups_simple(self):
+        self._answer()
+        return [{"id": group_id, "name": name} for group_id, name in self.groups.items()]
+
+    async def get_user_templates_simple(self):
+        self._answer()
+        return []
 
     async def get_user_by_id(self, user_id):
         self._answer()
@@ -481,6 +493,60 @@ class OtherPanelTests(ReviewCase):
         self.panel.is_down = True
         assert not await self.decide("panel:", "accept")
         assert read_review()["panel_down"] and review_waiting()
+
+
+class PlanLinkReviewTests(ReviewCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        async with self.Session() as session:
+            session.add(Plan(name="VIP", price=1000, duration_days=30, data_limit_gb=10, pg_group_ids="1", is_active=True))
+            await session.commit()
+        self.panel.groups = {1: "vip"}
+        async with self.Session() as session:
+            await remember_names(session, self.panel)
+
+    async def plan(self) -> tuple[str, bool]:
+        async with self.Session() as session:
+            return (await session.execute(select(Plan.pg_group_ids, Plan.is_active))).one()
+
+    async def test_a_plan_whose_group_is_gone_holds_sales_until_the_owner_answers(self):
+        self.panel.groups = {2: "other"}
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert not await self.review()
+        assert [(q["key"], q["fixable"]) for q in read_review()["questions"]] == [("plans:", 0)]
+        assert await self.decide("plans:", "off")
+        assert await self.plan() == ("1", False)
+        assert not review_waiting()
+
+    async def test_a_renamed_group_of_the_same_panel_is_no_question(self):
+        await self.add_service(1, "cust1")
+        self.panel.add_user(1, "cust1", owner="Shop_One")
+        self.panel.groups = {1: "vip new"}
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert await self.review()
+
+    async def test_without_a_service_to_compare_a_group_id_with_another_name_is_asked_about(self):
+        self.panel.groups = {1: "free", 7: "vip"}
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert not await self.review()
+        assert [(q["key"], q["fixable"]) for q in read_review()["questions"]] == [("plans:", 1)]
+
+    async def test_a_backup_without_names_does_not_call_working_plans_broken(self):
+        async with self.Session() as session:
+            await session.execute(delete(Setting))
+            await session.commit()
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert await self.review()
+
+    async def test_on_an_accepted_panel_the_same_id_of_another_group_is_linked_by_name(self):
+        await self.add_service(1, "cust1")
+        self.panel.groups = {1: "free", 7: "vip"}
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        await self.review()
+        assert not await self.decide("panel:", "accept")
+        assert [q["key"] for q in read_review()["questions"]] == ["plans:"]
+        assert await self.decide("plans:", "relink")
+        assert await self.plan() == ("7", True)
 
 
 def test_a_second_restore_never_takes_restored_data_for_the_live_one(data_dir):

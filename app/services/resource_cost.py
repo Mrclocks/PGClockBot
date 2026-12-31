@@ -90,6 +90,7 @@ JOB_LABELS: dict[str, str] = {
     "first_use_nudge": "پیام سرویس بدون مصرف",
     "first_connect": "تبریک اولین اتصال",
     "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
+    "panel_link_names": "به‌روزرسانی نام گروه‌های پاسارگارد",
     "ssl_renewal": "تمدید خودکار گواهی SSL پنل",
     "service_automation": "تمدید و افزایش خودکار",
     "service_reservations": "فعال‌سازی و برگشت رزرو پلن",

@@ -84,6 +84,22 @@ def test_another_panel_is_explained_with_what_to_do_and_the_way_to_the_connectio
     assert 'name="choice" value="accept"' in html
 
 
+def test_plans_without_their_group_say_how_many_are_linked_and_how_many_go_off_sale():
+    from app.api.app import render  # the whole panel, as above
+
+    rows = [["plans", 1, "groups", "1", "7"], ["plans", 2, "groups", "2", ""]]
+    question = {**QUESTION, "key": "plans:", "kind": "plans", "name": "", "rows": rows, "shown": "<b>VIP</b>"}
+    for fixable, is_offered in ((1, True), (0, False)):
+        questions = [{**question, "fixable": fixable}]
+        html = render(_page_request(), "restore_review.html", {
+            "staff": OWNER, "questions": questions, "card": pages.restore_review_card({"questions": questions}),
+            "panel_down": False, "facts": [],
+        }).body.decode()
+        assert ('value="relink"' in html) is is_offered
+        assert ("۱ پلن دیگر هم‌نام ندارد" in html) is is_offered
+        assert 'value="off"' in html and "&lt;b&gt;VIP&lt;/b&gt;" in html
+
+
 def test_without_a_review_the_page_leads_home(client):
     assert client.get(REVIEW_PATH).headers["location"] == "/home"
 

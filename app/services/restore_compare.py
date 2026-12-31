@@ -28,8 +28,9 @@ from app.db.models import (
 from app.services.formatting import parse_expire
 from app.services.panel_match import PanelUnreadable, match_panel
 from app.services.pg_read_cache import uncached_reads
+from app.services.plan_links import Trust, find_broken_links
 
-MISSING, ENDED, OPEN_WORK, OTHER_PANEL = "missing", "ended", "work", "panel"
+MISSING, ENDED, OPEN_WORK, OTHER_PANEL, PLANS = "missing", "ended", "work", "panel", "plans"
 WORK_LIMIT = 2000
 NAMES_SHOWN = 8
 GATE_CONCURRENCY = 5
@@ -39,7 +40,7 @@ EXPIRY_TOLERANCE = timedelta(hours=1)
 
 @dataclass(frozen=True, slots=True)
 class Question:
-    """One difference the owner decides. ``name`` is the representative, or empty for open work and another panel."""
+    """One difference the owner decides. ``name`` is the representative, or empty for the other kinds."""
 
     kind: str
     name: str
@@ -48,7 +49,9 @@ class Question:
     found: int = 0
     # Deleted in the bot after the backup was made, as far as the live database could tell.
     was_deleted: bool = False
-    rows: tuple[tuple[str, int], ...] = ()
+    rows: tuple[tuple[Any, ...], ...] = ()
+    # Of ``rows``, how many can be linked again by name (only for plans).
+    fixable: int = 0
     shown: str = ""
 
     @property
@@ -174,6 +177,15 @@ async def _work_question(session: AsyncSession, pg: Any) -> list[Question]:
     return [Question(OPEN_WORK, "", rows=tuple(done), shown="، ".join(dict.fromkeys(names[:NAMES_SHOWN])))]
 
 
+async def _plans_question(session: AsyncSession, pg: Any, trust: Trust) -> list[Question]:
+    broken = await find_broken_links(session, pg, trust)
+    if not broken.rows:
+        return []
+    names = list(dict.fromkeys(broken.names))
+    shown = "، ".join(names[:NAMES_SHOWN]) + (" …" if len(names) > NAMES_SHOWN else "")
+    return [Question(PLANS, "", rows=tuple(broken.rows), fixable=broken.fixable, shown=shown)]
+
+
 async def compare(
     session: AsyncSession, pg: Any, facts: Mapping[str, Any] | None, *, is_panel_accepted: bool = False
 ) -> list[Question]:
@@ -182,14 +194,17 @@ async def compare(
     On another panel nothing else is asked: every representative would look deleted, and rebuilding them
     there would write to the wrong panel.
     """
+    trust = Trust.NAMES
     if not is_panel_accepted:
         match = await match_panel(session, pg)
         if match.is_other_panel:
             return [Question(OTHER_PANEL, "", services=match.checked, found=match.found)]
+        trust = Trust.IDS if match.found else Trust.NAMES_IF_KNOWN
+    # First, so the owner links the plans before anything is sold again.
+    questions = await _plans_question(session, pg, trust)
     shops = await _representatives(session)
     known = dict((facts or {}).get("periods") or {})
     live_names = {str(name).lower() for name in (facts or {}).get("representatives") or []}
-    questions: list[Question] = []
     if shops:
         admins = await _admins_by_name(pg)
         gone = await _really_missing(pg, [name for name in shops if name.lower() not in admins])

@@ -44,6 +44,7 @@ from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.ssl_renewal import CHECK_HOURS as SSL_CHECK_HOURS, run_ssl_renewal
 from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
+from app.jobs.panel_link_names import NAMES_REFRESH_MINUTES, run_panel_link_names
 from app.jobs.payg_rate_notices import run_payg_rate_notices
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_bulk_changes import run_pg_bulk_changes
@@ -891,6 +892,8 @@ def start_background_scheduler() -> None:
         ("first_connect", run_first_connect_tick, {"minutes": FIRST_CONNECT_CHECK_MINUTES}, 300),
         # Caches each service's connection and period usage for audience segments; batched panel reads, no bot.
         ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
+        # Remembers the names of the panel's groups for the review after a restore; two small panel reads, no bot.
+        ("panel_link_names", run_panel_link_names, {"minutes": NAMES_REFRESH_MINUTES}, 1800),
         # Bulk changes of panel users, a few steps per run; one query when no change is open.
         ("pg_bulk_changes", run_pg_bulk_changes, {"seconds": 10}, 60),
         # Timed quick switches; one indexed query when nothing is due.
