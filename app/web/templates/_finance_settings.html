@@ -9,6 +9,7 @@
 {% set rows = [] %}
 {% if can_finance_settings %}{% set rows = rows + [{'key': 'payment', 'label': 'پرداخت', 'description': 'کارت، درگاه، ارز دیجیتال و قانون‌ها', 'icon': 'card', 'href': here ~ 'settings=payment'}] %}{% endif %}
 {% if can_receipt_reasons %}{% set rows = rows + [{'key': 'reasons', 'page': true, 'label': 'دلیل‌های رد رسید', 'description': 'متن آماده برای مشتری', 'icon': 'edit', 'href': '/receipt-reasons'}] %}{% endif %}
+{% if can_receipt_verifier %}{% set rows = rows + [{'key': 'verifier', 'page': true, 'label': 'سرویس بررسی رسید', 'description': 'تأیید یا رد رسید با سرویس خودتان', 'icon': 'shield', 'href': '/receipt-verifier'}] %}{% endif %}
 {% if can_pending_orders %}{% set rows = rows + [{'key': 'cleanup', 'label': 'پاکسازی', 'description': 'لغو و حذف سفارش‌های مانده', 'icon': 'trash', 'href': here ~ 'settings=cleanup'}] %}{% endif %}
 {% set shown = area_section(rows, open_settings) %}
 <div class="ds ds-settings">

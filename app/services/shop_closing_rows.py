@@ -73,7 +73,7 @@ STAYS_WITH_SHOP = frozenset({
     "order_discounts", "outage_incidents", "outage_reports", "owner_telegram_links", "package_changes", "panel_tickets",
     "payg_panel_snapshots", "payment_settlements", "pg_bulk_jobs", "plan_categories", "points_rules",
     "points_transactions", "purchase_contacts", "random_discount_draws", "random_discount_reservations",
-    "random_discounts", "receipt_reject_reasons", "reseller_billing_rates", "reseller_billing_transactions",
+    "random_discounts", "receipt_reject_reasons", "receipt_verifiers", "reseller_billing_rates", "reseller_billing_transactions",
     "reseller_applications", "reseller_charges", "reseller_settings", "service_addon_packs", "service_import_offer_dismissals",
     "shop_broad_campaign_days", "shop_channels", "shop_credit_accounts", "shop_payg_prices", "shop_points", "shop_points_adjust_days",
     "shop_rate_notices",

@@ -59,6 +59,10 @@ class FinanceSettingsPageTests(unittest.TestCase):
         html = self.finance(can_receipt_reasons=True)
         self.assertEqual(rows(html), [HERE + "payment", "/receipt-reasons"])
 
+    def test_the_external_verifier_is_listed_only_with_its_flag(self) -> None:
+        self.assertIn("/receipt-verifier", rows(self.finance(can_receipt_verifier=True)))
+        self.assertNotIn("/receipt-verifier", rows(self.finance(can_receipt_reasons=True)))
+
     def test_a_role_with_only_a_linked_section_still_gets_the_list(self) -> None:
         html = self.finance("reasons", can_finance_settings=False, can_receipt_reasons=True)
         self.assertEqual(rows(html), ["/receipt-reasons"])

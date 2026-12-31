@@ -4426,6 +4426,26 @@ class AssistantModel(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ReceiptVerifier(Base):
+    """The external service that reviews one shop's card receipts; ``shop_id`` NULL is the main shop.
+
+    ``token_encrypted`` is sealed with ``secret_box`` and never shown again. ``last_outcome`` is how the last
+    call ended (``receipt_verifier_config.Outcome``); NULL = not called since the service was set.
+    """
+
+    __tablename__ = "receipt_verifiers"
+    __table_args__ = (Index("uq_receipt_verifiers_shop", text("coalesce(shop_id, 0)"), unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_id: Mapped[Optional[int]] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), nullable=True)
+    url: Mapped[str] = mapped_column(String(500))
+    token_encrypted: Mapped[str] = mapped_column(Text)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    last_outcome: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    last_outcome_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class AssistantMessage(Base):
     """One line of a person's chat with the assistant, deleted on use once it is 30 days old.
 

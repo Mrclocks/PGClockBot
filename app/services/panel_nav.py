@@ -294,7 +294,7 @@ _SHOP_ITEMS: tuple[_ItemSpec, ...] = (
               lambda v: v.is_owner and v.can_manage_representatives, _resellers_page),
     _ItemSpec("finance", "مالی", "/finance", "cart", _perm("orders", "payments"),
               _starts("/finance", "/orders", "/payments", "/service-cancellations", "/emergency", "/reservations",
-                      "/receipt-reasons", "/trust", "/deposits"), DOT_CANCEL),
+                      "/receipt-reasons", "/receipt-verifier", "/trust", "/deposits"), DOT_CANCEL),
     _ItemSpec("plans", "پلن‌ها", "/plans", "plans", _perm("plans"), _starts("/plans", "/resellers/plans", CHILD_PLANS_HREF)),
     _ItemSpec("tickets", "پشتیبانی", "/tickets", "ticket",
               lambda v: v.is_owner or "tickets" in v.perms, _starts("/tickets", "/outage-reports"), DOT_TICKETS),

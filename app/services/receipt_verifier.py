@@ -1,12 +1,12 @@
-"""One synchronous review per card order photo, delegated by the installation operator."""
+"""One synchronous review per card order photo, delegated to the shop's external verifier."""
 
 from __future__ import annotations
 
 import base64
 import hashlib
 import logging
-import os
 import re
+import secrets
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -23,20 +23,20 @@ from app.py_compat import timeout as asyncio_timeout
 from app.db.models import Order, OrderStatus, Payment, PaymentMethod, PaymentStatus
 from app.services.approval_rule import ApprovalLimits
 from app.services.receipt_risk import REASON_UNASSESSED, ReceiptRisk
+from app.services.receipt_verifier_config import Endpoint, Outcome, record_outcome, route_of, saved_endpoint
 from app.services.secret_box import decrypt_secret, encrypt_secret
+from app.services.url_safety import ensure_host_resolves_public
 
 logger = logging.getLogger(__name__)
 Decision = Literal["approve", "reject", "review"]
 MAX_RESPONSE = 4096
 # Below the updates one bot handles at once, so a slow verifier cannot occupy a whole shop bot.
 MAX_CALLS_PER_SHOP = 4
+# A one-pixel PNG: the connection test shows no real receipt.
+TEST_IMAGE = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
 _running_calls: Counter[int | None] = Counter()
-
-
-@dataclass(frozen=True, slots=True)
-class Endpoint:
-    url: str
-    token: str = field(repr=False)
 
 
 class Verdict(BaseModel):
@@ -54,51 +54,51 @@ class Evidence:
     limits: ApprovalLimits
 
 
-def _prefix(shop_id: int | None) -> str:
-    return f"RECEIPT_VERIFIER_{shop_id or 'MAIN'}"
-
-
-def is_delegated(shop_id: int | None) -> bool:
+async def is_delegated(session: AsyncSession, shop_id: int | None) -> bool:
     """Whether new card orders of this shop are reserved for its verifier or staff."""
-    prefix = _prefix(shop_id)
-    return any(f"{prefix}_{key}" in os.environ for key in ("URL", "TOKEN"))
+    return await route_of(session, shop_id) is not None
 
 
-def destination_for_verifier(shop_id: int | None, number: str) -> str | None:
-    if not is_delegated(shop_id):
+async def destination_for_verifier(session: AsyncSession, shop_id: int | None, number: str) -> str | None:
+    if not await is_delegated(session, shop_id):
         return None
     # A missing destination must never switch the order back to timed approval.
     return encrypt_secret(number) or ""
 
 
-def endpoint_for(shop_id: int | None) -> Endpoint | None:
-    prefix = _prefix(shop_id)
-    url = os.getenv(f"{prefix}_URL", "").strip()
-    token = os.getenv(f"{prefix}_TOKEN", "")
-    try:
-        parts = urlsplit(url)
-        if parts.scheme != "https" or not parts.hostname or parts.username is not None or parts.query or parts.fragment:
-            return None
-    except ValueError:
-        return None
-    if not re.fullmatch(r"[!-~]{32,512}", token):
-        return None
-    return Endpoint(url, token)
+class UnusableReply(ValueError):
+    """An answer that decides nothing; ``outcome`` says why."""
+
+    def __init__(self, outcome: Outcome) -> None:
+        super().__init__(outcome.value)
+        self.outcome = outcome
+
+
+@dataclass(frozen=True, slots=True)
+class Reply:
+    decision: Decision
+    outcome: Outcome
 
 
 async def request_verdict(client: httpx.AsyncClient, endpoint: Endpoint, payload: dict[str, object]) -> Decision:
     receipt_id = str(payload["receipt_id"])
     headers = {"Authorization": f"Bearer {endpoint.token}", "Idempotency-Key": receipt_id, "Accept-Encoding": "identity"}
     async with client.stream("POST", endpoint.url, json=payload, headers=headers) as response:
-        if response.status_code != 200 or response.headers.get("content-encoding", "identity") != "identity":
-            return "review"
+        if response.status_code in (401, 403):
+            raise UnusableReply(Outcome.DENIED)
+        if response.status_code != 200:
+            raise UnusableReply(Outcome.HTTP_ERROR)
+        if response.headers.get("content-encoding", "identity") != "identity":
+            raise UnusableReply(Outcome.BAD_REPLY)
         body = bytearray()
         async for chunk in response.aiter_raw():
             if len(body) + len(chunk) > MAX_RESPONSE:
-                return "review"
+                raise UnusableReply(Outcome.BAD_REPLY)
             body.extend(chunk)
         reply = Verdict.model_validate_json(body)
-        return reply.decision if reply.receipt_id == receipt_id else "review"
+        if reply.receipt_id != receipt_id:
+            raise UnusableReply(Outcome.BAD_REPLY)
+        return reply.decision
 
 
 def not_handed_over() -> ColumnElement[bool]:
@@ -121,23 +121,52 @@ async def claim_handoff(session: AsyncSession, payment_id: int) -> bool:
     return claimed.rowcount == 1
 
 
-async def _call(endpoint: Endpoint, payload: dict[str, object], evidence: Evidence) -> Decision:
+def _outcome_of(error: Exception) -> Outcome:
+    if isinstance(error, UnusableReply):
+        return error.outcome
+    # An answer that is not the contract's JSON; everything else never got an answer.
+    return Outcome.BAD_REPLY if isinstance(error, ValidationError) else Outcome.UNREACHABLE
+
+
+async def _call(endpoint: Endpoint, payload: dict[str, object], image: bytes, *, shop_id: int | None) -> Reply:
     """One bounded request; a busy shop, a timeout or an unusable reply means staff decide."""
-    if _running_calls[evidence.shop_id] >= MAX_CALLS_PER_SHOP:
+    if _running_calls[shop_id] >= MAX_CALLS_PER_SHOP:
         logger.warning("Receipt verifier busy payment=%s", payload["payment_id"])
-        return "review"
-    _running_calls[evidence.shop_id] += 1
+        return Reply("review", Outcome.BUSY)
+    _running_calls[shop_id] += 1
     try:
         async with asyncio_timeout(12), httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
-            payload["image_base64"] = base64.b64encode(evidence.image).decode("ascii")
-            return await request_verdict(client, endpoint, payload)
-    except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValidationError, ValueError):
-        logger.warning("Receipt verification unavailable payment=%s", payload["payment_id"])
-        return "review"
+            if endpoint.is_public_only:
+                await ensure_host_resolves_public(urlsplit(endpoint.url).hostname or "")
+            payload["image_base64"] = base64.b64encode(image).decode("ascii")
+            return Reply(await request_verdict(client, endpoint, payload), Outcome.OK)
+    except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValueError) as exc:
+        outcome = _outcome_of(exc)
+        logger.warning("Receipt verification unavailable payment=%s outcome=%s", payload["payment_id"], outcome.value)
+        return Reply("review", outcome)
     finally:
-        _running_calls[evidence.shop_id] -= 1
-        if not _running_calls[evidence.shop_id]:
-            del _running_calls[evidence.shop_id]
+        _running_calls[shop_id] -= 1
+        if not _running_calls[shop_id]:
+            del _running_calls[shop_id]
+
+
+async def check_connection(session: AsyncSession, shop_id: int | None) -> Outcome:
+    """Send the saved service one made-up receipt (payment and order 0) and keep how it answered."""
+    endpoint = await saved_endpoint(session, shop_id)
+    if endpoint is None:
+        # The sealed token can no longer be read (the server's secret changed).
+        return Outcome.DENIED
+    now = datetime.now(timezone.utc).isoformat()
+    payload: dict[str, object] = {
+        "version": 1, "receipt_id": secrets.token_hex(32), "shop_id": shop_id, "payment_id": 0,
+        "order_id": 0, "amount": 1000, "currency": get_settings().currency, "payment_created_at": now, "receipt_at": now,
+        "destination_card": "0" * 16, "max_amount": 0, "returning_only": False, "duplicate": False,
+        "paid_order_count": 0, "risk": None,
+    }
+    await session.commit()
+    reply = await _call(endpoint, payload, TEST_IMAGE, shop_id=shop_id)
+    await record_outcome(session, shop_id, endpoint, reply.outcome)
+    return reply.outcome
 
 
 async def _purchase_count(session: AsyncSession, user_id: int, shop_id: int | None) -> int:
@@ -149,7 +178,8 @@ async def _purchase_count(session: AsyncSession, user_id: int, shop_id: int | No
 
 async def verify_photo(session: AsyncSession, payment: Payment, evidence: Evidence) -> Decision:
     """Bind the reply to this exact pending receipt. A concurrent staff decision wins."""
-    endpoint = endpoint_for(evidence.shop_id)
+    route = await route_of(session, evidence.shop_id)
+    endpoint = route.endpoint if route else None
     if not endpoint or not evidence.image or not payment.receipt_at or not payment.receipt_file_id:
         return "review"
     card = decrypt_secret(payment.verifier_destination)
@@ -178,7 +208,9 @@ async def verify_photo(session: AsyncSession, payment: Payment, evidence: Eviden
         "risk": {"level": evidence.risk.level, "reasons": evidence.risk.reasons} if evidence.risk else None,
     }
     await session.commit()
-    decision = await _call(endpoint, payload, evidence)
+    reply = await _call(endpoint, payload, evidence.image, shop_id=evidence.shop_id)
+    await record_outcome(session, evidence.shop_id, endpoint, reply.outcome)
+    decision = reply.decision
     if evidence.risk and REASON_UNASSESSED in evidence.risk.reasons:
         decision = "review"
     current = scope if decision == "review" else scope.with_for_update()
