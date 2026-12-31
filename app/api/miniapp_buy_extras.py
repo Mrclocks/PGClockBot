@@ -27,6 +27,7 @@ from app.services.funnel_events import STEP_PAY_START, record_order_funnel
 from app.services.miniapp_shop import MiniScope
 from app.services.purchase_requests import (
     PurchaseInProgress,
+    close_failed_trial,
     create_purchase,
     find_purchase,
     parse_purchase_key,
@@ -164,7 +165,7 @@ async def purchase(
         await session.refresh(user)
         if ask.staff_free:
             return await deliver_free(session, order, user), False
-        return await orders.pay_with_wallet(session, order, user), False
+        return await _pay(session, order, user), False
     except ValueError as exc:
         # A repeat that ran beside this one may have taken the order; then this is not a failed purchase.
         await rollback_quiet(session)
@@ -179,6 +180,16 @@ async def purchase(
             raise exc from None
         if twin is not None and twin.status == OrderStatus.DELIVERED.value:
             return twin, True
+        raise
+
+
+async def _pay(session: AsyncSession, order: Order, user: BotUser) -> Order:
+    order_id = int(order.id)
+    try:
+        return await orders.pay_with_wallet(session, order, user)
+    except Exception:
+        # Settles only a trial that was not delivered; the caller reports the failure.
+        await close_failed_trial(session, order_id)
         raise
 
 

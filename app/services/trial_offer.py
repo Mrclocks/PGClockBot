@@ -10,15 +10,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Plan, TrialClaim
 from app.services.orders import list_active_plans
-from app.services.service_scope import list_customer_services
+from app.services.trial_claims import (
+    owns_service_besides_trial,
+    trial_open_to_service_owners,
+    trial_shop_key,
+)
 from app.services.users import DEFAULT_SETTINGS, current_shop_reseller_id, get_setting, on, set_settings_bulk
 
 # Menu-order key of the trial button on the main keyboard; the menu editor places it like any item.
 TRIAL_MENU_KEY = "trial"
 TRIAL_LABEL_KEY = "btn_trial"
 TRIAL_PLACEMENT_KEY = "trial_button_placement"
-# On: a customer who already owns a service in the shop may still take its one trial.
-TRIAL_SERVICE_OWNERS_KEY = "trial_for_service_owners"
 # On (default): the shop's trial button stays visible to a customer who already took the trial.
 TRIAL_SHOW_CLAIMED_KEY = "trial_show_claimed"
 
@@ -72,18 +74,26 @@ def shows_trial_on_keyboard(ui: Mapping[str, str] | None) -> bool:
     return trial_placement(ui) in {PLACEMENT_KEYBOARD, PLACEMENT_BOTH}
 
 
-def trial_open_to_service_owners(ui: Mapping[str, str] | None) -> bool:
-    return on((ui or {}).get(TRIAL_SERVICE_OWNERS_KEY))
-
-
 def trial_shown_to_claimed(ui: Mapping[str, str] | None) -> bool:
     value = (ui or {}).get(TRIAL_SHOW_CLAIMED_KEY)
     return True if value is None else on(value)
 
 
-def may_offer_trial(ui: Mapping[str, str] | None, *, has_services: bool) -> bool:
-    """Owning a service here rules the trial out unless the shop opened it to its customers too."""
-    return not has_services or trial_open_to_service_owners(ui)
+async def may_offer_trial(session: AsyncSession, ui: Mapping[str, str] | None, user_id: int) -> bool:
+    """Owning a service here rules the trial out unless the shop opened it to its customers too.
+
+    An earlier trial is not such a service: a customer whose trial was reset sees the button again.
+    """
+    return trial_open_to_service_owners(ui) or not await owns_service_besides_trial(
+        session, int(user_id), current_shop_reseller_id()
+    )
+
+
+async def catalog_shows_trial(session: AsyncSession, ui: Mapping[str, str] | None, user_id: int) -> bool:
+    """Whether the shop's catalog lists the trial for this customer (bot and Mini App alike)."""
+    if not on((ui or {}).get("trial_enabled")) or not await may_offer_trial(session, ui, user_id):
+        return False
+    return trial_shown_to_claimed(ui) or not await has_claimed_trial(session, user_id)
 
 
 def menu_order_with_trial(raw_order: str, *, for_shop: bool) -> str | None:
@@ -115,16 +125,10 @@ async def save_trial_placement(session: AsyncSession, placement: str, *, reselle
     await set_settings_bulk(session, payload, reseller_id=reseller_id)
 
 
-def _trial_shop_key() -> str:
-    """Same key `create_order` uses for the one-trial-per-shop claim."""
-    shop_id = current_shop_reseller_id()
-    return str(int(shop_id)) if shop_id is not None else "platform"
-
-
 async def has_claimed_trial(session: AsyncSession, user_id: int) -> bool:
     row = await session.scalar(
         select(TrialClaim.id)
-        .where(TrialClaim.user_id == int(user_id), TrialClaim.shop_key == _trial_shop_key())
+        .where(TrialClaim.user_id == int(user_id), TrialClaim.shop_key == trial_shop_key(current_shop_reseller_id()))
         .limit(1)
     )
     return row is not None
@@ -147,8 +151,6 @@ async def customer_trial_plans(session: AsyncSession, ui: Mapping[str, str] | No
     """
     if not on((ui or {}).get("trial_enabled")):
         return []
-    if not trial_open_to_service_owners(ui) and await list_customer_services(
-        session, int(user_id), current_shop_reseller_id(), limit=1
-    ):
+    if not await may_offer_trial(session, ui, user_id):
         return []
     return await offerable_trial_plans(session, ui, user_id)

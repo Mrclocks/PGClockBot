@@ -18,6 +18,7 @@ from app.bot import reply_keyboards as rk
 from app.bot.handlers import admin_plans, home_trial, start, trial_menu
 from app.db.models import BotUser, Plan, TrialClaim, UserService
 from app.services import trial_offer as offer
+from app.services.trial_claims import TRIAL_SERVICE_OWNERS_KEY
 from app.services.users import (
     DEFAULT_SETTINGS,
     get_all_settings,
@@ -189,7 +190,7 @@ class CustomerTrialPlansTests(TrialCase):
 class ServiceOwnerTests(TrialCase):
     """Off by default: owning a service in the shop rules the trial out unless the shop opens it."""
 
-    OPEN = {**TrialCase.KEYBOARD_UI, offer.TRIAL_SERVICE_OWNERS_KEY: "1"}
+    OPEN = {**TrialCase.KEYBOARD_UI, TRIAL_SERVICE_OWNERS_KEY: "1"}
 
     async def asyncSetUp(self) -> None:
         await super().asyncSetUp()
@@ -197,11 +198,12 @@ class ServiceOwnerTests(TrialCase):
             session.add(UserService(id=801, bot_user_id=1, pg_user_id=801, pg_username="mine", remark="order:1"))
             await session.commit()
 
-    def test_the_rule_is_off_by_default(self) -> None:
-        self.assertEqual(DEFAULT_SETTINGS[offer.TRIAL_SERVICE_OWNERS_KEY], "0")
-        self.assertTrue(offer.may_offer_trial({}, has_services=False))
-        self.assertFalse(offer.may_offer_trial({}, has_services=True))
-        self.assertTrue(offer.may_offer_trial(self.OPEN, has_services=True))
+    async def test_the_rule_is_off_by_default(self) -> None:
+        self.assertEqual(DEFAULT_SETTINGS[TRIAL_SERVICE_OWNERS_KEY], "0")
+        async with self.Session() as session:
+            self.assertTrue(await offer.may_offer_trial(session, {}, 2))
+            self.assertFalse(await offer.may_offer_trial(session, {}, 1))
+            self.assertTrue(await offer.may_offer_trial(session, self.OPEN, 1))
 
     async def test_a_service_owner_gets_the_trial_only_when_the_shop_opens_it(self) -> None:
         async with self.Session() as session:
@@ -228,7 +230,7 @@ class ServiceOwnerTests(TrialCase):
         message = AsyncMock()
         message.chat = SimpleNamespace(id=1, type="private")
         message.answer = AsyncMock(return_value=SimpleNamespace(message_id=1, chat=message.chat, bot=message.bot))
-        for extra, expected in (({}, False), ({offer.TRIAL_SERVICE_OWNERS_KEY: "1"}, True)):
+        for extra, expected in (({}, False), ({TRIAL_SERVICE_OWNERS_KEY: "1"}, True)):
             async with self.Session() as session:
                 user = await session.get(BotUser, 1)
                 ui = {**(await get_all_settings(session)), **self.KEYBOARD_UI, "service_import_enabled": "1",
@@ -523,25 +525,25 @@ class TrialSettingsRouteTests(ImportCase):
 
     async def test_the_service_owner_switch_is_saved_for_that_shop_only(self) -> None:
         shop_staff = {"role": "reseller", "permissions": ["plans"], "bot_user_id": SHOP}
-        await self._post(shop_staff, {"trial_button_placement": "offer", offer.TRIAL_SERVICE_OWNERS_KEY: "1"})
+        await self._post(shop_staff, {"trial_button_placement": "offer", TRIAL_SERVICE_OWNERS_KEY: "1"})
         async with self.Session() as session:
-            self.assertEqual(await get_setting(session, offer.TRIAL_SERVICE_OWNERS_KEY, reseller_id=SHOP), "1")
-            self.assertEqual(await get_setting(session, offer.TRIAL_SERVICE_OWNERS_KEY), "")
+            self.assertEqual(await get_setting(session, TRIAL_SERVICE_OWNERS_KEY, reseller_id=SHOP), "1")
+            self.assertEqual(await get_setting(session, TRIAL_SERVICE_OWNERS_KEY), "")
         await self._post(shop_staff, {"trial_button_placement": "offer"})
         async with self.Session() as session:
-            self.assertEqual(await get_setting(session, offer.TRIAL_SERVICE_OWNERS_KEY, reseller_id=SHOP), "0")
+            self.assertEqual(await get_setting(session, TRIAL_SERVICE_OWNERS_KEY, reseller_id=SHOP), "0")
 
     async def test_an_older_form_without_the_field_keeps_the_saved_choice(self) -> None:
         async with self.Session() as session:
             await offer.save_trial_placement(session, "both", reseller_id=SHOP)
-            await set_settings_bulk(session, {offer.TRIAL_SERVICE_OWNERS_KEY: "1"}, reseller_id=SHOP)
+            await set_settings_bulk(session, {TRIAL_SERVICE_OWNERS_KEY: "1"}, reseller_id=SHOP)
         shop_staff = {"role": "reseller", "permissions": ["plans"], "bot_user_id": SHOP}
         response = await self._post(shop_staff, {})
         self.assertNotIn("err=", response.headers["location"])
         async with self.Session() as session:
             self.assertEqual(await get_setting(session, offer.TRIAL_PLACEMENT_KEY, reseller_id=SHOP), "both")
             # An unchecked switch and a missing one look the same: the older page must not turn it off.
-            self.assertEqual(await get_setting(session, offer.TRIAL_SERVICE_OWNERS_KEY, reseller_id=SHOP), "1")
+            self.assertEqual(await get_setting(session, TRIAL_SERVICE_OWNERS_KEY, reseller_id=SHOP), "1")
 
 
 if __name__ == "__main__":

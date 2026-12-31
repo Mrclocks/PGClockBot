@@ -13,8 +13,8 @@ from sqlalchemy import func, select
 
 from app.api.trial_reset_pages import register_trial_reset_pages
 from app.db.models import BotUser, Order, ShopStaffAction, TrialClaim, UserService
+from app.services.trial_claims import trial_shop_key
 from app.services.trial_reset import parse_confirmed, parse_group, reset_trial_group, retrial_group_counts
-from app.services.trial_user_actions import trial_shop_key
 from tests.trial_users_support import NOW, OWNER, TrialUsersTestCase, shop_staff
 
 ENDED = NOW - timedelta(days=3)

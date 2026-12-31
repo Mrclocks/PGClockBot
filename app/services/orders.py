@@ -47,7 +47,6 @@ from app.db.models import (
     PaymentStatus,
     Plan,
     ResellerProfile,
-    TrialClaim,
     UserService,
     WalletTransaction,
     ResellerCharge,
@@ -80,7 +79,7 @@ from app.services.plan_panel_groups import assert_panel_assigned_group, plan_use
 from app.services.random_discounts import apply_random_discount
 from app.services.order_discounts import record_code_discount, release_order_discounts
 from app.services.discount_rules import apply_automatic_discounts, release_rule_discount, replace_rule_with_code
-from app.services.trial_guard import assert_trial_account_age
+from app.services.trial_claims import assert_trial_claim_held, claim_trial, is_trial_order, release_trial_claim
 from app.services.shop_membership import ensure_member
 from app.services.cashback import grant_after_delivery
 from app.services.cashback_gifts import gift_after_delivery as cashback_gift_after_delivery
@@ -814,7 +813,6 @@ async def create_order(
     reseller_id: int | None = None,
     discount_code: str | None = None,
     trial_phone_hash: str | None = None,
-    trial_telegram_id: int | None = None,
     expected_price: int | None = None,
     apply_automatic_discount: bool = True,
     request_key: str | None = None,
@@ -829,35 +827,16 @@ async def create_order(
     _ = reseller_id
     if not plan.is_trial:
         await require_purchase_contact(session, user_id)
-    if plan.is_trial:
-        # One free trial per user per shop — unique claim closes the race window.
-        shop_key = str(int(shop_rid)) if shop_rid is not None else "platform"
-        if shop_rid is None and plan.owner_reseller_id is not None:
-            raise ValueError("پلن تست این فروشگاه در دسترس نیست")
-        from app.services.users import get_all_settings, on
-
-        ui = await get_all_settings(session, reseller_id=shop_rid)
-        phone_hash = (trial_phone_hash or "").strip() or None
-        tg_id = int(trial_telegram_id) if trial_telegram_id else None
-        if on(ui.get("trial_require_contact")) and not phone_hash:
-            raise ValueError("برای دریافت تست باید شماره تماس خود را تأیید کنید")
-        if on(ui.get("trial_require_iran_phone")) and not phone_hash:
-            raise ValueError("برای دریافت تست باید شماره موبایل ایران را تأیید کنید")
-        # Before the claim: a refused young account must not burn its one trial.
-        await assert_trial_account_age(session, user_id, settings=ui)
-        claim = TrialClaim(
-            user_id=user_id,
-            shop_key=shop_key,
-            phone_hash=phone_hash,
-            telegram_id=tg_id,
-        )
-        try:
-            async with session.begin_nested():
-                session.add(claim)
-                await session.flush()
-        except IntegrityError as exc:
-            raise ValueError("پلن تست رایگان را قبلاً دریافت کرده‌اید") from exc
     await assert_plan_deliverable(session, shop_rid, plan)
+    claim = None
+    if plan.is_trial:
+        from app.services.users import get_all_settings
+
+        # Last of the checks: a refusal before this line must not use the customer's trial up.
+        claim = await claim_trial(
+            session, user_id=user_id, shop_id=shop_rid, phone_hash=trial_phone_hash,
+            settings=await get_all_settings(session, reseller_id=shop_rid),
+        )
     order = Order(
         user_id=user_id,
         plan_id=plan.id,
@@ -871,18 +850,8 @@ async def create_order(
     await session.flush()
     await ensure_member(session, user_id, shop_rid)
     await _apply_new_order_discount(session, order, discount_code, automatic=apply_automatic_discount)
-    if plan.is_trial:
-        shop_key = str(int(shop_rid)) if shop_rid is not None else "platform"
-        row = (
-            await session.execute(
-                select(TrialClaim).where(
-                    TrialClaim.user_id == user_id,
-                    TrialClaim.shop_key == shop_key,
-                )
-            )
-        ).scalar_one_or_none()
-        if row is not None:
-            row.order_id = order.id
+    if claim is not None:
+        claim.order_id = order.id
     await session.commit()
     await session.refresh(order)
     return order
@@ -1448,6 +1417,8 @@ async def _claim_payable_order(
     """Atomically claim an order in one of ``statuses`` → PAID. Prevents double wallet/free pay."""
     if order.status == OrderStatus.DELIVERED.value:
         return order
+    if not is_mutation_order_note(_order_note(order)):
+        await assert_trial_claim_held(session, order)
     order_id = int(order.id)
     with session.no_autoflush:
         claim = await session.execute(
@@ -1927,10 +1898,13 @@ async def revert_failed_free_delivery(
     """Undo a free claim after a delivery failure.
 
     ``reopen`` puts the order back to pending so the buyer can retry; otherwise it is
-    cancelled (a staff free order keeps a zero amount and must not be paid later).
+    cancelled (a staff free order keeps a zero amount and must not be paid later). A trial is
+    always cancelled: its claim is given back, so the order must not be deliverable beside the
+    next trial.
     """
     if getattr(order, "service_mutation_pending", False):
         return
+    reopen = reopen and not await is_trial_order(session, order)
     order.status = OrderStatus.PENDING.value if reopen else OrderStatus.CANCELLED.value
     pays = await session.execute(
         select(Payment).where(
@@ -1942,7 +1916,7 @@ async def revert_failed_free_delivery(
         p.status = PaymentStatus.REJECTED.value
         p.review_note = p.review_note or "delivery_failed"
     # Release trial + reserved discount so a failed first attempt does not burn them
-    await _release_trial_claim_for_order(session, order)
+    await release_trial_claim(session, order)
     await _release_order_discount(session, order)
     await session.commit()
 
@@ -2002,35 +1976,6 @@ async def _release_order_discount(session: AsyncSession, order: Order) -> None:
     order.amount = int(order.amount) + int(order.discount_amount or 0)
     order.discount_amount = 0
     order.discount_code = None
-
-
-def _trial_shop_key_for_order(order: Order) -> str:
-    """Canonical TrialClaim.shop_key — must match create_order ('platform' / str(rid))."""
-    return str(int(order.reseller_id)) if order.reseller_id is not None else "platform"
-
-
-async def _release_trial_claim_for_order(session: AsyncSession, order: Order) -> None:
-    """Drop unpaid trial claim so the user can retry after cancel/reject/stale cleanup."""
-    claim = (
-        await session.execute(
-            select(TrialClaim).where(TrialClaim.order_id == int(order.id))
-        )
-    ).scalar_one_or_none()
-    if claim is None:
-        shop_key = _trial_shop_key_for_order(order)
-        claim = (
-            await session.execute(
-                select(TrialClaim).where(
-                    TrialClaim.user_id == order.user_id,
-                    TrialClaim.shop_key == shop_key,
-                )
-            )
-        ).scalar_one_or_none()
-        # Only release unlinked or matching claims — never burn another order's claim.
-        if claim is not None and claim.order_id is not None and int(claim.order_id) != int(order.id):
-            return
-    if claim is not None:
-        await session.delete(claim)
 
 
 FRESH_NEEDS_WALLET = "شروع دورهٔ تازه فقط با کیف پول پرداخت می‌شود؛ اول کیف پول را شارژ کنید."
@@ -2124,7 +2069,7 @@ async def release_unpaid_order_holds(session: AsyncSession, order: Order, *, rea
     """
     await _release_reserved_discount(session, order)
     # Always attempt trial release (create_order never sets note="trial:…").
-    await _release_trial_claim_for_order(session, order)
+    await release_trial_claim(session, order)
     await discard_unsold_custom_plan(session, order)
     # Unblock reseller apply if this was an unpaid agency checkout.
     if (order.note or "").startswith("reseller_app:"):
@@ -2140,7 +2085,7 @@ async def release_rejected_order_holds(session: AsyncSession, order: Order) -> N
     without it the second payment could not be delivered.
     """
     await _release_order_discount(session, order)
-    await _release_trial_claim_for_order(session, order)
+    await release_trial_claim(session, order)
 
 
 async def attach_receipt(

@@ -45,9 +45,9 @@ from app.bot.soft_callback import is_tap
 from app.bot.tg_utils import parse_bot_float, parse_bot_int, safe_edit_text
 from app.services.renewal_carry import plan_carries_unused
 from app.services.users import get_all_settings, get_setting, on, set_setting
+from app.services.trial_claims import TRIAL_SERVICE_OWNERS_KEY
 from app.services.trial_offer import (
     PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS,
-    TRIAL_SERVICE_OWNERS_KEY,
     TRIAL_SHOW_CLAIMED_KEY,
     next_trial_placement,
     save_trial_placement,
