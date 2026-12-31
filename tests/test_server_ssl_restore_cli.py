@@ -138,10 +138,11 @@ class RestoreReportTests(unittest.TestCase):
     def test_every_check_code_the_preflight_uses_has_english_wording(self) -> None:
         source_codes = {"invalid", "version_newer", "version_ok", "tools_ready", "tools_install", "disk_ok",
                         "disk_low", "env_included", "env_missing", "domain_no_cert", "domain_ok",
-                        "domain_elsewhere", "old_server", "web_login", "safety_backup"}
+                        "domain_elsewhere", "old_server", "web_login", "safety_backup",
+                        "panel_not_included"}
         self.assertEqual(source_codes, set(CHECK_TEXT))
         params = {"error": "bad", "backup_version": "1", "channel": "main", "major": 16, "need": 1, "free": 2,
-                  "with_cert": True, "host": "h", "server_ip": "i"}
+                  "with_cert": True, "host": "h", "server_ip": "i", "panel_host": ""}
         for code in CHECK_TEXT:
             line = check_line({"code": code, "params": params, "title": "عنوان"})
             self.assertNotIn("{", line, code)

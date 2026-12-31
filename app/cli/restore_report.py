@@ -29,6 +29,8 @@ CHECK_TEXT: dict[str, str] = {
                     "this server's database and port stay",
     "env_missing": "No .env in this backup: all data moves, but this server keeps its own bot token, "
                    "PasarGuard link and address",
+    "panel_not_included": "PasarGuard's users, groups and nodes are not in this backup. If PasarGuard was reinstalled "
+                          "too, restore its own backup first. Afterwards the bot connects to {panel_host}",
     "domain_no_cert": "Domain {host} moves without a certificate; issue one afterwards from the SSL menu",
     "domain_ok": "Domain {host} points to this server ({server_ip})",
     "domain_elsewhere": "Domain {host} does not point to this server ({server_ip}) yet: change its DNS A record. "
@@ -44,6 +46,8 @@ def _value(key: str, value: Any) -> str:
         return human_size(value)
     if key == "with_cert":
         return " and the SSL certificate" if value else ""
+    if key == "panel_host":
+        return terminal_text(value) if value else "the PasarGuard this server is set to now"
     if key == "server_ip":
         return str(value or "unknown")
     if key == "error":
