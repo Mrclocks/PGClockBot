@@ -2282,7 +2282,7 @@ async def pay_card_cb(
             )
             return
     try:
-        payment = await start_card_payment(session, order, db_user.id)
+        payment = await start_card_payment(session, order, db_user.id, destination=card["number"])
     except ValueError as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
@@ -2290,7 +2290,7 @@ async def pay_card_cb(
     amount = format_toman(order.amount, get_settings().currency)
     append = f"\n\n(پرداخت #{payment.id})"
     auto_hint_raw: str | None = None
-    if on(ui.get("pay_card_auto_enabled")):
+    if payment.verifier_destination is None and on(ui.get("pay_card_auto_enabled")):
         from app.services.payment_settlement import create_card_auto_awaiting
 
         await create_card_auto_awaiting(session, payment)

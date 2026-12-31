@@ -158,8 +158,13 @@ async def marks_of_upload(data: bytes) -> ReceiptMarks | None:
 
 
 async def download_receipt_marks(bot: Any, file_id: str) -> ReceiptMarks:
+    marks, _ = await download_receipt_photo(bot, file_id)
+    return marks
+
+
+async def download_receipt_photo(bot: Any, file_id: str) -> tuple[ReceiptMarks, bytes]:
     """The digest and signature of a Telegram photo; empty when it cannot be read. Never logs file contents."""
-    known = ReceiptMarks()
+    known = ReceiptMarks(), b""
     if not file_id or bot is None:
         return known
     try:
@@ -173,7 +178,7 @@ async def download_receipt_marks(bot: Any, file_id: str) -> ReceiptMarks:
         data = buf.read() if hasattr(buf, "read") else bytes(buf)
         if not data or len(data) > MAX_RECEIPT_BYTES:
             return known
-        return await marks_of_image(data)
+        return await marks_of_image(data), data
     except Exception:
         log.debug("receipt download failed", exc_info=True)
         return known

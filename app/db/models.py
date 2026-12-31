@@ -466,6 +466,8 @@ class Payment(Base):
     method: Mapped[str] = mapped_column(String(32), default=PaymentMethod.CARD.value)
     status: Mapped[str] = mapped_column(String(32), default=PaymentStatus.PENDING.value, index=True)
     receipt_file_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # Non-null reserves the decision for the configured verifier or staff, even after restart.
+    verifier_destination: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     # When the latest receipt arrived; NULL for payments from before this was recorded (never auto-approved).
     receipt_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Crypto quote shown to the customer: amount in millionths of the asset, toman per unit x 10^4, validity.

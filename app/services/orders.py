@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.services.receipt_verifier import destination_for_verifier
 from app.services.auto_renew_offer import queue_auto_renew_offer
 from app.services.custom_plans import discard_unsold_custom_plan
 from app.services.category_sales import (
@@ -1981,8 +1982,8 @@ async def _release_order_discount(session: AsyncSession, order: Order) -> None:
 FRESH_NEEDS_WALLET = "شروع دورهٔ تازه فقط با کیف پول پرداخت می‌شود؛ اول کیف پول را شارژ کنید."
 
 
-async def start_card_payment(session: AsyncSession, order: Order, user_id: int) -> Payment:
-    return await start_method_payment(session, order, user_id, PaymentMethod.CARD.value)
+async def start_card_payment(session: AsyncSession, order: Order, user_id: int, *, destination: str = "") -> Payment:
+    return await start_method_payment(session, order, user_id, PaymentMethod.CARD.value, destination=destination)
 
 
 async def start_method_payment(
@@ -1990,6 +1991,8 @@ async def start_method_payment(
     order: Order,
     user_id: int,
     method: str,
+    *,
+    destination: str = "",
 ) -> Payment:
     """Atomically claim a payable order → AWAITING_RECEIPT (blocks wallet race)."""
     await _require_checkout_contact(session, order)
@@ -2046,6 +2049,8 @@ async def start_method_payment(
         user_id=user_id,
         amount=order.amount,
         method=method,
+        verifier_destination=destination_for_verifier(order.reseller_id, destination)
+        if method == PaymentMethod.CARD.value else None,
         status=PaymentStatus.PENDING.value,
     )
     session.add(payment)

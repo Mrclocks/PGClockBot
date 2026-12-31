@@ -10,7 +10,7 @@ from aiogram.exceptions import TelegramAPIError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Order, Payment, PaymentReceiptFingerprint, Plan
+from app.db.models import Order, Payment, PaymentReceiptFingerprint, PaymentStatus, Plan
 from app.services.delivery import send_delivery_to_user
 from app.services.customer_trust import trust_note, trust_of
 from app.services.db_safe import rollback_quiet
@@ -26,7 +26,8 @@ from app.services.notifications import (
     notify_wallet_topup_ok,
 )
 from app.services.delivery_recovery_policy import PENDING_STAFF_NOTE, is_delivered, pending_buyer_note
-from app.services.orders import DeliveryAttempt, approve_payment, attach_receipt
+from app.services.orders import DeliveryAttempt, approve_payment, attach_receipt, reject_payment
+from app.services.receipt_verifier import Evidence, verify_photo
 from app.services.pasarguard import failure_text
 from app.services.payment_limits import PENDING_REVIEW_LIMIT, PaymentLimitError, assert_review_room
 from app.services.payment_receipts import (
@@ -56,6 +57,7 @@ from app.services.receipt_fingerprints import (
     OTHER_SHOP_WARNING,
     blocks_upload,
     download_receipt_marks,
+    download_receipt_photo,
     find_duplicate_receipts,
     format_dup_warning,
     get_receipt_dup_policy,
@@ -147,7 +149,11 @@ async def submit_receipt(
     - ``block``: reject the upload when the photo was used, or waits, for another payment of this shop
     """
     shop_rid = await shop_of_receipt(session, payment)
-    marks = replace(await download_receipt_marks(bot, file_id), file_unique_id=(file_unique_id or "").strip() or None)
+    if payment.verifier_destination is None:
+        marks, image = await download_receipt_marks(bot, file_id), b""
+    else:
+        marks, image = await download_receipt_photo(bot, file_id)
+    marks = replace(marks, file_unique_id=(file_unique_id or "").strip() or None)
     photo = await _check_photo(session, payment, marks, shop_id=shop_rid)
     refusal = await _duplicate_refusal(session, payment, photo, shop_id=shop_rid)
     if refusal:
@@ -187,7 +193,9 @@ async def submit_receipt(
         # The rollback expired the payment; reload the committed row before reviewing it.
         await session.refresh(payment)
 
-    return await _open_review(session, payment, photo, bot=bot, shop_rid=shop_rid, user_tg_id=user_tg_id)
+    return await _open_review(
+        session, payment, photo, bot=bot, shop_rid=shop_rid, user_tg_id=user_tg_id, image=image,
+    )
 
 
 async def submit_text_receipt(
@@ -221,7 +229,8 @@ async def hold_photo(
 
 
 async def _open_review(
-    session: AsyncSession, payment: Payment, photo: PhotoCheck, *, bot: Bot, shop_rid: int | None, user_tg_id: int | None
+    session: AsyncSession, payment: Payment, photo: PhotoCheck, *, bot: Bot, shop_rid: int | None, user_tg_id: int | None,
+    image: bytes = b"",
 ) -> str | None:
     """Judge a receipt that was just attached, then approve it or hand it to staff."""
     payment_id = int(payment.id)
@@ -235,6 +244,10 @@ async def _open_review(
     notes = [note for note in (
         text_note, photo.note(matches), risk_note(risk) if risk else None, await _trust_line(session, payment, shop_id=shop_rid),
     ) if note]
+    evidence = None
+    if payment.verifier_destination is not None and image:
+        limits = limits_from_settings(await get_all_settings(session, reseller_id=shop_rid))
+        evidence = Evidence(shop_rid, image, bool(photo.duplicates or photo.counted or photo.in_other_shop), risk, limits)
     answer = await process_receipt(
         session,
         payment,
@@ -242,6 +255,7 @@ async def _open_review(
         user_tg_id=user_tg_id,
         reviewer_note="\n\n".join(notes) or None,
         risk=risk,
+        evidence=evidence,
     )
     # Photos of the same payment that arrived while its review cards were being sent.
     await _forward_extras(session, payment_id, bot=bot)
@@ -375,7 +389,6 @@ async def auto_approve_receipt(
             await session.refresh(payment)
         except Exception:
             logger.debug("process_receipt: ignored failure", exc_info=True)
-        from app.db.models import PaymentStatus
 
         if payment.status == PaymentStatus.APPROVED.value:
             stuck_order = order
@@ -463,7 +476,7 @@ async def _approves_at_once(
     session: AsyncSession, payment: Payment, *, risk: ReceiptRisk | None
 ) -> bool:
     """Whether this receipt is approved now without a person (the rule is in approval_rule)."""
-    if payment.is_wallet_topup or is_text_receipt(payment):
+    if payment.verifier_destination is not None or payment.is_wallet_topup or is_text_receipt(payment):
         # The panel promises a top-up is never approved from a receipt image alone, and a text never by itself.
         return False
     shop_rid = await _order_shop(session, payment)
@@ -471,6 +484,12 @@ async def _approves_at_once(
         return False
     if await _waits_for_schedule(session, payment, shop_rid):
         return False
+    return await _passes_safeguards(session, payment, risk, shop_rid)
+
+
+async def _passes_safeguards(
+    session: AsyncSession, payment: Payment, risk: ReceiptRisk | None, shop_rid: int | None,
+) -> bool:
     if await _risk_holds(session, risk, shop_rid) or await holds_receipt(session, shop_rid, int(payment.user_id)):
         return False
     limits = limits_from_settings(await get_all_settings(session, reseller_id=shop_rid))
@@ -487,12 +506,29 @@ async def process_receipt(
     user_tg_id: int | None,
     reviewer_note: str | None = None,
     risk: ReceiptRisk | None = None,
+    evidence: Evidence | None = None,
 ) -> str | None:
     """Approve the receipt and deliver when the shop's rule allows it, otherwise send it to staff.
 
     Returns None when the customer was already answered; otherwise the status text to show.
     """
-    if await _approves_at_once(session, payment, risk=risk):
+    if payment.verifier_destination is not None:
+        decision = await verify_photo(session, payment, evidence) if evidence else "review"
+        if payment.status != PaymentStatus.PENDING.value:
+            return format_message("رسید بررسی شد", "وضعیت پرداخت تغییر کرده است.")
+        if decision == "reject":
+            await reject_payment(session, payment, reviewer_tg=0, note="رد توسط سرویس بررسی رسید", bot=bot)
+            return format_message("رسید رد شد", "برای پیگیری با پشتیبانی تماس بگیرید.")
+        if decision == "approve" and evidence and not evidence.duplicate and await _passes_safeguards(
+            session, payment, risk, evidence.shop_id,
+        ):
+            return await auto_approve_receipt(
+                session, payment, bot=bot, user_tg_id=user_tg_id, reviewer_note=reviewer_note,
+                reason="تأیید سرویس بررسی رسید",
+            )
+        await session.commit()
+        reviewer_note = "بررسی دستی رسید لازم است." + ("\n" + reviewer_note if reviewer_note else "")
+    elif await _approves_at_once(session, payment, risk=risk):
         return await auto_approve_receipt(
             session, payment, bot=bot, user_tg_id=user_tg_id, reviewer_note=reviewer_note
         )

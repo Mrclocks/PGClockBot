@@ -1409,6 +1409,8 @@ async def handle_card_auto_webhook(
     if not payment:
         raise ValueError("پرداخت یافت نشد")
     await assert_payment_in_shop(session, payment, shop_owner_id=shop_owner_id)
+    if payment.verifier_destination is not None:
+        raise ValueError("این پرداخت برای بررسی رسید ثبت شده است")
 
     if payment.status == PaymentStatus.APPROVED.value:
         # Already paid — return settled row if any.
