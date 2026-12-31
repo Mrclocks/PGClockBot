@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi import FastAPI
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from starlette.testclient import TestClient
 
 from app import config
@@ -19,11 +19,12 @@ from app.db.models import (
     BotUser,
     Order,
     OrgPrincipal,
-    Plan,
     Payment,
     PgAdminSubscription,
+    Plan,
     ResellerProfile,
     ServiceReservation,
+    Setting,
     UserService,
 )
 from app.services import restore_decisions
@@ -529,6 +530,13 @@ class PlanLinkReviewTests(ReviewCase):
         start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
         assert not await self.review()
         assert [(q["key"], q["fixable"]) for q in read_review()["questions"]] == [("plans:", 1)]
+
+    async def test_a_backup_without_names_does_not_call_working_plans_broken(self):
+        async with self.Session() as session:
+            await session.execute(delete(Setting))
+            await session.commit()
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert await self.review()
 
     async def test_on_an_accepted_panel_the_same_id_of_another_group_is_linked_by_name(self):
         await self.add_service(1, "cust1")

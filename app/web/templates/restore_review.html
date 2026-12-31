@@ -54,8 +54,8 @@
         <td class="li-sub cell-wrap"><span>گروه یا قالبشان در پاسارگارد نیست</span><span><bdi>{{ q.shown }}</bdi></span></td>
         <td class="li-badge"><span class="badge rejected">{{ q.rows | length | num }} پلن</span></td>
         <td class="col-actions">{% call row_actions() %}
-          {% if q.fixable %}{{ choice(q, 'relink', 'اتصال به گروه‌های هم‌نام', 'refresh', (q.fixable | num) ~ ' پلن به گروه یا قالب هم‌نامش در این پاسارگارد وصل می‌شود.' ~ (' ' ~ ((q.rows | length - q.fixable) | num) ~ ' پلن دیگر هم‌نام ندارد و فروشش خاموش می‌شود.' if q.rows | length > q.fixable else ''), 'btn-primary') }}{% endif %}
-          {{ choice(q, 'off', 'خاموش شوند', 'pause', 'فروش این پلن‌ها خاموش می‌شود. بعد از انتخاب گروه تازه در صفحهٔ پلن‌ها، دوباره روشنشان کنید.', 'btn-ghost' if q.fixable else 'btn-primary') }}
+          {% if q.fixable %}{{ choice(q, 'relink', 'اتصال به گروه‌های هم‌نام', 'refresh', (q.fixable | num) ~ ' پلن به گروه یا قالب هم‌نامش در این پاسارگارد وصل می‌شود.' ~ (' ' ~ ((q.rows | length - q.fixable) | num) ~ ' پلن دیگر هم‌نام ندارد و فروش و تمدیدش خاموش می‌شود.' if q.rows | length > q.fixable else ''), 'btn-primary') }}{% endif %}
+          {{ choice(q, 'off', 'خاموش شوند', 'pause', 'فروش و تمدید این پلن‌ها خاموش می‌شود. بعد از انتخاب گروه تازه در صفحهٔ پلن‌ها، دوباره روشنشان کنید.', 'btn-ghost' if q.fixable else 'btn-primary') }}
           {{ choice(q, 'keep', 'همین‌طور بماند', 'check', 'این پلن‌ها روشن می‌مانند، ولی خریدشان خطا می‌دهد یا سرویس در گروه اشتباه ساخته می‌شود.', 'btn-danger') }}
         {% endcall %}</td>
       {% elif q.kind == 'missing' %}

@@ -13,17 +13,18 @@ import json
 import logging
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from enum import Enum
 from typing import Any
 
 import httpx
-from sqlalchemy import null, select, update
+from sqlalchemy import null, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import ChildPackage, Plan, PlanCategory, PlanCategorySales, ResellerPlan, ResellerSetting, Setting
-from app.services.panel_match import PanelUnreadable
+from app.services.panel_match import PanelUnreadable, signs_in_as_owner
 from app.services.pasarguard import PasarGuardError, parse_group_ids
 from app.services.pg_read_cache import uncached_reads
-from app.services.users import clear_settings_cache, get_setting, set_setting
+from app.services.users import clear_settings_cache, get_setting, on, set_setting
 
 logger = logging.getLogger(__name__)
 
@@ -40,12 +41,25 @@ PLACE_LIMIT = 5000
 Names = dict[int, str]
 
 
+class Trust(Enum):
+    """How much an id alone says about the panel the bot is connected to."""
+
+    # A service proved the panel: an id is the same group, even when it was renamed.
+    IDS = "ids"
+    # Nothing proves or denies it: only a name that is known to differ counts.
+    NAMES_IF_KNOWN = "names_if_known"
+    # The owner said it is another panel: an id without its old name means nothing.
+    NAMES = "names"
+
+
 @dataclass(frozen=True, slots=True)
 class PanelNames:
     """The panel's groups and templates by id; None for a kind this login may not read."""
 
     groups: Names | None = None
     templates: Names | None = None
+    # False when the login is limited: groups of shops may be hidden from it, which is not the same as missing.
+    is_complete: bool = True
 
     def of(self, kind: str) -> Names | None:
         return self.groups if kind == GROUPS else self.templates
@@ -109,17 +123,24 @@ async def read_panel_names(pg: Any) -> PanelNames:
     """Both lists fresh from the panel; ``PanelUnreadable`` when it does not answer."""
     try:
         with uncached_reads():
-            groups, templates = await asyncio.wait_for(
-                asyncio.gather(_names_of(pg.get_groups_simple), _names_of(pg.get_user_templates_simple)),
+            groups, templates, is_owner = await asyncio.wait_for(
+                asyncio.gather(
+                    _names_of(pg.get_groups_simple), _names_of(pg.get_user_templates_simple), signs_in_as_owner(pg),
+                ),
                 READ_TIMEOUT_SECONDS,
             )
     except (PasarGuardError, httpx.HTTPError, asyncio.TimeoutError, OSError) as exc:
         raise PanelUnreadable from exc
-    return PanelNames(groups, templates)
+    return PanelNames(groups, templates, is_complete=is_owner)
 
 
 def _encoded(names: PanelNames, before: Mapping[str, Names]) -> str:
-    kinds = {kind: names.of(kind) if names.of(kind) is not None else before[kind] for kind in (GROUPS, TEMPLATES)}
+    """The current names; what a limited login cannot see keeps the name seen last."""
+    kinds = {
+        kind: (names.of(kind) or {}) if names.is_complete and names.of(kind) is not None
+        else {**before[kind], **(names.of(kind) or {})}
+        for kind in (GROUPS, TEMPLATES)
+    }
     return json.dumps(kinds, ensure_ascii=False, sort_keys=True)
 
 
@@ -151,82 +172,102 @@ def _link(place: str, row_id: int, name: str, template: object, groups: object) 
     return None
 
 
-async def _custom_plan_links(session: AsyncSession) -> list[Link]:
+async def _custom_plan_links(session: AsyncSession, *, platform_only: bool) -> list[Link]:
     keys = [CUSTOM_ENABLED, *CUSTOM_KEYS.values()]
     shops: dict[int, dict[str, str]] = {}
     for key, value in await session.execute(select(Setting.key, Setting.value).where(Setting.key.in_(keys))):
         shops.setdefault(0, {})[key] = value
-    rows = await session.execute(
-        select(ResellerSetting.reseller_user_id, ResellerSetting.key, ResellerSetting.value)
-        .where(ResellerSetting.key.in_(keys)).limit(PLACE_LIMIT)
-    )
-    for shop_id, key, value in rows:
-        shops.setdefault(int(shop_id), {})[key] = value
+    if not platform_only:
+        rows = await session.execute(
+            select(ResellerSetting.reseller_user_id, ResellerSetting.key, ResellerSetting.value)
+            .where(ResellerSetting.key.in_(keys)).limit(PLACE_LIMIT)
+        )
+        for shop_id, key, value in rows:
+            shops.setdefault(int(shop_id), {})[key] = value
     links = [
         _link(SETTINGS_PLACE, shop_id, CUSTOM_PLAN, values.get(CUSTOM_KEYS[TEMPLATES]), values.get(CUSTOM_KEYS[GROUPS]))
-        for shop_id, values in shops.items() if values.get(CUSTOM_ENABLED) == "1"
+        for shop_id, values in shops.items() if on(values.get(CUSTOM_ENABLED))
     ]
     return [link for link in links if link]
 
 
-async def _links(session: AsyncSession) -> list[Link]:
-    """Every link that is on sale, of the main bot and of every shop."""
-    sources = {
-        "plans": select(Plan.id, Plan.name, Plan.pg_template_id, Plan.pg_group_ids).where(Plan.is_active.is_(True)),
-        "categories": select(
-            PlanCategorySales.category_id, PlanCategory.name, PlanCategorySales.custom_template_id,
-            PlanCategorySales.custom_group_ids,
-        ).join(PlanCategory, PlanCategory.id == PlanCategorySales.category_id)
-        .where(PlanCategorySales.custom_enabled.is_(True)),
+def _plan_sources(*, platform_only: bool) -> dict[str, Any]:
+    """Id, name, template and groups of every row on sale, by table."""
+    plans = select(Plan.id, Plan.name, Plan.pg_template_id, Plan.pg_group_ids).where(
+        # Groups the panel picks itself are not looked up by id.
+        Plan.is_active.is_(True), or_(Plan.pg_template_id.is_not(None), Plan.pg_panel_groups.is_(False)),
+    )
+    categories = select(
+        PlanCategorySales.category_id, PlanCategory.name, PlanCategorySales.custom_template_id,
+        PlanCategorySales.custom_group_ids,
+    ).join(PlanCategory, PlanCategory.id == PlanCategorySales.category_id).where(PlanCategorySales.custom_enabled.is_(True))
+    if platform_only:
+        return {
+            "plans": plans.where(Plan.owner_reseller_id.is_(None)),
+            "categories": categories.where(PlanCategory.owner_reseller_id.is_(None)),
+        }
+    return {
+        "plans": plans,
+        "categories": categories,
+        # Only a package that limits its representatives to its groups uses them.
         "packages": select(ResellerPlan.id, ResellerPlan.name, null(), ResellerPlan.pg_group_ids)
-        .where(ResellerPlan.is_active.is_(True)),
+        .where(ResellerPlan.is_active.is_(True), ResellerPlan.limit_to_groups.is_(True)),
         "child_packages": select(ChildPackage.id, ChildPackage.name, null(), ChildPackage.pg_group_ids)
         .where(ChildPackage.is_active.is_(True)),
     }
+
+
+async def _links(session: AsyncSession, *, platform_only: bool) -> list[Link]:
+    """Every link that is on sale, of the main bot and, unless ``platform_only``, of every shop."""
     found: list[Link | None] = []
-    for place, query in sources.items():
+    for place, query in _plan_sources(platform_only=platform_only).items():
         rows = await session.execute(query.order_by(TABLES[place].row_id).limit(PLACE_LIMIT))
         found += [_link(place, int(row_id), str(name), template, groups) for row_id, name, template, groups in rows]
-    return [*(link for link in found if link), *await _custom_plan_links(session)]
+    return [*(link for link in found if link), *await _custom_plan_links(session, platform_only=platform_only)]
 
 
-def _is_sound(item: int, current: Names, remembered: Names, *, check_names: bool) -> bool:
-    """On another panel an id means nothing by itself: only the remembered name proves it."""
-    return item in current and (not check_names or (item in remembered and current[item] == remembered[item]))
+def _is_sound(item: int, current: Names, remembered: Names, trust: Trust) -> bool:
+    """Whether this id still means the group or template the plan was made for."""
+    if item not in current:
+        return False
+    if trust is Trust.IDS:
+        return True
+    name = remembered.get(item)
+    return trust is Trust.NAMES_IF_KNOWN if not name else current[item] == name
 
 
-def _new_value(ids: Sequence[int], current: Names, remembered: Names, *, check_names: bool) -> str:
+def _new_value(ids: Sequence[int], current: Names, remembered: Names, trust: Trust) -> str:
     """The same names as ids of this panel; empty when one of them is unknown or not unique."""
     by_name: dict[str, list[int]] = {}
     for item, name in current.items():
         by_name.setdefault(name, []).append(item)
     new: list[int] = []
     for item in ids:
-        if _is_sound(item, current, remembered, check_names=check_names):
+        if _is_sound(item, current, remembered, trust):
             new.append(item)
             continue
-        same_name = by_name.get(remembered.get(item) or "", [])
+        name = remembered.get(item)
+        same_name = by_name.get(name, []) if name else []
         if len(same_name) != 1:
             return ""
         new.append(same_name[0])
     return ",".join(str(item) for item in dict.fromkeys(new))
 
 
-async def find_broken_links(session: AsyncSession, pg: Any, *, check_names: bool) -> BrokenLinks:
-    """Links on sale whose group or template the panel lacks; with ``check_names`` also those that became another one."""
+async def find_broken_links(session: AsyncSession, pg: Any, trust: Trust) -> BrokenLinks:
+    """Links on sale whose group or template the panel lacks, or has under another name as far as ``trust`` asks."""
     names = await read_panel_names(pg)
     remembered = await stored_names(session)
     broken = BrokenLinks()
-    for link in await _links(session):
+    for link in await _links(session, platform_only=not names.is_complete):
         current = names.of(link.kind)
         if current is None:
             continue
         ids, known = parse_group_ids(link.value), remembered[link.kind]
-        if all(_is_sound(item, current, known, check_names=check_names) for item in ids):
+        if all(_is_sound(item, current, known, trust) for item in ids):
             continue
         broken.names.append(link.name)
-        new = _new_value(ids, current, known, check_names=check_names)
-        broken.rows.append((link.place, link.row_id, link.kind, link.value, new))
+        broken.rows.append((link.place, link.row_id, link.kind, link.value, _new_value(ids, current, known, trust)))
     await session.commit()
     return broken
 

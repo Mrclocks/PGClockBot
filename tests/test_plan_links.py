@@ -13,6 +13,7 @@ from app.services.panel_match import PanelUnreadable
 from app.services.pasarguard import PasarGuardError
 from app.services.plan_links import (
     NAMES_KEY,
+    Trust,
     find_broken_links,
     relink_by_name,
     remember_names,
@@ -29,6 +30,10 @@ class FakePanel:
     def __init__(self, groups: dict[int, str], templates: dict[int, str] | None = None) -> None:
         self.groups, self.templates = groups, templates or {}
         self.error: Exception | None = None
+        self.is_owner = True
+
+    async def get_current_admin(self) -> dict:
+        return {"username": "root", "role": {"id": 1, "is_owner": self.is_owner}}
 
     async def _rows(self, names: dict[int, str]) -> list[dict]:
         if self.error is not None:
@@ -60,9 +65,9 @@ class PlanLinkTests(PostgresTestCase):
         async with self.Session() as session:
             await remember_names(session, panel)
 
-    async def find(self, panel: FakePanel, *, check_names: bool = True):
+    async def find(self, panel: FakePanel, *, trust: Trust = Trust.NAMES):
         async with self.Session() as session:
-            return await find_broken_links(session, panel, check_names=check_names)
+            return await find_broken_links(session, panel, trust)
 
     async def relink(self, panel: FakePanel, rows) -> None:
         async with self.Session() as session:
@@ -117,7 +122,7 @@ class PlanLinkTests(PostgresTestCase):
 
     async def test_a_plan_corrected_meanwhile_is_left_alone(self) -> None:
         await self.add_plan("a", groups="1")
-        broken = await self.find(FakePanel({4: "x"}), check_names=False)
+        broken = await self.find(FakePanel({4: "x"}), trust=Trust.IDS)
         async with self.Session() as session:
             (await session.scalar(select(Plan))).pg_group_ids = "4"
             await session.commit()
@@ -130,7 +135,7 @@ class PlanLinkTests(PostgresTestCase):
         await self.add(category)
         await self.add(
             PlanCategorySales(category_id=category.id, custom_enabled=True, custom_group_ids="1"),
-            ResellerPlan(name="pack", pg_group_ids="1"),
+            ResellerPlan(name="pack", pg_group_ids="1", limit_to_groups=True),
             ChildPackage(owner_shop_id=SHOP, name="child", gb=10, pg_group_ids="1"),
             Setting(key="custom_plan_enabled", value="1"), Setting(key="custom_plan_group_ids", value="1"),
             ResellerSetting(reseller_user_id=SHOP, key="custom_plan_enabled", value="1"),
@@ -165,6 +170,29 @@ class PlanLinkTests(PostgresTestCase):
         await self.remember(panel)
         async with self.Session() as session:
             assert (await stored_names(session))["groups"] == {1: "a"}
+
+    async def test_groups_a_limited_login_cannot_see_are_not_missing_for_shops(self) -> None:
+        await add_shop_users(self.Session, SHOP)
+        await self.add_plan("main", groups="1")
+        await self.add_plan("shop", groups="2", owner_reseller_id=SHOP)
+        await self.remember(FakePanel({1: "a", 2: "b"}))
+        limited = FakePanel({3: "c"})
+        limited.is_owner = False
+        assert (await self.find(limited, trust=Trust.IDS)).names == ["main"]
+        await self.remember(limited)
+        async with self.Session() as session:
+            assert (await stored_names(session))["groups"] == {1: "a", 2: "b", 3: "c"}
+
+    async def test_groups_nobody_uses_are_not_asked_about(self) -> None:
+        await self.add_plan("panel picks", groups="9", pg_panel_groups=True)
+        await self.add(ResellerPlan(name="no limit", pg_group_ids="9"))
+        assert (await self.find(FakePanel({1: "a"}))).rows == []
+
+    async def test_an_unknown_name_counts_only_on_a_panel_that_is_another_one(self) -> None:
+        await self.add_plan("a", groups="1")
+        panel = FakePanel({1: "a"})
+        assert (await self.find(panel, trust=Trust.NAMES_IF_KNOWN)).rows == []
+        assert (await self.find(panel, trust=Trust.NAMES)).names == ["a"]
 
     async def test_damaged_names_count_as_unknown(self) -> None:
         for value in ("{", "[]", json.dumps({"groups": ["x"]}), json.dumps({"groups": {"x": "y"}})):

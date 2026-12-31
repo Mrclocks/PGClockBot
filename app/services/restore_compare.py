@@ -28,7 +28,7 @@ from app.db.models import (
 from app.services.formatting import parse_expire
 from app.services.panel_match import PanelUnreadable, match_panel
 from app.services.pg_read_cache import uncached_reads
-from app.services.plan_links import find_broken_links
+from app.services.plan_links import Trust, find_broken_links
 
 MISSING, ENDED, OPEN_WORK, OTHER_PANEL, PLANS = "missing", "ended", "work", "panel", "plans"
 WORK_LIMIT = 2000
@@ -177,9 +177,8 @@ async def _work_question(session: AsyncSession, pg: Any) -> list[Question]:
     return [Question(OPEN_WORK, "", rows=tuple(done), shown="، ".join(dict.fromkeys(names[:NAMES_SHOWN])))]
 
 
-async def _plans_question(session: AsyncSession, pg: Any, *, check_names: bool) -> list[Question]:
-    """Without a service that proves the panel, a group id counts only together with its name."""
-    broken = await find_broken_links(session, pg, check_names=check_names)
+async def _plans_question(session: AsyncSession, pg: Any, trust: Trust) -> list[Question]:
+    broken = await find_broken_links(session, pg, trust)
     if not broken.rows:
         return []
     names = list(dict.fromkeys(broken.names))
@@ -195,14 +194,14 @@ async def compare(
     On another panel nothing else is asked: every representative would look deleted, and rebuilding them
     there would write to the wrong panel.
     """
-    is_proven_panel = False
+    trust = Trust.NAMES
     if not is_panel_accepted:
         match = await match_panel(session, pg)
         if match.is_other_panel:
             return [Question(OTHER_PANEL, "", services=match.checked, found=match.found)]
-        is_proven_panel = match.found > 0
+        trust = Trust.IDS if match.found else Trust.NAMES_IF_KNOWN
     # First, so the owner links the plans before anything is sold again.
-    questions = await _plans_question(session, pg, check_names=not is_proven_panel)
+    questions = await _plans_question(session, pg, trust)
     shops = await _representatives(session)
     known = dict((facts or {}).get("periods") or {})
     live_names = {str(name).lower() for name in (facts or {}).get("representatives") or []}
