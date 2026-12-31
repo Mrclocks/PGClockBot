@@ -7,6 +7,7 @@ finds an order of the same buyer, shop and plan.
 
 from __future__ import annotations
 
+import logging
 import string
 
 from sqlalchemy import select
@@ -16,6 +17,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Order, OrderStatus
 from app.services import orders
 from app.services.db_safe import rollback_quiet
+from app.services.trial_claims import is_trial_order
+
+logger = logging.getLogger(__name__)
 
 KEY_LENGTH = 32
 INVALID_KEY = "شناسه درخواست خرید نامعتبر است"
@@ -63,6 +67,23 @@ async def find_purchase(
     if order.status == OrderStatus.CANCELLED.value:
         raise ValueError(CLOSED)
     return order
+
+
+async def close_failed_trial(session: AsyncSession, order_id: int) -> None:
+    """Cancel a trial order whose delivery did not happen, so its customer can take the trial again.
+
+    A trial has nothing to pay later. Left open, its order would keep the customer's one trial while no
+    screen offers to finish it. An order that is being delivered or waits for staff is not touched.
+    """
+    await rollback_quiet(session)
+    order = await session.get(Order, order_id, populate_existing=True)
+    if order is None or order.status != OrderStatus.PENDING.value or not await is_trial_order(session, order):
+        return
+    try:
+        await orders.cancel_order(session, order, note="trial delivery failed")
+    except ValueError:
+        # A repeat of this purchase took the order in between; it settles the order itself.
+        logger.debug("failed trial order %s was taken by another request", order_id, exc_info=True)
 
 
 async def create_purchase(

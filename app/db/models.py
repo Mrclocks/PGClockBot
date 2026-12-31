@@ -2955,7 +2955,7 @@ class OrgPrincipalWebIdentity(Base):
 
 
 class TrialClaim(Base):
-    """One free trial per user per shop — unique constraint closes the race window.
+    """The free trials one user took in one shop — the unique constraint closes the race window.
 
     Optional phone_hash (HMAC-SHA256, never raw) and telegram_id close contact-gated
     abuse windows. Uniques are shop-scoped so platform and reseller shops stay isolated.
@@ -2975,6 +2975,11 @@ class TrialClaim(Base):
     telegram_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     phone_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    used_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Empty: nothing is left to wait for before the next trial.
+    last_claimed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=True
+    )
 
 
 class PurchaseContact(Base):

@@ -55,7 +55,10 @@ class MiniAppFeedTestCase(unittest.IsolatedAsyncioTestCase):
             patch("app.api.miniapp_feeds.load_mini_user", AsyncMock(side_effect=load_user)),
             patch("app.api.miniapp_pages._fetch_pg_info", AsyncMock(side_effect=fake_info)),
             patch("app.api.miniapp_pages.get_all_settings", AsyncMock(return_value={"pay_wallet_enabled": "1"})),
-            patch("app.api.miniapp_feeds.get_all_settings", AsyncMock(return_value={"pay_wallet_enabled": "1"})),
+            patch(
+                "app.api.miniapp_feeds.get_all_settings",
+                AsyncMock(return_value={"pay_wallet_enabled": "1", "trial_enabled": "1"}),
+            ),
             patch("app.services.miniapp_auth.is_bot_platform_admin", side_effect=lambda u: u.role == "admin"),
         ]
         for p in self.patches:

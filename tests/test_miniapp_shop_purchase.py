@@ -33,6 +33,9 @@ class ShopPurchaseFixture(ShopFixture):
             await session.commit()
             for shop in (None, SHOP):
                 await set_setting(session, "pay_wallet_enabled", "1", reseller_id=shop)
+            # The fixture's customer already owns services of this shop.
+            for key in ("trial_enabled", "trial_for_service_owners"):
+                await set_setting(session, key, "1", reseller_id=SHOP)
         clear_settings_cache()
         self.delivered = AsyncMock(side_effect=lambda _session, order, *a, **k: order)
         for p in (

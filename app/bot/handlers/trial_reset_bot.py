@@ -45,6 +45,7 @@ CONFIRM = (
     "⚠️ {count} کاربر گروه «{label}» دوباره می‌توانند تست بگیرند. "
     "سفارش‌ها و سرویس‌های قبلی‌شان دست نمی‌خورد."
 )
+BUYERS_CLOSED = "تست برای خریداران بسته است؛ اول «نمایش به مشتریان» را در پلن تست روشن کنید"
 NONE_LEFT = "کسی از این گروه برای ریست نمانده بود"
 
 
@@ -66,6 +67,9 @@ def home_view(groups: tuple[RetrialGroupCount, ...]) -> tuple[str, InlineKeyboar
     lines = [f"<b>{TITLE}</b>", html.escape(INTRO), ""]
     rows = []
     for group in groups:
+        if group.is_closed:
+            lines.append(f"• {html.escape(group.label)}: {BUYERS_CLOSED}")
+            continue
         lines.append(f"• {html.escape(group.label)}: {to_fa_digits(group.ready)} آمادهٔ ریست از {to_fa_digits(group.trials)} تست‌گرفته")
         if group.ready:
             rows.append([_button(f"🔁 {group.label} ({to_fa_digits(group.ready)})", f"{ROOT}:a:{group.key}:{group.ready}")])
