@@ -1,0 +1,46 @@
+name: Publish site
+
+# Publishes the public site to GitHub Pages: the landing page in site/ at the root, and under /docs/ the same
+# guide the panel serves at /help, which is already a complete static site.
+on:
+  push:
+    branches: [dev]
+    paths:
+      - "site/**"
+      - "app/web/static/guide/**"
+      - "app/web/static/fonts/**"
+      - "app/web/static/logo*.png"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - name: Put the landing page and the guide together
+        run: |
+          mkdir -p _site/docs _site/fonts
+          cp -r site/. _site/
+          cp app/web/static/logo.png app/web/static/logo-64.png _site/
+          cp app/web/static/fonts/Vazirmatn-Variable.woff2 _site/fonts/
+          cp -r app/web/static/guide/. _site/docs/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
