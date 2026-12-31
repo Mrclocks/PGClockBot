@@ -49,6 +49,7 @@ def _waiting_clause() -> ColumnElement[bool]:
         Payment.status == PaymentStatus.PENDING.value,
         Payment.method == PaymentMethod.CARD.value,
         Payment.is_wallet_topup.is_(False),
+        Payment.verifier_destination.is_(None),
         Payment.receipt_at.is_not(None),
         Payment.receipt_file_id.is_not(None),
         # A receipt without a photo always waits for a person.
