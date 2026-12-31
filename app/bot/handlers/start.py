@@ -143,8 +143,8 @@ async def render_home(
         )
         has_services = await _has_services(session, int(db_user.id))
         offer_trial = (
-            may_offer_trial(ui, has_services=has_services)
-            and shows_trial_in_offer(ui)
+            shows_trial_in_offer(ui)
+            and await may_offer_trial(session, ui, int(db_user.id))
             and bool(await offerable_trial_plans(session, ui, int(db_user.id)))
         )
         offer_import = should_offer_import(

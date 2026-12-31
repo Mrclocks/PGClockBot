@@ -14,15 +14,14 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal, cast
 
-from sqlalchemy import and_, delete, exists, func, literal, or_, select
+from sqlalchemy import and_, delete, exists, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.db.models import BotUser, Order, Plan, TrialClaim, UserService
+from app.db.models import BotUser, TrialClaim
 from app.services.staff_audit import actor_from_staff, add_staff_action
-from app.services.trial_user_actions import trial_shop_key
-from app.services.trial_users import ENDED_TRIAL_STATUSES, FILTER_LABELS, is_buyer_clause, trial_orders_subquery
+from app.services.trial_claims import trial_shop_key
+from app.services.trial_users import FILTER_LABELS, has_running_trial_clause, is_buyer_clause, trial_orders_subquery
 
 RetrialGroup = Literal["all", "buyers", "non_buyers"]
 RETRIAL_GROUPS: tuple[RetrialGroup, ...] = ("all", "buyers", "non_buyers")
@@ -57,47 +56,12 @@ def parse_confirmed(raw: object) -> int:
     return value
 
 
-def _trial_ended(service: type[UserService], now: datetime) -> ColumnElement[bool]:
-    """SQL twin of ``trial_users.trial_state(...) == "ended"``, plus a missing or cancelled service."""
-    status = func.lower(func.trim(func.coalesce(service.quota_status, "")))
-    return or_(
-        service.id.is_(None),
-        service.is_cancelled.is_(True),
-        and_(
-            service.quota_synced_at.is_not(None),
-            or_(
-                status.in_(sorted(ENDED_TRIAL_STATUSES)),
-                and_(service.quota_expire_at.is_not(None), service.quota_expire_at <= now),
-            ),
-        ),
-    )
-
-
-def _has_running_trial(shop_id: int | None, user_column, now: datetime) -> ColumnElement[bool]:
-    """Any delivered trial of this shop whose service has not ended, not only the first one."""
-    order = aliased(Order)
-    service = aliased(UserService)
-    shop = order.reseller_id.is_(None) if shop_id is None else order.reseller_id == int(shop_id)
-    return exists(
-        select(order.id)
-        .join(Plan, Plan.id == order.plan_id)
-        .outerjoin(service, service.id == order.service_id)
-        .where(
-            order.user_id == user_column,
-            shop,
-            order.status == "delivered",
-            Plan.is_trial.is_(True),
-            ~_trial_ended(service, now),
-        )
-    )
-
-
 def _ready_clause(shop_id: int | None, user_column, now: datetime) -> ColumnElement[bool]:
     """The customer holds this shop's claim, is not blocked and has no trial of this shop running."""
     holds_claim = exists(
         select(TrialClaim.id).where(TrialClaim.user_id == user_column, TrialClaim.shop_key == trial_shop_key(shop_id))
     )
-    return and_(holds_claim, BotUser.is_blocked.is_(False), ~_has_running_trial(shop_id, user_column, now))
+    return and_(holds_claim, BotUser.is_blocked.is_(False), ~has_running_trial_clause(shop_id, user_column, now))
 
 
 def _group_clause(group: RetrialGroup, shop_id: int | None, user_column) -> ColumnElement[bool]:
@@ -159,7 +123,7 @@ async def reset_trial_group(
         .where(
             TrialClaim.shop_key == trial_shop_key(shop_id),
             BotUser.is_blocked.is_(False),
-            ~_has_running_trial(shop_id, TrialClaim.user_id, now),
+            ~has_running_trial_clause(shop_id, TrialClaim.user_id, now),
             _group_clause(group, shop_id, TrialClaim.user_id),
         )
         .order_by(TrialClaim.id)

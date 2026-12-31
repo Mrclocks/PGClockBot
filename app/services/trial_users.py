@@ -50,6 +50,7 @@ class TrialUserRow:
     trial_state: TrialState
     trial_state_label: str
     trial_ends_at: datetime | None
+    has_running_trial: bool  # any trial of this shop, also one taken after a reset
     is_buyer: bool
     purchase_count: int
     first_purchase_at: datetime | None
@@ -95,6 +96,40 @@ def _purchase_clause(order: type[Order], shop_id: int | None) -> ColumnElement[b
         order.amount > 0,
         or_(order.note.is_(None), ~order.note.like(f"{RESELLER_APP_NOTE_PREFIX}%")),
         ~trial_plan,
+    )
+
+
+def trial_ended_clause(service: type[UserService], now: datetime) -> ColumnElement[bool]:
+    """SQL twin of ``trial_state(...)[0] == "ended"``, plus a missing or cancelled service."""
+    status = func.lower(func.trim(func.coalesce(service.quota_status, "")))
+    return or_(
+        service.id.is_(None),
+        service.is_cancelled.is_(True),
+        and_(
+            service.quota_synced_at.is_not(None),
+            or_(
+                status.in_(sorted(ENDED_TRIAL_STATUSES)),
+                and_(service.quota_expire_at.is_not(None), service.quota_expire_at <= now),
+            ),
+        ),
+    )
+
+
+def has_running_trial_clause(shop_id: int | None, user_column, now: datetime) -> ColumnElement[bool]:
+    """Any delivered trial of this shop whose service has not ended, not only the first one."""
+    order = aliased(Order)
+    service = aliased(UserService)
+    return exists(
+        select(order.id)
+        .join(Plan, Plan.id == order.plan_id)
+        .outerjoin(service, service.id == order.service_id)
+        .where(
+            order.user_id == user_column,
+            _shop_order_clause(order, shop_id),
+            order.status == "delivered",
+            Plan.is_trial.is_(True),
+            ~trial_ended_clause(service, now),
+        )
     )
 
 
@@ -179,6 +214,17 @@ async def _opted_out_ids(session: AsyncSession, user_ids: list[int], *, shop_id:
     return {int(uid) for uid in rows.all()}
 
 
+async def _running_trial_ids(
+    session: AsyncSession, user_ids: list[int], *, shop_id: int | None, now: datetime
+) -> set[int]:
+    if not user_ids:
+        return set()
+    rows = await session.scalars(
+        select(BotUser.id).where(BotUser.id.in_(user_ids), has_running_trial_clause(shop_id, BotUser.id, now))
+    )
+    return {int(uid) for uid in rows.all()}
+
+
 def _can_manage(staff: dict, user: BotUser) -> bool:
     """Block and message act on the whole person, so only a customer the shop owns qualifies."""
     try:
@@ -233,6 +279,7 @@ async def list_trial_users(
     user_ids = [int(user.id) for _order, user, _service in found]
     stats = await _purchase_stats(session, user_ids, shop_id=shop_id)
     opted_out = await _opted_out_ids(session, user_ids, shop_id=shop_id)
+    running = await _running_trial_ids(session, user_ids, shop_id=shop_id, now=now)
     rows: list[TrialUserRow] = []
     for order, user, service in found:
         count, first_at, spent = stats.get(int(user.id), (0, None, 0))
@@ -247,6 +294,7 @@ async def list_trial_users(
                 trial_state=state,
                 trial_state_label=state_label,
                 trial_ends_at=_as_utc(service.quota_expire_at) if service is not None else None,
+                has_running_trial=int(user.id) in running,
                 is_buyer=count > 0,
                 purchase_count=count,
                 first_purchase_at=first_at,

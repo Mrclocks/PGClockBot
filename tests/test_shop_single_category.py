@@ -104,7 +104,7 @@ class SingleCategoryShopTests(unittest.IsolatedAsyncioTestCase):
         state = MagicMock(update_data=AsyncMock(), get_data=AsyncMock(return_value={}))
         with patch.object(shop, "_answer_shop_maintenance", AsyncMock(return_value=False)), patch.object(
             shop, "get_all_settings", AsyncMock(return_value=dict(UI))
-        ), patch.object(shop, "list_customer_services", AsyncMock(return_value=[])), patch(
+        ), patch.object(shop, "catalog_shows_trial", AsyncMock(return_value=False)), patch(
             "app.bot.menu_nav.set_shop_step", AsyncMock()
         ):
             await shop.shop_category_pick(callback, self.session, MagicMock(id=5), state)
@@ -127,7 +127,7 @@ class SingleCategoryShopTests(unittest.IsolatedAsyncioTestCase):
         state = MagicMock(update_data=AsyncMock(), get_data=AsyncMock(return_value={}))
         with patch.object(shop, "_answer_shop_maintenance", AsyncMock(return_value=False)), patch.object(
             shop, "get_all_settings", AsyncMock(return_value=dict(UI))
-        ), patch.object(shop, "list_customer_services", AsyncMock(return_value=[])), patch(
+        ), patch.object(shop, "catalog_shows_trial", AsyncMock(return_value=False)), patch(
             "app.bot.menu_nav.set_shop_step", AsyncMock()
         ):
             await shop.shop_category_pick(callback, self.session, MagicMock(id=5), state)
