@@ -4,8 +4,8 @@
   ('users', 'پلن‌ها', '/plans'), ('resellers', 'پلن نماینده', '/plans?tab=resellers'),
   ('children', 'زیرمجموعه', '/resellers/child-plans'), ('packs', 'حجم و زمان', '/plans?tab=packs'),
 ] %}
-{% macro plans_kinds(kinds, current) -%}
-<nav class="section-tabs plans-kinds" aria-label="پلن‌ها">
+{% macro plans_kinds(kinds, current, in_menu=false) -%}
+<nav class="section-tabs plans-kinds{% if in_menu %} in-menu{% endif %}" aria-label="پلن‌ها">
   {% for key, label, href in PLAN_KINDS if key in kinds %}
   <a href="{{ href }}"{% if key == current %} class="active" aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}

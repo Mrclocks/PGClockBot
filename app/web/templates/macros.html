@@ -355,10 +355,10 @@
 <header class="group-head"><h2 class="hub-group-title">{{ text }}</h2>{% if caller is defined %}{{ caller() }}{% endif %}</header>
 {%- endmacro %}
 
-{% macro page_title(name, text, tone='brand', note='') -%}
+{% macro page_title(name, text, tone='brand', note='', page='') -%}
 <div class="page-title">
   {{ page_ico(name, tone) }}
-  <h1>{{ text }}</h1>
+  <h1>{% if page and page != text %}<span class="area-name">{{ text }}</span><span class="page-name">{{ page }}</span>{% else %}{{ text }}{% endif %}</h1>
   {%- if note %}<span class="page-head-note muted">{{ note }}</span>{% endif %}
 </div>
 {%- endmacro %}
@@ -378,8 +378,10 @@
    ``settings`` is the address of the section's own settings: a gear between «⋯» and the primary action, on every section
    that has some (``nav.settings_of``); leave it empty for a viewer who may not open them.
    ``note`` is one short word group beside the title (the date on «خانه»).
+   ``page`` is the page's own name where ``title`` is its area's (``nav.page_name``): a wide screen shows it, because there
+   the sidebar lists the pages of the area and the strip of tabs is left out (``in_menu``).
    ``phone=false`` keeps the header off phones, where «خانه» has the brand in its place. #}
-{% macro page_header(icon_name, title, tone='brand', back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات') -%}
+{% macro page_header(icon_name, title, tone='brand', back=None, back_label=None, capsule=true, note='', phone=true, settings=None, settings_label='تنظیمات', page='') -%}
 {%- set primary = caller('primary') if caller is defined else '' -%}
 {%- set more = caller('more') if caller is defined else '' -%}
 {%- set has_primary = primary|trim|length > 0 -%}
@@ -389,7 +391,7 @@
     {%- if back %}
     <a class="page-back" href="{{ back }}" aria-label="بازگشت به {{ back_label or 'صفحهٔ قبل' }}">{{ icon('back') }}</a>
     {%- endif %}
-    {{ page_title(icon_name, title, tone, note) }}
+    {{ page_title(icon_name, title, tone, note, page) }}
   </div>
   {%- if has_primary or has_more or settings %}
   <div class="page-head-actions">
@@ -494,9 +496,10 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 
 {# The strip above the pages of one area (app/services/nav_areas.py): ``nav.customer_tabs`` or ``nav.pg_tabs``.
    Nothing when the viewer has one page there. #}
-{% macro nav_tabs(tabs, label, dots={}, counts={}) -%}
+{# ``in_menu``: the sidebar lists the same pages, so only a phone shows the strip. #}
+{% macro nav_tabs(tabs, label, dots={}, counts={}, in_menu=false) -%}
 {%- if tabs %}
-<nav class="section-tabs area-tabs" aria-label="{{ label }}">
+<nav class="section-tabs area-tabs{% if in_menu %} in-menu{% endif %}" aria-label="{{ label }}">
   {%- for tab in tabs %}
   {%- set has_dot = tab.dots | select('in', dots) | list %}
   <a class="{% if tab.active %}active{% endif %}" href="{{ tab.href }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}

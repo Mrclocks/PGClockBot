@@ -101,7 +101,7 @@ class WorkCountTests(RoutesHarness):
         store_sidebar_counts(sidebar_cache_key(OWNER), 0, 0, work=WorkCounts(waiting=9))  # an out-of-date count
         page = (await self.call(OWNER_SESSION, "GET", "/finance?tab=waiting")).text
         self.assertIn("۲ رسید", page)
-        tab = re.search(r'<nav class="section-tabs" aria-label="مالی">.*?</nav>', page, re.S).group(0)
+        tab = re.search(r'<nav class="section-tabs[^"]*" aria-label="مالی">.*?</nav>', page, re.S).group(0)
         self.assertEqual(re.findall(r'class="nav-count">([^<]+)<', tab), ["۳"])
         bar = page.split("data-bottom-dock>")[1].split("</nav>")[0]
         finance = re.search(r'<a href="/finance".*?</a>', bar, re.S).group(0)
@@ -109,7 +109,7 @@ class WorkCountTests(RoutesHarness):
         menu = re.search(r'class="row-actions filter-menu.*?</nav>', page, re.S).group(0)
         self.assertEqual(re.findall(r"<small>([^<]+)</small>", menu), ["۲", "۱"])
         tickets = (await self.call(OWNER_SESSION, "GET", "/tickets")).text
-        strip = re.search(r'<nav class="section-tabs area-tabs".*?</nav>', tickets, re.S).group(0)
+        strip = re.search(r'<nav class="section-tabs area-tabs[^"]*".*?</nav>', tickets, re.S).group(0)
         self.assertEqual(re.findall(r'class="nav-count">([^<]+)<', strip), ["۱"])
 
 

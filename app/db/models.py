@@ -451,6 +451,11 @@ class Payment(Base):
             "ix_payments_pending_receipt", "receipt_at",
             postgresql_where=text("status = 'pending' AND receipt_at IS NOT NULL"),
         ),
+        # Delegated receipts still undecided: what the verifier handoff scans every minute.
+        Index(
+            "ix_payments_verifier_waiting", "receipt_at",
+            postgresql_where=text("status = 'pending' AND verifier_destination IS NOT NULL"),
+        ),
         Index("ix_payments_wallet_shop_amount", "wallet_shop_id", "amount", "created_at"),
         # Receipts of one amount waiting for a decision, newest first: the match suggestions beside a receipt.
         Index(
@@ -466,6 +471,10 @@ class Payment(Base):
     method: Mapped[str] = mapped_column(String(32), default=PaymentMethod.CARD.value)
     status: Mapped[str] = mapped_column(String(32), default=PaymentStatus.PENDING.value, index=True)
     receipt_file_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    # Non-null reserves the decision for the configured verifier or staff, even after restart.
+    verifier_destination: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # When staff were asked to review a delegated receipt; older than ``receipt_at`` = asked about an earlier one.
+    verifier_handoff_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # When the latest receipt arrived; NULL for payments from before this was recorded (never auto-approved).
     receipt_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Crypto quote shown to the customer: amount in millionths of the asset, toman per unit x 10^4, validity.
@@ -2955,7 +2964,7 @@ class OrgPrincipalWebIdentity(Base):
 
 
 class TrialClaim(Base):
-    """One free trial per user per shop — unique constraint closes the race window.
+    """The free trials one user took in one shop — the unique constraint closes the race window.
 
     Optional phone_hash (HMAC-SHA256, never raw) and telegram_id close contact-gated
     abuse windows. Uniques are shop-scoped so platform and reseller shops stay isolated.
@@ -2975,6 +2984,11 @@ class TrialClaim(Base):
     telegram_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     phone_hash: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    used_count: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    # Empty: nothing is left to wait for before the next trial.
+    last_claimed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=True
+    )
 
 
 class PurchaseContact(Base):

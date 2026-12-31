@@ -185,8 +185,8 @@ NOTIFY_PREFS: list[tuple[str, str, str, str]] = [
     ),
     (
         "notify_auto_approve",
-        "تأیید خودکار",
-        "وقتی رسیدی خودکار تأیید شود.",
+        "تأیید یا رد خودکار",
+        "وقتی رسیدی خودکار تأیید یا رد شود.",
         "1",
     ),
     (
@@ -1551,6 +1551,22 @@ async def notify_auto_approve(
         payment=payment,
         shop=not payment.is_wallet_topup or payment.wallet_shop_id is not None,
         rich=card.rich(),
+    )
+
+
+async def notify_verifier_rejected(bot: Bot, session: AsyncSession, payment: Payment) -> None:
+    """Tell the shop's staff the external verifier rejected an order's receipt, so a wrong no is noticed."""
+    user = await session.get(BotUser, payment.user_id)
+    order = await session.get(Order, payment.order_id) if payment.order_id else None
+    rows = [*_payment_head_rows(payment, order, user), *await _payment_purpose_rows(session, payment, order)]
+    card = NoticeCard(
+        "⛔ رد خودکار", rows, photo=_receipt_photo(payment),
+        notes=["سرویس بررسی رسید این پرداخت را رد کرد و سفارش بسته شد. اگر اشتباه است با مشتری تماس بگیرید."],
+    )
+    await _dispatch_dual_notify(
+        bot, session, "notify_auto_approve", card.text(),
+        markup=customer_markup(user_id=payment.user_id, service_id=None, shop_id=order.reseller_id if order else None),
+        photo=_receipt_photo(payment), payment=payment, rich=card.rich(),
     )
 
 

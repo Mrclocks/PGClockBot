@@ -11,20 +11,21 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Literal
 
-from sqlalchemy import String, and_, cast, exists, func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
-from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.models import BotUser, MarketingPreference, Order, Plan, UserService
 from app.services.formatting import status_label_plain
 from app.services.list_query import fold_search_text, ilike_pattern
 from app.services.shop_scope import ShopScopeError, assert_bot_user_in_scope
+from app.services.trial_quota import resettable_clause, trial_rules
+from app.services.trial_state import ENDED_TRIAL_STATUSES, is_buyer_clause, purchase_clause, shop_order_clause
 from app.services.user_search import clean_handle, folded_column
+from app.services.users import get_all_settings
 
 PAGE_SIZE = 50
 MAX_SEARCH_LENGTH = 64
-RESELLER_APP_NOTE_PREFIX = "reseller_app:"
 
 TrialFilter = Literal["all", "buyers", "non_buyers"]
 FILTER_LABELS: dict[str, str] = {
@@ -35,7 +36,6 @@ FILTER_LABELS: dict[str, str] = {
 DEFAULT_FILTER: TrialFilter = "all"
 
 TrialState = Literal["active", "ended", "unknown"]
-ENDED_TRIAL_STATUSES = frozenset({"expired", "limited", "disabled"})
 
 
 @dataclass(slots=True)
@@ -50,6 +50,7 @@ class TrialUserRow:
     trial_state: TrialState
     trial_state_label: str
     trial_ends_at: datetime | None
+    can_reset: bool  # a reset would let this customer take a trial now
     is_buyer: bool
     purchase_count: int
     first_purchase_at: datetime | None
@@ -82,37 +83,15 @@ def normalize_filter(raw: str | None) -> TrialFilter:
     return DEFAULT_FILTER
 
 
-def _shop_order_clause(order: type[Order], shop_id: int | None) -> ColumnElement[bool]:
-    return order.reseller_id.is_(None) if shop_id is None else order.reseller_id == int(shop_id)
-
-
-def _purchase_clause(order: type[Order], shop_id: int | None) -> ColumnElement[bool]:
-    """A delivered paid order of this shop that is not a trial and not an agency fee."""
-    trial_plan = exists(select(Plan.id).where(Plan.id == order.plan_id, Plan.is_trial.is_(True)))
-    return and_(
-        _shop_order_clause(order, shop_id),
-        order.status == "delivered",
-        order.amount > 0,
-        or_(order.note.is_(None), ~order.note.like(f"{RESELLER_APP_NOTE_PREFIX}%")),
-        ~trial_plan,
-    )
-
-
 def trial_orders_subquery(shop_id: int | None):
     """The first delivered trial order of every customer of this shop."""
     return (
         select(Order.user_id.label("user_id"), func.min(Order.id).label("order_id"))
         .join(Plan, Plan.id == Order.plan_id)
-        .where(_shop_order_clause(Order, shop_id), Order.status == "delivered", Plan.is_trial.is_(True))
+        .where(shop_order_clause(Order, shop_id), Order.status == "delivered", Plan.is_trial.is_(True))
         .group_by(Order.user_id)
         .subquery()
     )
-
-
-def is_buyer_clause(shop_id: int | None, user_column) -> ColumnElement[bool]:
-    """The customer bought from this shop at least once (a delivered paid order that is not a trial)."""
-    purchase = aliased(Order)
-    return exists(select(purchase.id).where(purchase.user_id == user_column, _purchase_clause(purchase, shop_id)))
 
 
 def _as_utc(value: datetime | None) -> datetime | None:
@@ -160,7 +139,7 @@ async def _purchase_stats(
             func.min(purchase.created_at),
             func.coalesce(func.sum(purchase.amount), 0),
         )
-        .where(purchase.user_id.in_(user_ids), _purchase_clause(purchase, shop_id))
+        .where(purchase.user_id.in_(user_ids), purchase_clause(purchase, shop_id))
         .group_by(purchase.user_id)
     )
     return {int(uid): (int(count), first, int(spent)) for uid, count, first, spent in result.all()}
@@ -175,6 +154,18 @@ async def _opted_out_ids(session: AsyncSession, user_ids: list[int], *, shop_id:
             MarketingPreference.shop_key == (shop_id or 0),
             MarketingPreference.enabled.is_(False),
         )
+    )
+    return {int(uid) for uid in rows.all()}
+
+
+async def _resettable_ids(
+    session: AsyncSession, user_ids: list[int], *, shop_id: int | None, now: datetime
+) -> set[int]:
+    if not user_ids:
+        return set()
+    rules = trial_rules(await get_all_settings(session, reseller_id=shop_id))
+    rows = await session.scalars(
+        select(BotUser.id).where(BotUser.id.in_(user_ids), resettable_clause(shop_id, BotUser.id, rules, now))
     )
     return {int(uid) for uid in rows.all()}
 
@@ -233,6 +224,7 @@ async def list_trial_users(
     user_ids = [int(user.id) for _order, user, _service in found]
     stats = await _purchase_stats(session, user_ids, shop_id=shop_id)
     opted_out = await _opted_out_ids(session, user_ids, shop_id=shop_id)
+    resettable = await _resettable_ids(session, user_ids, shop_id=shop_id, now=now)
     rows: list[TrialUserRow] = []
     for order, user, service in found:
         count, first_at, spent = stats.get(int(user.id), (0, None, 0))
@@ -247,6 +239,7 @@ async def list_trial_users(
                 trial_state=state,
                 trial_state_label=state_label,
                 trial_ends_at=_as_utc(service.quota_expire_at) if service is not None else None,
+                can_reset=count == 0 and int(user.id) in resettable,
                 is_buyer=count > 0,
                 purchase_count=count,
                 first_purchase_at=first_at,

@@ -29,12 +29,13 @@ data-sort-type="server" data-sort-href="{{ sort_href(code) }}" {% if sort == cod
 data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-list-sort-order="{{ order }}"
 {%- endmacro %}
 {% block content %}
-{% call(slot) page_header('users' if in_shop else 'user', nav.customers_title if in_shop else 'پاسارگارد', 'brand' if in_shop else 'pg', back=none if in_shop else (nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
+{% set menu_page = nav.page_name('customers' if in_shop else 'pg') if nav is defined and nav else '' %}
+{% call(slot) page_header('users' if in_shop else 'user', nav.customers_title if in_shop else 'پاسارگارد', 'brand' if in_shop else 'pg', back=none if in_shop else (nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None, page=menu_page) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-user-create">{{ act_label('اشتراک جدید' if in_shop else 'ساخت کاربر') }}</button>
   {%- endif %}
 {% endcall %}
-{% if in_shop %}{{ nav_tabs(nav.customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}{% else %}{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}{% endif %}
+{% if in_shop %}{{ nav_tabs(nav.customer_tabs, 'مشتری‌ها', counts=nav_counts|default({}), in_menu=menu_page) }}{% else %}{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد', in_menu=menu_page) }}{% endif %}
 {% if can_run_bulk %}{{ page_links([{'label': 'عملیات گروهی', 'icon': 'sliders', 'href': '/pg/users/bulk'}]) }}{% endif %}
 <div class="card card-flush">
   <form method="get" action="/pg/users" class="search-bar">

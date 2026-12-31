@@ -52,6 +52,18 @@ def _same_file(file_unique_id: str | None, sha256: str | None) -> ColumnElement[
     return or_(*clauses) if clauses else None
 
 
+async def first_marks_of(session: AsyncSession, payment: Payment) -> ReceiptMarks:
+    """The stored marks of the payment's current receipt; empty when none were kept."""
+    row = await session.scalar(
+        select(PaymentReceiptFingerprint)
+        .where(PaymentReceiptFingerprint.payment_id == int(payment.id))
+        # A photo held until its text arrived was stored before ``receipt_at``; extra photos come after the first.
+        .order_by(PaymentReceiptFingerprint.created_at < payment.receipt_at, PaymentReceiptFingerprint.id)
+        .limit(1)
+    )
+    return ReceiptMarks(row.file_unique_id, row.sha256, row.signature) if row is not None else ReceiptMarks()
+
+
 async def find_duplicate_receipts(
     session: AsyncSession,
     *,
@@ -158,8 +170,13 @@ async def marks_of_upload(data: bytes) -> ReceiptMarks | None:
 
 
 async def download_receipt_marks(bot: Any, file_id: str) -> ReceiptMarks:
+    marks, _ = await download_receipt_photo(bot, file_id)
+    return marks
+
+
+async def download_receipt_photo(bot: Any, file_id: str) -> tuple[ReceiptMarks, bytes]:
     """The digest and signature of a Telegram photo; empty when it cannot be read. Never logs file contents."""
-    known = ReceiptMarks()
+    known = ReceiptMarks(), b""
     if not file_id or bot is None:
         return known
     try:
@@ -173,7 +190,7 @@ async def download_receipt_marks(bot: Any, file_id: str) -> ReceiptMarks:
         data = buf.read() if hasattr(buf, "read") else bytes(buf)
         if not data or len(data) > MAX_RECEIPT_BYTES:
             return known
-        return await marks_of_image(data)
+        return await marks_of_image(data), data
     except Exception:
         log.debug("receipt download failed", exc_info=True)
         return known

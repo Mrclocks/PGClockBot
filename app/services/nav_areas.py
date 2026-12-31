@@ -18,6 +18,7 @@ from typing import Any
 
 from app.services.finance_tabs import PAYMENT_SETTINGS_HREF, WAITING_TAB, finance_tab_access, open_finance_page
 from app.services.marketing_nav import marketing_store_sections, store_row_href
+from app.services.nav_work_counts import NO_WORK, WorkCounts
 from app.services.panel_nav import CHILD_PLANS_HREF, DOCK_ALIASES, DOCK_SLOTS, DOT_CANCEL, MARKETING_KEY, NavItem, NavSection, sidebar_for_template
 from app.services.representative_rights import staff_may_manage_children
 from app.services.settings_hub import ASSISTANT_TAB, OWN_TABS, SECURITY_HREF, SECURITY_LABEL, UPDATE_TAB, HubRow, HubSection, own_row
@@ -283,6 +284,16 @@ class PanelNav:
         """Where the gear in the header of ``page`` leads; ``""`` leaves the gear out."""
         return section_settings(self.sections, page)
 
+    def page_name(self, area_key: str) -> str:
+        """The open page as the sidebar names it under the open area ``area_key``; ``""`` when the sidebar does not.
+
+        The sidebar then already shows the pages of the strip, so on a wide screen the strip is left out and this name
+        stands in the header (DESIGN_SYSTEM.md §7).
+        """
+        if not any(area.key == area_key and area.active for area in self.areas):
+            return ""
+        return next((page.label for page in self.pages.get(area_key, ()) if page.active), "")
+
     @property
     def customer_tabs(self) -> tuple[BarItem, ...]:
         return area_tabs(self.areas, CUSTOMERS)
@@ -344,13 +355,15 @@ def panel_nav(
     bar_order: Iterable[str] = (),
     path: str = "",
     tab: str = "",
+    work: WorkCounts = NO_WORK,
 ) -> PanelNav:
     sections = sidebar_for_template(
         staff, identity, is_owner, marketing_sections, path, tab, tool_sections=tool_sections
     )
     areas = build_areas(sections, path=path)
     pages = area_pages(
-        areas, sections, staff or {}, is_owner=is_owner, marketing_sections=tuple(marketing_sections), path=path, tab=tab
+        areas, sections, staff or {}, is_owner=is_owner, marketing_sections=tuple(marketing_sections), path=path, tab=tab,
+        work=work,
     )
     return PanelNav(sections, areas, build_phone_bar(areas, sections, tuple(bar_order)), path, pages)
 
@@ -492,14 +505,17 @@ def settings_sections(
 # --- the pages under each area in the sidebar ----------------------------------------------------------------
 
 
-def _finance_area_pages(area: NavArea, staff: Mapping[str, Any], *, path: str, tab: str) -> tuple[BarItem, ...]:
-    """The strip of «مالی» as rows."""
+def _finance_area_pages(
+    area: NavArea, staff: Mapping[str, Any], *, path: str, tab: str, work: WorkCounts
+) -> tuple[BarItem, ...]:
+    """The strip of «مالی» as rows; «منتظر» leads to the first kind with open work, like its tab."""
     if all(item.key != "finance" for item in area.members):
         return ()
     access = finance_tab_access(dict(staff))
     shown = open_finance_page(path, tab, access)
     return tuple(
-        BarItem(page.label, page.href, "", page.key == shown, (DOT_CANCEL,) if page.key == WAITING_TAB else ())
+        BarItem(page.label, access.waiting_href(work), "", page.key == shown, (DOT_CANCEL,)) if page.key == WAITING_TAB
+        else BarItem(page.label, page.href, "", page.key == shown)
         for page in access.pages()
     )
 
@@ -544,6 +560,7 @@ def area_pages(
     marketing_sections: tuple[Any, ...] = (),
     path: str = "",
     tab: str = "",
+    work: WorkCounts = NO_WORK,
 ) -> dict[str, tuple[BarItem, ...]]:
     """The pages under each area of the sidebar, from the same strips and lists the pages themselves show.
 
@@ -554,7 +571,7 @@ def area_pages(
         if area.key == CUSTOMERS:
             pages[area.key] = area_tabs(areas, CUSTOMERS)
         elif area.key == FINANCE:
-            pages[area.key] = _finance_area_pages(area, staff, path=path, tab=tab)
+            pages[area.key] = _finance_area_pages(area, staff, path=path, tab=tab, work=work)
         elif area.key == STORE:
             pages[area.key] = _store_area_pages(areas, staff, marketing_sections, path=path, tab=tab)
         elif area.key == PASARGUARD:

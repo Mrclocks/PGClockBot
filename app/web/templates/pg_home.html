@@ -5,12 +5,13 @@
 {% block title %}نمای کلی پاسارگارد{% endblock %}
 {% block head %}{% from "_paint_scripts.html" import paint_scripts %}{{ paint_scripts(['install-hint.js'], csp_nonce|default('')) }}{% endblock %}
 {% block content %}
-{% call(slot) page_header('overview', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None, settings=nav.settings_of('pg') if nav is defined and nav else none, settings_label='تنظیمات اتصال پاسارگارد') %}
+{% set menu_page = nav.page_name('pg') if nav is defined and nav else '' %}
+{% call(slot) page_header('overview', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None, settings=nav.settings_of('pg') if nav is defined and nav else none, settings_label='تنظیمات اتصال پاسارگارد', page=menu_page) %}
   {%- if slot == 'primary' and pg_external_url %}
   <a class="btn btn-ghost page-act-icon" href="{{ pg_external_url }}" target="_blank" rel="noopener">{{ act_label('ورود به پاسارگارد', icon_name='external') }}</a>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد', in_menu=menu_page) }}
 {% if staff.role == 'pg_staff' %}{{ install_card() }}{{ install_window(panel_brand.logo_url if panel_brand is defined and panel_brand and panel_brand.has_custom_logo else '/static/logo.png') }}{% endif %}
 
 {% if ticket_alert %}

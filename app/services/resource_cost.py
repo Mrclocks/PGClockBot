@@ -90,6 +90,7 @@ JOB_LABELS: dict[str, str] = {
     "first_use_nudge": "پیام سرویس بدون مصرف",
     "first_connect": "تبریک اولین اتصال",
     "service_activity": "به‌روزرسانی اتصال و مصرف سرویس‌ها",
+    "panel_link_names": "به‌روزرسانی نام گروه‌های پاسارگارد",
     "ssl_renewal": "تمدید خودکار گواهی SSL پنل",
     "service_automation": "تمدید و افزایش خودکار",
     "service_reservations": "فعال‌سازی و برگشت رزرو پلن",
@@ -106,6 +107,7 @@ JOB_LABELS: dict[str, str] = {
     "webhook_watch": "بررسی دریافت پیام تلگرام",
     "start_watch": "خبر استارت کاربر منتظر",
     "stale_receipts": "بستن رسیدهای سفارش‌های بسته‌شده",
+    "verifier_handoff": "ارسال رسیدهای بی‌پاسخ به ادمین",
     "pg_bulk_changes": "تغییر گروهی کاربران پاسارگارد",
 }
 

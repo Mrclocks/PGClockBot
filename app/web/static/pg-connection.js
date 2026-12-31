@@ -8,6 +8,8 @@
      A field side may carry its saved value (data-port-saved / data-url-saved): while it still holds it, a
      clash was already accepted and the server does not ask again, so neither does the page.
      A checkbox named allow_same_port inside the box is turned off whenever the ports stop clashing.
+   - [data-pg-panel-warn] box, shown when the server answers that these fields lead to another panel. Its
+     checkbox allow_other_panel accepts only that address: a new address hides the box and turns it off.
    - select[data-pg-auth] holds the method; inputs with data-pg-secret="api_key" | "password" are the secrets,
      and the one the method does not use is emptied when the method changes and before the form is sent. */
 (function () {
@@ -62,12 +64,30 @@
     if (!clash && allow) allow.checked = false;
   }
 
+  const WARNING_BOXES = { same_port: "[data-pg-port-warn]", other_panel: "[data-pg-panel-warn]" };
+
+  /** Selector of the box for a warning the server asks to confirm; null for any other answer. */
+  function warningBox(confirm) {
+    return Object.prototype.hasOwnProperty.call(WARNING_BOXES, confirm) ? WARNING_BOXES[confirm] : null;
+  }
+
   /** Show the warning the server answered with (it also covers a clash the page could not see). */
-  function revealPortWarning(form) {
-    const box = (form || document).querySelector("[data-pg-port-warn]");
+  function revealWarning(form, confirm, message) {
+    const selector = warningBox(confirm);
+    const box = selector && (form || document).querySelector(selector);
     if (!box) return;
+    // What was found and what to do next belongs beside the confirmation, not only at the top of the page.
+    const text = box.querySelector("[data-pg-warn-text]");
+    if (text && message) text.textContent = message;
     box.hidden = false;
     box.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function dropPanelWarning(form) {
+    const box = form.querySelector("[data-pg-panel-warn]");
+    if (!box) return;
+    box.hidden = true;
+    box.querySelector('input[name="allow_other_panel"]').checked = false;
   }
 
   function clearUnusedSecrets(form) {
@@ -84,6 +104,7 @@
     document.addEventListener("input", (event) => {
       const form = event.target && event.target.form;
       if (form) form.querySelectorAll("[data-pg-port-warn]").forEach(syncPortWarning);
+      if (form && event.target.name === "PG_BASE_URL") dropPanelWarning(form);
     });
     document.addEventListener("change", (event) => {
       const t = event.target;
@@ -95,7 +116,7 @@
     }, true);
   }
 
-  const api = { pgUrlPort, portClashes, isUnusedSecret, revealPortWarning };
+  const api = { pgUrlPort, portClashes, isUnusedSecret, warningBox, revealWarning };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

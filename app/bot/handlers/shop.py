@@ -11,11 +11,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pasarguard import failure_text
-from app.services.trial_offer import has_claimed_trial, may_offer_trial, trial_shown_to_claimed
+from app.services.trial_offer import catalog_shows_trial
+from app.services.trial_claims import trial_needs_contact
 from app.services.catalog_descriptions import category_plans_body, description_html, with_category_intro, with_descriptions
 from app.services.plan_hwid import plan_device_label
 from app.services.plan_start import customer_start_label
-from app.services.service_scope import list_customer_services
 from app.services.users import current_shop_reseller_id
 from app.services.category_sales import (
     CUSTOM_POSITION_TOP,
@@ -46,6 +46,7 @@ from app.db.models import BotUser, Order, Payment, PaymentMethod, Plan, PlanCate
 from app.services.bbc_settlement import CUSTOMER_UNAVAILABLE, BbcNotReady, ensure_gateway_ready, start_bbc_checkout
 from app.services.db_safe import rollback_quiet
 from app.services.receipt_mode import PHOTO, ask_receipt, mode_of
+from app.services.receipt_verifier import is_delegated
 from app.services.redact import user_safe_error
 from app.services.trial_notify import notify_trial_claimed
 from app.services.crypto_rates import display_amount, quote_for_wallet, record_crypto_payment, validity_note
@@ -296,20 +297,13 @@ async def _shop_kind_flags(
 ) -> tuple[dict, bool, bool, bool, bool, list, list, list]:
     """UI + enabled kinds + plan lists for the shop kind picker."""
     ui = await get_all_settings(session)
-    trial_setting = on(ui.get("trial_enabled"))
-    plans = await list_active_plans(session, include_trial=True)
-    if not trial_setting:
-        plans = [p for p in plans if not p.is_trial]
-    has_svc = await list_customer_services(session, db_user.id, current_shop_reseller_id(), limit=1)
-    hide_for_claimed = not trial_shown_to_claimed(ui) and await has_claimed_trial(session, db_user.id)
-    if hide_for_claimed or not may_offer_trial(ui, has_services=bool(has_svc)):
-        plans = [p for p in plans if not p.is_trial]
+    plans = await list_active_plans(session, include_trial=await catalog_shows_trial(session, ui, int(db_user.id)))
     fixed_plans = [p for p in plans if not p.is_trial]
     trial_plans = [p for p in plans if p.is_trial]
     custom_on = await _custom_available_for_users(session, ui)
     wholesale_on = on(ui.get("wholesale_enabled")) and bool(fixed_plans)
     fixed_on = bool(fixed_plans)
-    trial_on = bool(trial_plans) and trial_setting
+    trial_on = bool(trial_plans)
     return (
         ui,
         fixed_on,
@@ -1461,7 +1455,6 @@ async def _complete_shop_buy(
     plan,
     plan_id: int,
     trial_phone_hash: str | None = None,
-    trial_telegram_id: int | None = None,
 ) -> None:
     try:
         order = await create_order(
@@ -1470,7 +1463,6 @@ async def _complete_shop_buy(
             plan_id=plan_id,
             reseller_id=db_user.reseller_id,
             trial_phone_hash=trial_phone_hash,
-            trial_telegram_id=trial_telegram_id,
         )
     except ValueError as e:
         if callback is not None:
@@ -1569,7 +1561,7 @@ async def _begin_plan_purchase(
         await callback.answer(feedback.NO_PAYMENT_METHOD, show_alert=True)
         return
 
-    if plan.is_trial and on(ui.get("trial_require_contact")):
+    if plan.is_trial and trial_needs_contact(ui):
         # A number verified for purchases is the same proof; only the Iran-only gate cannot
         # reuse it, because the stored hash does not say which country the number is from.
         verified_hash = (
@@ -1581,7 +1573,7 @@ async def _begin_plan_purchase(
             await _complete_shop_buy(
                 callback=callback, message=None, session=session, db_user=db_user, state=state,
                 ui=ui, plan=plan, plan_id=plan_id,
-                trial_phone_hash=verified_hash, trial_telegram_id=int(db_user.telegram_id),
+                trial_phone_hash=verified_hash,
             )
             return
         from aiogram.types import KeyboardButton, ReplyKeyboardMarkup
@@ -1676,7 +1668,6 @@ async def shop_trial_contact(
         plan=plan,
         plan_id=plan_id,
         trial_phone_hash=phone_hash,
-        trial_telegram_id=int(message.from_user.id),
     )
 
 @router.message(ShopStates.trial_contact)
@@ -2283,7 +2274,7 @@ async def pay_card_cb(
     if not card:
         await callback.answer("این کارت دیگر فعال نیست", show_alert=True)
         return
-    if on(ui.get("pay_card_auto_enabled")):
+    if on(ui.get("pay_card_auto_enabled")) and not is_delegated(order.reseller_id):
         secret = str(ui.get("card_auto_webhook_secret") or "").strip()
         if not secret or len(secret) < 16:
             await callback.answer(
@@ -2292,7 +2283,7 @@ async def pay_card_cb(
             )
             return
     try:
-        payment = await start_card_payment(session, order, db_user.id)
+        payment = await start_card_payment(session, order, db_user.id, destination=card["number"])
     except ValueError as e:
         await callback.answer(user_safe_error(e), show_alert=True)
         return
@@ -2300,7 +2291,7 @@ async def pay_card_cb(
     amount = format_toman(order.amount, get_settings().currency)
     append = f"\n\n(پرداخت #{payment.id})"
     auto_hint_raw: str | None = None
-    if on(ui.get("pay_card_auto_enabled")):
+    if on(ui.get("pay_card_auto_enabled")) and payment.verifier_destination is None:
         from app.services.payment_settlement import create_card_auto_awaiting
 
         await create_card_auto_awaiting(session, payment)

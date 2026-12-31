@@ -35,7 +35,7 @@ TRUE_WORDS = frozenset({"1", "on", "true", "yes"})
 class PgConnectionError(ValueError):
     """A connection field that cannot be saved; the message is worded for the operator.
 
-    ``confirm`` names a warning the operator may accept and send again (the shared port).
+    ``confirm`` names a warning the operator may accept and send again (the shared port, another panel).
     """
 
     confirm: str | None = None

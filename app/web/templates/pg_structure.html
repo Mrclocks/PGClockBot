@@ -4,8 +4,9 @@
 {% block title %}ساختار پاسارگارد{% endblock %}
 {% block content %}
 <div class="ds ds-list-page">
-{{ page_header('nodes', 'پاسارگارد', 'pg', back='/panel-settings' if nav.pg_under_settings else None, back_label='تنظیمات') }}
-{{ nav_tabs(nav.pg_tabs, 'پاسارگارد') }}
+{% set menu_page = nav.page_name('pg') if nav is defined and nav else '' %}
+{{ page_header('nodes', 'پاسارگارد', 'pg', back='/panel-settings' if nav.pg_under_settings else None, back_label='تنظیمات', page=menu_page) }}
+{{ nav_tabs(nav.pg_tabs, 'پاسارگارد', in_menu=menu_page) }}
 {{ settings_hub(hub) }}
 </div>
 {% endblock %}

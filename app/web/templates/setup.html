@@ -490,7 +490,7 @@
         if (submitBtn) submitBtn.disabled = false;
         if (cap) cap.textContent = captions[3] || '';
         showErr((data && data.error) || 'بررسی دسترسی ناموفق بود.');
-        if (data && data.confirm === 'same_port' && window.PgConnection) window.PgConnection.revealPortWarning(form);
+        if (data && window.PgConnection) window.PgConnection.revealWarning(form, data.confirm);
         return;
       }
       setProbeStep(3, 100);

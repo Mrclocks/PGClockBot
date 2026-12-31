@@ -91,6 +91,8 @@
 }
 .area-toggle svg { width: var(--ico-sm); height: var(--ico-sm); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--motion-fast) var(--ease-standard); }
 .area-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+/* The open area stays open: its rows are how a wide screen moves between its pages. The number keeps its column. */
+.area-item.is-active + .area-toggle { display: none; }
 .area-pages { display: flex; flex-direction: column; gap: var(--space-0); padding-block: var(--space-0); }
 .area-pages[hidden] { display: none; }
 .area-page {
@@ -127,8 +129,11 @@
   .side .brand { padding: 0 var(--space-1) var(--space-2); margin: 0; border-bottom: 0; }
   .main-body, .main .site-footer { width: 100%; max-width: var(--page-w); margin-inline: auto; }
   .main { scrollbar-gutter: stable; }
+  /* The sidebar lists the pages of the open area, so the page does not say them again: no strip, and its own name on top. */
+  .main.ds .section-tabs.in-menu, .page-title .area-name { display: none; }
 }
 @media (max-width: 900px) {
+  .page-title .page-name { display: none; }
   .side { display: none; }
 }
 

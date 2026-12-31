@@ -43,19 +43,22 @@ def test_the_owner_sees_what_is_open(client):
     assert "missing:shop" in client.get(REVIEW_PATH).text
 
 
-def test_the_page_draws_every_question_and_offers_its_answers():
-    from app.api.app import render  # the whole panel: only this test needs it
-
-    request = Request({
+def _page_request() -> Request:
+    return Request({
         "type": "http", "method": "GET", "path": REVIEW_PATH, "raw_path": REVIEW_PATH.encode(), "query_string": b"",
         "scheme": "https", "http_version": "1.1", "headers": [(b"host", b"example.test")],
         "client": ("127.0.0.1", 1), "server": ("example.test", 443), "state": {},
     })
+
+
+def test_the_page_draws_every_question_and_offers_its_answers():
+    from app.api.app import render  # the whole panel: only this test needs it
+
     questions = [
         QUESTION, {**QUESTION, "key": "ended:<b>", "kind": "ended", "name": "<b>"},
         {**QUESTION, "key": "work:", "kind": "work", "name": "", "rows": [["orders", 1]], "shown": "cust1"},
     ]
-    html = render(request, "restore_review.html", {
+    html = render(_page_request(), "restore_review.html", {
         "staff": OWNER, "questions": questions, "card": pages.restore_review_card({"questions": questions}),
         "panel_down": False, "facts": pages._facts({"periods": 2}, has_facts=True),
     }).body.decode()
@@ -64,6 +67,37 @@ def test_the_page_draws_every_question_and_offers_its_answers():
     assert "<bdi><b></bdi>" not in html
     assert 'id="page-more"' not in html
     assert re.search(r'<form method="post" action="/restore-review/finish" data-confirm="[^"]+"[^>]*class="ds page-act">', html)
+
+
+def test_another_panel_is_explained_with_what_to_do_and_the_way_to_the_connection():
+    from app.api.app import render  # the whole panel, as above
+
+    questions = [{**QUESTION, "key": "panel:", "kind": "panel", "name": "", "services": 40, "found": 0}]
+    html = render(_page_request(), "restore_review.html", {
+        "staff": OWNER, "questions": questions, "card": pages.restore_review_card({"questions": questions}),
+        "panel_down": False, "facts": [],
+    }).body.decode()
+    assert "پنل قبلی نیست" in html
+    assert "از ۴۰ سرویس فعال، ۰ تا" in html
+    assert "اول بکاپ خود پاسارگارد" in html
+    assert 'href="/settings?tab=bot"' in html
+    assert 'name="choice" value="accept"' in html
+
+
+def test_plans_without_their_group_say_how_many_are_linked_and_how_many_go_off_sale():
+    from app.api.app import render  # the whole panel, as above
+
+    rows = [["plans", 1, "groups", "1", "7"], ["plans", 2, "groups", "2", ""]]
+    question = {**QUESTION, "key": "plans:", "kind": "plans", "name": "", "rows": rows, "shown": "<b>VIP</b>"}
+    for fixable, is_offered in ((1, True), (0, False)):
+        questions = [{**question, "fixable": fixable}]
+        html = render(_page_request(), "restore_review.html", {
+            "staff": OWNER, "questions": questions, "card": pages.restore_review_card({"questions": questions}),
+            "panel_down": False, "facts": [],
+        }).body.decode()
+        assert ('value="relink"' in html) is is_offered
+        assert ("۱ پلن دیگر هم‌نام ندارد" in html) is is_offered
+        assert 'value="off"' in html and "&lt;b&gt;VIP&lt;/b&gt;" in html
 
 
 def test_without_a_review_the_page_leads_home(client):

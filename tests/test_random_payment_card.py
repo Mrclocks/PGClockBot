@@ -66,7 +66,7 @@ class ShopPurchaseTests(unittest.IsolatedAsyncioTestCase):
             shown["card"] = kw.get("card")
             return ("t", {})
 
-        start = AsyncMock(return_value=SimpleNamespace(id=99))
+        start = AsyncMock(return_value=SimpleNamespace(id=99, verifier_destination=None))
         picker = AsyncMock()
         with (
             patch.object(shop_h, "get_all_settings", AsyncMock(return_value=ui)),

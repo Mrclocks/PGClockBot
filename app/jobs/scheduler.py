@@ -44,6 +44,7 @@ from app.jobs.panel_alert_notifications import run_panel_alert_notifications
 from app.jobs.ssl_renewal import CHECK_HOURS as SSL_CHECK_HOURS, run_ssl_renewal
 from app.jobs.ticket_auto_close import run_ticket_auto_close
 from app.jobs.ticket_reminders import run_ticket_reminders
+from app.jobs.panel_link_names import NAMES_REFRESH_MINUTES, run_panel_link_names
 from app.jobs.payg_rate_notices import run_payg_rate_notices
 from app.jobs.paid_order_recovery import run_paid_order_recovery
 from app.jobs.pg_bulk_changes import run_pg_bulk_changes
@@ -55,6 +56,7 @@ from app.jobs.user_photo_cache import run_user_photo_prune
 from app.jobs.volume_external_sync import run_volume_external_sync
 from app.jobs.start_watch import START_WATCH_CHECK_MINUTES, run_start_watch
 from app.jobs.stale_receipts import SWEEP_MINUTES as STALE_RECEIPT_MINUTES, run_stale_receipt_sweep
+from app.jobs.verifier_handoff import HANDOFF_CHECK_MINUTES, run_verifier_handoff
 from app.services.referral_rewards import mature_rewards as mature_referral_rewards
 from app.services.reward_grants import expire_grants as expire_reward_grants
 from app.services.reward_grants import mature_grants as mature_reward_grants
@@ -891,6 +893,8 @@ def start_background_scheduler() -> None:
         ("first_connect", run_first_connect_tick, {"minutes": FIRST_CONNECT_CHECK_MINUTES}, 300),
         # Caches each service's connection and period usage for audience segments; batched panel reads, no bot.
         ("service_activity", run_service_activity, {"minutes": ACTIVITY_SWEEP_MINUTES}, 1800),
+        # Remembers the names of the panel's groups for the review after a restore; two small panel reads, no bot.
+        ("panel_link_names", run_panel_link_names, {"minutes": NAMES_REFRESH_MINUTES}, 1800),
         # Bulk changes of panel users, a few steps per run; one query when no change is open.
         ("pg_bulk_changes", run_pg_bulk_changes, {"seconds": 10}, 60),
         # Timed quick switches; one indexed query when nothing is due.
@@ -1082,6 +1086,11 @@ def start_scheduler(bot: Bot) -> None:
     _add_job(
         run_stale_receipt_sweep, "interval", minutes=STALE_RECEIPT_MINUTES, args=[bot], id="stale_receipts",
         max_instances=1, coalesce=True, misfire_grace_time=600, replace_existing=True,
+    )
+    # One indexed query when no delegated receipt is waiting, which is always so without an external verifier.
+    _add_job(
+        run_verifier_handoff, "interval", minutes=HANDOFF_CHECK_MINUTES, args=[bot], id="verifier_handoff",
+        max_instances=1, coalesce=True, misfire_grace_time=60, replace_existing=True,
     )
     logger.info("Telegram scheduler jobs attached")
 

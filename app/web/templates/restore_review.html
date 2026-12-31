@@ -22,9 +22,16 @@
 {% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}
 <form id="restore-check" method="post" action="/restore-review/check"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"></form>
 {% call state_card(card) %}
-{% if panel_down %}<a class="btn" href="/settings?tab=bot">{{ icon('connection', 'btn-ico') }}تنظیم اتصال</a>{% endif %}
+{% if panel_down or (questions and questions[0].kind == 'panel') %}<a class="btn" href="/settings?tab=bot">{{ icon('connection', 'btn-ico') }}تنظیم اتصال</a>{% endif %}
 <button class="btn state-again" type="submit" form="restore-check" title="بررسی دوباره">{{ icon('refresh', 'btn-ico') }}<span>بررسی دوباره</span></button>
 {% endcall %}
+
+{% if questions and questions[0].kind == 'panel' %}
+<div class="ds">
+  <div class="ds-note ds-note--page" data-tone="danger" role="alert">{{ icon('shield-alert') }}<span>از {{ questions[0].services | num }} سرویس فعال، {{ questions[0].found | num }} تا در این پاسارگارد هست. این پنل تازه نصب شده یا پنل دیگری است.</span></div>
+  <div class="ds-note ds-note--page" role="note">{{ icon('info') }}<span>بکاپ ربات، کاربرها و گروه‌های پاسارگارد را ندارد. اول بکاپ خود پاسارگارد را در آن برگردانید، یا از «تنظیم اتصال» آدرس پنل قبلی را بگذارید. درست که شد، بررسی خودش ادامه پیدا می‌کند.</span></div>
+</div>
+{% endif %}
 
 {% if questions %}
 <div class="card card-flush">
@@ -35,7 +42,23 @@
     <tbody>
     {% for q in questions %}
       <tr>
-      {% if q.kind == 'missing' %}
+      {% if q.kind == 'panel' %}
+        <td class="li-title">پنل پاسارگارد</td>
+        <td class="li-sub cell-wrap"><span>سرویس‌های ربات در آن نیست</span></td>
+        <td class="li-badge"><span class="badge rejected">پنل دیگر</span></td>
+        <td class="col-actions">{% call row_actions() %}
+          {{ choice(q, 'accept', 'با همین پنل ادامه بده', 'play', 'فقط اگر پنل قبلی از دست رفته است. سرویس‌های قبلی مشتری‌ها «حذف‌شده از پنل» می‌شوند، لینک‌هایشان کار نمی‌کند و پلن‌ها باید دوباره به گروه‌های این پنل وصل شوند.', 'btn-danger') }}
+        {% endcall %}</td>
+      {% elif q.kind == 'plans' %}
+        <td class="li-title">گروه پلن‌ها</td>
+        <td class="li-sub cell-wrap"><span>گروه یا قالبشان در پاسارگارد نیست</span><span><bdi>{{ q.shown }}</bdi></span></td>
+        <td class="li-badge"><span class="badge rejected">{{ q.rows | length | num }} پلن</span></td>
+        <td class="col-actions">{% call row_actions() %}
+          {% if q.fixable %}{{ choice(q, 'relink', 'اتصال به گروه‌های هم‌نام', 'refresh', (q.fixable | num) ~ ' پلن به گروه یا قالب هم‌نامش در این پاسارگارد وصل می‌شود.' ~ (' ' ~ ((q.rows | length - q.fixable) | num) ~ ' پلن دیگر هم‌نام ندارد و فروش و تمدیدش خاموش می‌شود.' if q.rows | length > q.fixable else ''), 'btn-primary') }}{% endif %}
+          {{ choice(q, 'off', 'خاموش شوند', 'pause', 'فروش و تمدید این پلن‌ها خاموش می‌شود. بعد از انتخاب گروه تازه در صفحهٔ پلن‌ها، دوباره روشنشان کنید.', 'btn-ghost' if q.fixable else 'btn-primary') }}
+          {{ choice(q, 'keep', 'همین‌طور بماند', 'check', 'این پلن‌ها روشن می‌مانند، ولی خریدشان خطا می‌دهد یا سرویس در گروه اشتباه ساخته می‌شود.', 'btn-danger') }}
+        {% endcall %}</td>
+      {% elif q.kind == 'missing' %}
         <td class="li-title"><bdi>{{ q.name }}</bdi></td>
         <td class="li-sub cell-wrap"><span>{{ 'بعد از بکاپ حذف شده بود' if q.was_deleted else 'حسابش در پنل نیست' }}</span>{% if q.services %}<span>{{ q.services | num }} سرویس دارد</span>{% endif %}</td>
         <td class="li-badge"><span class="badge rejected">نیست</span></td>

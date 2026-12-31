@@ -25,12 +25,13 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 {%- endmacro %}
 {% block title %}کاربران ربات{% endblock %}
 {% block content %}
-{% call(slot) page_header('users', (nav|default({})).customers_title or 'کاربران ربات', settings=nav.settings_of('users') if nav is defined and nav else none, settings_label='تنظیمات مشتری و سرویس') %}
+{% set menu_page = nav.page_name('customers') if nav is defined and nav else '' %}
+{% call(slot) page_header('users', (nav|default({})).customers_title or 'کاربران ربات', settings=nav.settings_of('users') if nav is defined and nav else none, settings_label='تنظیمات مشتری و سرویس', page=menu_page) %}
   {%- if slot == 'primary' and provision %}
   <button type="button" class="btn" data-modal-open="modal-user-create">{{ act_label('کاربر جدید') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({}), in_menu=menu_page) }}
 {%- set list_links = [] %}
 {%- if ops and flt != 'all' and bulk_count > 0 %}{% set _ = list_links.append({'label': 'پیام به ' ~ (bulk_count | num) ~ ' کاربر این فیلتر', 'icon': 'megaphone', 'modal': 'modal-users-bulk'}) %}{% endif %}
 {%- if held_services|default(0) %}{% set _ = list_links.append({'label': 'سرویس‌های غیرفعال‌شده', 'icon': 'power', 'href': '/services/held', 'value': held_services | num}) %}{% endif %}

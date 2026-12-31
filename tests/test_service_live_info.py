@@ -14,6 +14,7 @@ from starlette.datastructures import FormData
 from app.api.miniapp_pages import _enrich_services, _serialize_service
 from app.config import Settings, normalize_pg_subscription_path
 from app.services.formatting import service_card
+from app.services.panel_match import PanelMatch
 from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
@@ -426,6 +427,13 @@ def call_settings(endpoint, *, dns_error=False, **overrides):
             patch(
                 "app.services.pg_access.resolve_platform_pg_capabilities",
                 new=AsyncMock(return_value={"ok": True}),
+            )
+        )
+        # The panel behind the new address knows the bot's services.
+        stack.enter_context(
+            patch(
+                "app.services.panel_switch.match_panel",
+                new=AsyncMock(return_value=PanelMatch(checked=1, found=1)),
             )
         )
         response = asyncio.run(
