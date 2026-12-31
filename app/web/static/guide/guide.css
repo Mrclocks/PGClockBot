@@ -287,6 +287,10 @@ body::before {
 /* A picture of the panel */
 .guide-shot { width: fit-content; max-width: 100%; margin: 16px auto 0; }
 .guide-shot img { display: block; width: 390px; max-width: 100%; height: auto; border-radius: var(--r-inner); box-shadow: 0 0 0 1px var(--line); }
+/* A picture wears the theme of the page; the browser never loads the other one. */
+:root[data-theme="light"] .guide-shot .is-dark, :root[data-theme="dark"] .guide-shot .is-light { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .guide-shot .is-light { display: none; } }
+@media not all and (prefers-color-scheme: dark) { :root:not([data-theme]) .guide-shot .is-dark { display: none; } }
 .guide-shot figcaption { margin-top: 8px; color: var(--sub); font-size: 13px; text-align: center; }
 
 /* The two headings every page shares */

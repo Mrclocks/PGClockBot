@@ -61,6 +61,18 @@ class GuidePagesTests(unittest.TestCase):
                     page.goto(f"http://127.0.0.1:{self.server.server_port}/{path}", wait_until="domcontentloaded")
                     self.assertEqual(page.evaluate(MEASURE), {"gap": 24, "sideways": 0, "overlaps": False, "outside": False})
 
+    def test_the_pictures_wear_the_theme_of_the_page(self) -> None:
+        shown = "() => [...document.querySelectorAll('.guide-shot img')].filter((el) => el.checkVisibility()).map((el) => el.src.includes('-dark'))"
+        for device in ("light", "dark"):
+            page = self.browser.new_page(viewport={"width": 390, "height": 700}, color_scheme=device)
+            self.addCleanup(page.close)
+            page.goto(f"http://127.0.0.1:{self.server.server_port}/home/index.html", wait_until="domcontentloaded")
+            for chosen in ("", "light", "dark"):
+                with self.subTest(device=device, chosen=chosen):
+                    page.evaluate("(theme) => theme ? document.documentElement.setAttribute('data-theme', theme)"
+                                  " : document.documentElement.removeAttribute('data-theme')", chosen)
+                    self.assertEqual(set(page.evaluate(shown)), {(chosen or device) == "dark"})
+
     def test_the_menu_of_a_phone_opens_over_the_page_and_closes_again(self) -> None:
         page = self.open("domains/index.html", 390)
         links = page.locator(".guide-nav-link")
