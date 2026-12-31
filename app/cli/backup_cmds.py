@@ -178,6 +178,10 @@ def cmd_restore_review(ctx: CliContext, *, finish: bool) -> int:
         return 0
     kv("panel answered", "no" if review.get("panel_down") else "yes")
     for item in review.get("questions") or []:
+        if item["kind"] == "panel":
+            kv("wrong panel", f"it knows {item['found']} of {item['services']} services; restore PasarGuard's own backup "
+                              "or correct its address")
+            continue
         kv(item["kind"], item["name"] or f"{len(item['rows'])} open orders or tasks")
     if not finish:
         info("Answer them in the web panel (/restore-review), or start work now with --finish.")

@@ -26,9 +26,10 @@ from app.db.models import (
     UserService,
 )
 from app.services.formatting import parse_expire
+from app.services.panel_match import PanelUnreadable, match_panel
 from app.services.pg_read_cache import uncached_reads
 
-MISSING, ENDED, OPEN_WORK = "missing", "ended", "work"
+MISSING, ENDED, OPEN_WORK, OTHER_PANEL = "missing", "ended", "work", "panel"
 WORK_LIMIT = 2000
 NAMES_SHOWN = 8
 GATE_CONCURRENCY = 5
@@ -36,17 +37,15 @@ GATE_CONCURRENCY = 5
 EXPIRY_TOLERANCE = timedelta(hours=1)
 
 
-class PanelUnreadable(RuntimeError):
-    """The panel did not answer, so nothing is known about either side."""
-
-
 @dataclass(frozen=True, slots=True)
 class Question:
-    """One difference the owner decides. ``name`` is the representative, or empty for open work."""
+    """One difference the owner decides. ``name`` is the representative, or empty for open work and another panel."""
 
     kind: str
     name: str
     services: int = 0
+    # Of ``services`` that were looked up, how many the panel knows (only for another panel).
+    found: int = 0
     # Deleted in the bot after the backup was made, as far as the live database could tell.
     was_deleted: bool = False
     rows: tuple[tuple[str, int], ...] = ()
@@ -175,8 +174,18 @@ async def _work_question(session: AsyncSession, pg: Any) -> list[Question]:
     return [Question(OPEN_WORK, "", rows=tuple(done), shown="، ".join(dict.fromkeys(names[:NAMES_SHOWN])))]
 
 
-async def compare(session: AsyncSession, pg: Any, facts: Mapping[str, Any] | None) -> list[Question]:
-    """What the owner must decide; ``PanelUnreadable`` while the panel does not answer."""
+async def compare(
+    session: AsyncSession, pg: Any, facts: Mapping[str, Any] | None, *, is_panel_accepted: bool = False
+) -> list[Question]:
+    """What the owner must decide; ``PanelUnreadable`` while the panel does not answer.
+
+    On another panel nothing else is asked: every representative would look deleted, and rebuilding them
+    there would write to the wrong panel.
+    """
+    if not is_panel_accepted:
+        match = await match_panel(session, pg)
+        if match.is_other_panel:
+            return [Question(OTHER_PANEL, "", services=match.checked, found=match.found)]
     shops = await _representatives(session)
     known = dict((facts or {}).get("periods") or {})
     live_names = {str(name).lower() for name in (facts or {}).get("representatives") or []}

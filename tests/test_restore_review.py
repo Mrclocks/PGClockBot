@@ -103,6 +103,12 @@ class FakePanel:
         self._answer()
         return {"users": [self.users[i] for i in ids if i in self.users]}
 
+    async def get_user_by_id(self, user_id):
+        self._answer()
+        if user_id not in self.users:
+            raise PasarGuardError("not found", 404)
+        return self.users[user_id]
+
     async def set_owner_in_bulk(self, ids, name):
         if self.fail_owner_once:
             self.fail_owner_once = False
@@ -417,6 +423,64 @@ class RebuildOfStoppedShopTests(RebuildCase):
 
     async def test_a_running_shop_comes_back_running(self):
         assert (await self._rebuild())["status"] == "active"
+
+
+class OtherPanelTests(ReviewCase):
+    """The backup was restored on a bot that talks to an empty or another PasarGuard."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        for user_id in range(1, 6):
+            await self.add_service(user_id, f"cust{user_id}")
+
+    def fill_panel(self) -> None:
+        for user_id in range(1, 6):
+            self.panel.add_user(user_id, f"cust{user_id}", owner="Shop_One")
+
+    async def test_an_empty_panel_keeps_sales_held_and_is_the_only_question(self):
+        self.panel.admins.clear()
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert not await self.review()
+        questions = read_review()["questions"]
+        assert [(q["key"], q["services"], q["found"]) for q in questions] == [("panel:", 5, 0)]
+        assert review_waiting()
+
+    async def test_without_representatives_the_review_does_not_open_by_itself(self):
+        async with self.Session() as session:
+            await session.execute(update(ResellerProfile).values(pg_admin_username=None))
+            await session.commit()
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert not await self.review()
+        assert review_waiting()
+
+    async def test_the_review_ends_by_itself_once_the_right_panel_is_back(self):
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        assert not await self.review()
+        self.fill_panel()
+        assert await self.review()
+        assert not review_waiting()
+
+    async def test_accepting_the_panel_asks_what_it_lacks_before_sales_start(self):
+        del self.panel.admins["Shop_One"]
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        await self.review()
+        assert not await self.decide("panel:", "accept")
+        assert [q["key"] for q in read_review()["questions"]] == ["missing:Shop_One"]
+        assert await self.decide("missing:Shop_One", "keep")
+        assert not review_waiting()
+
+    async def test_accepting_the_panel_with_nothing_else_open_starts_sales(self):
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        await self.review()
+        assert await self.decide("panel:", "accept")
+        assert not review_waiting()
+
+    async def test_a_panel_that_goes_silent_after_the_answer_keeps_sales_held(self):
+        start_review(await self.facts(), restore_id="r", data_dir=self.data_dir)
+        await self.review()
+        self.panel.is_down = True
+        assert not await self.decide("panel:", "accept")
+        assert read_review()["panel_down"] and review_waiting()
 
 
 def test_a_second_restore_never_takes_restored_data_for_the_live_one(data_dir):
