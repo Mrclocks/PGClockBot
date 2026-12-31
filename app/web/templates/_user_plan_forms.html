@@ -189,10 +189,10 @@
         <div class="sales-seg ds-seg" role="radiogroup" aria-labelledby="trial-placement-label" data-ds-choice data-ds-target="#trial-placement">
           {% for value, label in trial_placement_labels.items() %}<button type="button" role="radio" data-value="{{ value }}">{{ label }}</button>{% endfor %}
         </div>
-        <small class="muted">بعد از گرفتن تست، دکمه برای آن کاربر پنهان می‌شود.</small>
+        <small class="muted">وقتی نوبت تستی نمانده باشد، دکمه برای آن کاربر پنهان می‌شود.</small>
       </div>
-      <div class="ds-rows">{{ ds_switch('trial_for_service_owners', 'نمایش به کاربرانی که سرویس دارند', help='روشن: مشتری سرویس‌دار هم تست می‌گیرد', checked=values.get('trial_for_service_owners') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
-      <div class="ds-rows">{{ ds_switch('trial_show_claimed', 'نمایش به کاربران محدود', help='روشن: دکمه بعد از گرفتن تست هم می‌ماند', checked=values.get('trial_show_claimed', '1') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
+      <div class="ds-rows">{{ ds_switch('trial_for_service_owners', 'نمایش به مشتریان', help='روشن: کسی که سرویس دارد یا خرید کرده هم تست می‌گیرد', checked=values.get('trial_for_service_owners') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
+      <div class="ds-rows">{{ ds_switch('trial_show_claimed', 'نمایش به کاربران محدود', help='روشن: دکمه بدون نوبت تست هم می‌ماند', checked=values.get('trial_show_claimed', '1') in ['1','true','yes','on'], show_when='#trial-enabled:1', hidden=not trial_on) }}</div>
       {% if trial and trial.button_style is not none %}{% set plan_button_style = trial.button_style if trial.button_style else '' %}{% else %}{% set plan_button_style = 'inherit' %}{% endif %}
       {% set plan_color_compact = true %}
       <div class="form-field">رنگ دکمه{% include "_plan_button_style_field.html" %}</div>

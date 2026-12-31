@@ -910,6 +910,8 @@ DEFAULT_SETTINGS = {
     "purchase_require_contact": "0",
     "trial_require_iran_phone": "0",
     "trial_min_account_minutes": "0",
+    "trial_limit_per_user": "1",
+    "trial_interval_days": "30",
     "receipt_dup_policy": "warn",
     "connection_guides": "[]",
     "btn_guides": "📘 آموزش اتصال",
@@ -1668,6 +1670,18 @@ SETTING_GROUPS = {
             "حداقل سن حساب برای تست (دقیقه)",
             "number",
             "کاربر تازه باید این مدت صبر کند. ۰ = خاموش",
+        ),
+        (
+            "trial_limit_per_user",
+            "تعداد تست هر نفر",
+            "number",
+            "هر مشتری در این فروشگاه چند بار تست بگیرد؛ ۱ تا ۱۰.",
+        ),
+        (
+            "trial_interval_days",
+            "فاصلهٔ دو تست (روز)",
+            "number",
+            "از زمان گرفتن تست قبلی؛ ۱ تا ۳۶۵ روز.",
         ),
     ],
     "شماره تماس خرید": [

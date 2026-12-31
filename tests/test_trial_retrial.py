@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 
 from app.api.trial_users_pages import register_trial_users_pages
 from app.db.models import Order, ShopStaffAction, TrialClaim, UserService
-from app.services.trial_claims import trial_shop_key
+from app.services.trial_quota import trial_shop_key
 from app.services.trial_user_actions import reset_trials
 from tests.trial_users_support import NOW, TrialUsersTestCase, shop_staff
 
@@ -59,8 +59,11 @@ class RetrialCase(TrialUsersTestCase):
         return found
 
     async def claims_in(self, shop_id: int) -> set[int]:
+        """Whose trial of this shop is still used up."""
         async with self.Session() as session:
-            rows = await session.scalars(select(TrialClaim.user_id).where(TrialClaim.shop_key == trial_shop_key(shop_id)))
+            rows = await session.scalars(select(TrialClaim.user_id).where(
+                TrialClaim.shop_key == trial_shop_key(shop_id), TrialClaim.used_count > 0, TrialClaim.last_claimed_at.is_not(None)
+            ))
             return {int(uid) for uid in rows}
 
     async def reset(self, staff: dict, names: list[str]):

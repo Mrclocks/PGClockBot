@@ -11,10 +11,11 @@ import httpx
 from fastapi import FastAPI
 from sqlalchemy import func, select
 
-from app.api.trial_reset_pages import register_trial_reset_pages
+from app.api.trial_reset_pages import register_trial_reset_pages, retrial_row
 from app.db.models import BotUser, Order, ShopStaffAction, TrialClaim, UserService
-from app.services.trial_claims import trial_shop_key
+from app.services.trial_quota import trial_shop_key
 from app.services.trial_reset import parse_confirmed, parse_group, reset_trial_group, retrial_group_counts
+from app.services.users import set_setting
 from tests.trial_users_support import NOW, OWNER, TrialUsersTestCase, shop_staff
 
 ENDED = NOW - timedelta(days=3)
@@ -33,6 +34,8 @@ class TrialResetCase(TrialUsersTestCase):
             self.ids = {name: (await self._user(session, 700 + n)).id for n, name in enumerate(CUSTOMERS)}
             await self._trials(session)
             await session.commit()
+            # The shop gives trials to its customers too, so its buyers can be reset.
+            await set_setting(session, "trial_for_service_owners", "1", reseller_id=self.shop_a.id)
 
     async def _service(self, session, name: str, *, running: bool, synced: bool = True) -> UserService:
         service = UserService(
@@ -66,9 +69,12 @@ class TrialResetCase(TrialUsersTestCase):
         session.add(TrialClaim(user_id=self.ids["ended"], shop_key=trial_shop_key(self.shop_b.id)))
 
     async def claims_in(self, shop_id: int) -> set[str]:
+        """Whose trial of this shop is still used up."""
         names = {uid: name for name, uid in self.ids.items()}
         async with self.Session() as session:
-            rows = await session.scalars(select(TrialClaim.user_id).where(TrialClaim.shop_key == trial_shop_key(shop_id)))
+            rows = await session.scalars(select(TrialClaim.user_id).where(
+                TrialClaim.shop_key == trial_shop_key(shop_id), TrialClaim.used_count > 0, TrialClaim.last_claimed_at.is_not(None)
+            ))
             return {names[int(uid)] for uid in rows}
 
     async def reset(self, group: str, confirmed: int, *, staff: dict | None = None) -> int:
@@ -94,6 +100,15 @@ class TrialResetServiceTests(TrialResetCase):
             await self.claims_in(self.shop_a.id), {"buyer", "active", "blocked_buyer", "unsynced", "second_round"}
         )
         self.assertEqual(await self.claims_in(self.shop_b.id), {"other_shop", "ended"})
+
+    async def test_buyers_are_left_out_and_explained_while_the_trial_is_closed_to_them(self) -> None:
+        async with self.Session() as session:
+            await set_setting(session, "trial_for_service_owners", "0", reseller_id=self.shop_a.id)
+            counts = {c.key: c for c in await retrial_group_counts(session, shop_id=self.shop_a.id)}
+        self.assertEqual([(key, c.ready, c.is_closed) for key, c in counts.items()],
+                         [("all", 2, False), ("buyers", 0, True), ("non_buyers", 2, False)])
+        self.assertIn("بسته است", retrial_row(counts["buyers"]).summary)
+        self.assertEqual(await self.reset("buyers", 5), 0)
 
     async def test_buyers_reset_skips_a_blocked_buyer(self) -> None:
         self.assertEqual(await self.reset("buyers", 5), 1)

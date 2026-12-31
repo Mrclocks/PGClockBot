@@ -11,14 +11,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 
 import httpx
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot import import_prompt, menu_nav, screen_replay
 from app.bot import reply_keyboards as rk
 from app.bot.handlers import admin_plans, home_trial, start, trial_menu
-from app.db.models import BotUser, Plan, TrialClaim, UserService
+from app.db.models import BotUser, Order, Plan, TrialClaim, UserService
 from app.services import trial_offer as offer
-from app.services.trial_claims import TRIAL_SERVICE_OWNERS_KEY
+from app.services.trial_quota import TRIAL_SERVICE_OWNERS_KEY
 from app.services.users import (
     DEFAULT_SETTINGS,
     get_all_settings,
@@ -157,6 +158,8 @@ class TrialCase(ImportCase):
                 Plan(id=901, name="تست فروشگاه", is_trial=True, is_active=True, price=0, duration_days=1,
                      owner_reseller_id=SHOP),
             ])
+            # User 1 is a new customer here: the fixture's purchase moves to user 8.
+            await session.execute(update(Order).where(Order.user_id == 1).values(user_id=8))
             await session.commit()
 
     async def _claim(self, user_id: int = 1, shop_key: str = "platform") -> None:
