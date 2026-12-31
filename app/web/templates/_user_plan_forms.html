@@ -137,7 +137,7 @@
 <div id="panel-user-trial" class="plan-panel" hidden>
   <form method="post" action="/plans/trial" class="form-stack ds-body" id="trial-plan-form" data-ds-form>
     {% call ds_sec('', sid='utp-sec-basic', extra_class='ds-lines') %}
-      <div class="ds-rows">{{ ds_switch('trial_enabled', 'پلن تست', 'هر کاربر فقط یک بار می‌گیرد.', checked=trial_on, id='trial-enabled') }}</div>
+      <div class="ds-rows">{{ ds_switch('trial_enabled', 'پلن تست', 'تعداد و فاصلهٔ تست هر نفر در «تنظیمات › اکانت تست» است.', checked=trial_on, id='trial-enabled') }}</div>
       <label class="form-field"><span class="ds-label-text">نام <span class="ds-req" aria-hidden="true">*</span></span>
         <input name="name" value="{{ trial.name if trial else 'تست رایگان' }}" required data-ds-label="نام" />
       </label>
