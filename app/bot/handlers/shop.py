@@ -2290,7 +2290,7 @@ async def pay_card_cb(
     amount = format_toman(order.amount, get_settings().currency)
     append = f"\n\n(پرداخت #{payment.id})"
     auto_hint_raw: str | None = None
-    if payment.verifier_destination is None and on(ui.get("pay_card_auto_enabled")):
+    if on(ui.get("pay_card_auto_enabled")) and getattr(payment, "verifier_destination", None) is None:
         from app.services.payment_settlement import create_card_auto_awaiting
 
         await create_card_auto_awaiting(session, payment)
