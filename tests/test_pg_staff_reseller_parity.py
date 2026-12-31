@@ -90,7 +90,7 @@ class WiringTests(unittest.TestCase):
         self.assertRegex(board, r'data-state="warn"(?s:.)*محدود')
         self.assertIn("&lt;shop&gt;", board)
         self.assertEqual(board.count('role="meter"'), 2)
-        for text in ("۸۰٪", "مانده <bdi>۲", "<b>۰ گیگ</b>", "حداقل حجم کاربر</span><b>۱ گیگ"):
+        for text in ("۸۰٪", "۸ از ۱۰", "۰ از ۱۰ گیگ", "مانده <bdi>۲", "<b>۰ گیگ</b>", "حداقل حجم کاربر</span><b>۱ گیگ"):
             self.assertIn(text, board)
         self.assertNotIn("بایت", board)
 
