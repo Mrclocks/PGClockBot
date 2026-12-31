@@ -89,7 +89,7 @@
           {% elif r.is_changed %}
           <form method="post" action="/receipt-reasons/{{ r.ref }}/remove" data-confirm="دلیل «{{ r.title }}» به تنظیم پیش‌فرض برگردد؟ تغییرهای شما پاک می‌شود." data-confirm-title="برگشت به پیش‌فرض" data-confirm-label="برگردد">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('refresh', 'btn-ico') }}برگشت به پیش‌فرض</button>
+            <button class="btn btn-ghost btn-sm" type="submit">{{ btn_icon('restore', 'btn-ico') }}برگشت به پیش‌فرض</button>
           </form>
           {% endif %}
           {% endcall %}

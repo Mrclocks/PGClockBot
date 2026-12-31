@@ -272,10 +272,10 @@
   --sheet-bg: #1f2027;
   --sheet-bar: #1f2027;
   /* The head of a window: its own colour, thin enough to show what scrolls under it and still more covering than the
-     glass, so the title is read first. Its foot catches a hair of light, or white cards under it would hide it. */
+     glass, so the title is read first. Its foot is the one line every row and card is parted by. */
   --sheet-head-glass: color-mix(in srgb, var(--sheet-bar) 60%, transparent);
   --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
-  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.16);
+  --sheet-head-foot: inset 0 -1px 0 var(--border);
   --sheet-box: #2a2b34;
   --sheet-field: rgb(176 180 220 / 0.11);
   --sheet-fill: #393a45;
@@ -2152,21 +2152,25 @@ html[dir="rtl"] .ui-switch input:checked:active + .ui-switch-track::after {
 }
 /* A button that is off is grey with grey words, whatever its colour: still readable, plainly not for tapping. */
 button:disabled { opacity: var(--off-part); cursor: not-allowed; }
-.btn:disabled, .btn[aria-disabled="true"] { --btn-fg: var(--muted-fg); background: var(--fill); color: var(--muted-fg); opacity: var(--off-part); cursor: not-allowed; }
+/* A button that is off is grey whatever it does: a red one that still looks red reads as ready. */
+.btn.btn:disabled, .btn.btn[aria-disabled="true"] { --btn-fg: var(--muted-fg); background: var(--fill); color: var(--muted-fg); opacity: var(--off-part); cursor: not-allowed; }
 /* Neutral: a plain fill, the text in the page colour. */
 .btn-ghost,
 a.btn.btn-ghost {
-  color: var(--foreground) !important;
+  --btn-fg: var(--foreground);
+  color: var(--btn-fg) !important;
   border: 0;
   background: var(--fill);
   font-weight: var(--btn-fw);
 }
-/* Reject, delete, let go, block: a red body with red text; the last step of a delete is solid (.ds-dialog). */
+/* Reject, delete, let go, block: a red body with red text; the last step of a delete is solid (.ds-dialog). The body is
+   mixed with the colour of a card, so it is the same red on a page, in a card and in a window. */
 .btn-danger,
 a.btn.btn-danger {
-  color: var(--destructive-fg) !important;
+  --btn-fg: var(--destructive-fg);
+  color: var(--btn-fg) !important;
   border: 0;
-  background: color-mix(in srgb, var(--destructive) 16%, transparent);
+  background: color-mix(in srgb, var(--destructive) 16%, var(--bg-card));
   font-weight: var(--btn-fw);
 }
 .btn-warn {
@@ -2179,7 +2183,7 @@ a.btn.btn-danger {
   .btn-ghost:hover,
   a.btn.btn-ghost:hover { background: var(--fill-strong); }
   .btn-danger:hover,
-  a.btn.btn-danger:hover { background: color-mix(in srgb, var(--destructive) 22%, transparent); }
+  a.btn.btn-danger:hover { background: color-mix(in srgb, var(--destructive) 22%, var(--bg-card)); }
 }
 
 .icon-btn {
@@ -2328,6 +2332,8 @@ a.btn.btn-danger {
 }
 /* iOS paints a button that states no colour in its own blue. */
 .page-more-btn { display: none; color: var(--foreground); }
+/* «⋯» is for two actions or more: the only one stands in the header itself (panel-nav-modes.css). */
+.page-head .page-more:has(> :only-child) + .page-more-btn.page-more-btn { display: none; }
 /* Beside an open card the header keeps its main button, and the rest are behind «⋯» as on a phone. */
 .page-head .page-head-actions.is-short > .page-more-btn {
   display: grid; place-items: center; flex: 0 0 auto; width: var(--dock-h); padding: 0; border-radius: 50%; color: var(--foreground);
@@ -5911,7 +5917,6 @@ html[data-theme="light"] {
   --sheet-bg: #e9eaf1;
   --sheet-bar: #e9eaf1;
   --sheet-head-blur: blur(14px) saturate(1.8);
-  --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.9), 0 0.5px 0 rgb(0 0 0 / 0.08);
   --sheet-box: #ffffff;
   --sheet-field: rgb(78 82 140 / 0.13);
   --sheet-fill: rgb(78 82 140 / 0.16);
@@ -7466,8 +7471,8 @@ html[data-theme="light"] .sales-delta.down { color: var(--danger-text); }
 .fin-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--section-gap); }
 .fin-charts > .card { margin-bottom: 0; }
 .sc-svg { position: absolute; inset: 0; overflow: visible; }
-/* One day is brand: today, or the day under the pointer. */
-.sc-bar { fill: color-mix(in srgb, var(--tile-blue) 42%, var(--bg-card)); transition: fill var(--motion-fast) var(--ease-standard); }
+/* The bars of «خانه»: grey, and one day is brand: today, or the day under the pointer. */
+.sc-bar { fill: var(--fill); transition: fill var(--motion-fast) var(--ease-standard); }
 .sc-bar.is-shown { fill: var(--brand); }
 .sc-grid {
   position: absolute;

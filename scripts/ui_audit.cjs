@@ -7,7 +7,7 @@
      HEIGHT / ROW control heights · GAP / PAD / OUTSIDE cards · RADIUS · FONT · PAIR fields side by side · NAME a field's name too close to its box
      FOLD a closed section of another height · ALONE a lone button short of its line on a phone
      OPENED the box under a choice · MIDDLE a name off the middle of its row · NOTE a settings row that says nothing
-     MENU a single action behind «⋯» · INK a button without a colour of its own
+     MENU a single action behind «⋯» · DOUBLE two lines at one edge · OFF a coloured button that is off · INK a button without a colour of its own
      CONTRAST text under 4.5, in light and dark · WINDOW a control that opened nothing
      JUMP a page that moved while it was loading
    Usage: node scripts/ui_audit.cjs --base http://127.0.0.1:9000 --user admin --pass '...'

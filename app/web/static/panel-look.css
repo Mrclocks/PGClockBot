@@ -169,6 +169,8 @@
 .search-bar > .search-submit { order: -1; z-index: 1; width: var(--btn-h); margin-inline-end: calc(-1 * var(--btn-h) - var(--space-1)); border: 0; background: none; box-shadow: none; color: var(--muted-fg); }
 .search-bar > .color-tag-select-wrap { flex: 0 1 auto; margin: 0; }
 .search-bar > .color-tag-select-wrap .ui-select-toggle { background: var(--bg-card); }
+/* Inside a card a search is one of its fields, or it would be white on white. */
+.card:not(.card-flush) .search-bar :is(.search-bar-field input, .ui-select-toggle) { background: var(--control-bg); }
 
 .table-select-all-text { display: none; }
 

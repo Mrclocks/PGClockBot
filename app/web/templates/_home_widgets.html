@@ -128,7 +128,7 @@
     {%- endfor %}
   </div>
   <div class="ui-modal-sticky-save ds-foot"><div class="ds-foot-btns">
-    <button type="button" class="btn btn-ghost" data-shortcut-default>{{ icon('refresh', 'btn-ico') }}پیش‌فرض</button>
+    <button type="button" class="btn btn-ghost" data-shortcut-default>{{ icon('restore', 'btn-ico') }}پیش‌فرض</button>
   </div></div>
 </form>
 {% endcall %}
@@ -138,7 +138,7 @@
 
 {# tiles: list of {name, detail, state (ok|warn|err|neutral), icon, href?, id?}; a tile without href is not a link. #}
 {# Status tile names in the shared icon set; an unknown one falls back to the bell. #}
-{% set TILE_ICONS = {'pg': 'nodes', 'nodes': 'server', 'delivery': 'cart', 'users': 'user'} %}
+{% set TILE_ICONS = {'delivery': 'cart', 'users': 'user'} %}
 {% macro status_tiles(tiles, label='وضعیت اتصال', pending=false) -%}
 <div class="ds status-box"><div class="hub-list" role="list" aria-label="{{ label }}">
   {%- for t in tiles %}

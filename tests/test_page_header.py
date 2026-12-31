@@ -139,9 +139,7 @@ class SingleOptionTests(unittest.TestCase):
     def test_a_menu_is_left_out_when_the_viewer_or_the_page_leaves_it_one_option(self) -> None:
         from tests.test_marketing_nav import OWNER, _page
 
-        shop = {"page_path": "/shop-broadcast", "is_platform": False}
         for page, path, few, many in (
-            ("broadcast.html", "/shop-broadcast", shop, {**shop, "channels_page": "/shop-channels"}),
             ("channels.html", "/channels", {"channels": [], "active_channels": []}, {"channels": [], "active_channels": [{"id": 1, "title": "کانال"}]}),
         ):
             with self.subTest(page=page):
@@ -150,6 +148,15 @@ class SingleOptionTests(unittest.TestCase):
                 self.assertIn('class="ds page-links"', alone)
                 self.assertIn('id="page-more"', menu)
                 self.assertNotIn('class="ds page-links"', menu)
+
+    def test_the_templates_of_a_group_message_open_from_its_header_even_when_they_stand_alone(self) -> None:
+        from tests.test_marketing_nav import OWNER, _page
+
+        page = _page("broadcast.html", "/shop-broadcast", OWNER, page_path="/shop-broadcast", is_platform=False)
+        menu = page.split('id="page-more"', 1)[1].split('class="page-more-btn"', 1)[0]
+        self.assertEqual(menu.count('data-modal-open="modal-msg-presets"'), 1)
+        self.assertEqual(len(re.findall(r'class="btn\b', menu)), 1)
+        self.assertNotIn('class="ds page-links"', page)
 
     def test_a_single_way_on_from_a_list_is_a_row_above_it(self) -> None:
         from tests.test_marketing_nav import OWNER, _page

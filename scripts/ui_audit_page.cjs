@@ -49,7 +49,8 @@ function measureLayout() {
     }
     if (ownText(el)) {
       const size = parseFloat(style.fontSize);
-      if (!FONTS.some((font) => Math.abs(font - size) < 0.1)) add('FONT', `${size}px`, el);
+      // Words of size 0 are the name of a circle, for a screen reader only.
+      if (size > 0 && !FONTS.some((font) => Math.abs(font - size) < 0.1)) add('FONT', `${size}px`, el);
     }
     const radius = parseFloat(style.borderTopLeftRadius), short = Math.min(box.width, box.height);
     const painted = !/rgba\(0, 0, 0, 0\)|transparent/.test(style.backgroundColor) || parseFloat(style.borderTopWidth) > 0;
@@ -200,9 +201,9 @@ function measureLayout() {
     if (room < FIELD_NAME_GAP) add('NAME', `${room.toFixed(0)}px above its box`, field);
   }
 
-  // «⋯» is for two actions or more: a single one has a place of its own on the page. Only a dangerous one may hide alone.
+  // «⋯» is for two actions or more: a single one is a circle in the header itself.
   const menu = [...document.querySelectorAll(':is([data-page-more-rows], [data-page-more-danger]) .btn:not(.page-settings-row)')].filter(shown);
-  if (menu.length === 1 && !menu[0].matches('.btn-danger')) add('MENU', 'the only action behind «⋯»:', menu[0]);
+  if (menu.length === 1) add('MENU', 'the only action behind «⋯»:', menu[0]);
 
   // A button that states no colour is black here and Safari's own blue on an iPhone. A rule in a layer loses to every
   // rule of the page and wins only over the browser's own colour, so what wears it has no colour of its own.
@@ -240,7 +241,7 @@ function measureContrast() {
   const thin = (colour, part) => [colour[0], colour[1], colour[2], colour[3] * part];
   const named = (el) => `${el.tagName.toLowerCase()}.${String(el.className.baseVal ?? el.className).split(' ').slice(0, 3).join('.')}`;
   const dark = document.documentElement.dataset.theme === 'dark';
-  const LINE_STEP = dark ? 1.2 : 1.35, BODY_STEP = dark ? 1.15 : 1.2, OFF_WORDS = 3;
+  const LINE_STEP = dark ? 1.2 : 1.35, BODY_STEP = dark ? 1.15 : 1.2, OFF_WORDS = 3, OFF_HUE = 60;
   // The colours were just switched: land every colour change now instead of measuring half way.
   document.getAnimations().forEach((move) => { if (move.effect && move.effect.getComputedTiming().endTime < 5000) move.finish(); });
   const open = [...document.querySelectorAll('.ui-modal.open')].pop();
@@ -250,6 +251,8 @@ function measureContrast() {
     if (el.closest('svg, .sr-only, [data-audit-skip]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const off = el.closest(':disabled, [aria-disabled="true"], .is-disabled'), part = off ? see(off) : 1;
     const ground = off ? behind(off.parentElement) : null, base = off ? over(thin(behind(el), part), ground) : behind(el);
+    const own = rgba(getComputedStyle(el).color).slice(0, 3);
+    if (off && off.matches('button, .btn') && Math.max(...own) - Math.min(...own) > OFF_HUE) found.set(`off ${named(el)}`, { rule: 'OFF', text: `still coloured though it is off: ${named(el)}` });
     const ink = over(thin(rgba(getComputedStyle(el).color), part), off && part < 1 ? base : behind(el)), ratio = ratioOf(ink, base);
     if (ratio >= (off ? OFF_WORDS : 4.5) - 0.05) continue;
     found.set(named(el), { rule: 'CONTRAST', text: `${ratio.toFixed(1)} ${off ? 'off ' : ''}${named(el)} «${el.textContent.trim().replace(/\s+/g, ' ').slice(0, 24)}»` });
@@ -262,11 +265,13 @@ function measureContrast() {
     // A button inside a field stands on the field, and a field drawn by its own wrapper has no body to measure.
     const field = getComputedStyle(el).position === 'absolute' && el.parentElement.querySelector(':scope > input, :scope > textarea');
     const base = behind(field && field !== el ? field : el.parentElement);
-    if (el.parentElement.matches('.search-bar-field')) return;
     const ratio = ratioOf(over(thin(body, see(el)), base), base);
     if (ratio < BODY_STEP - 0.005) found.set(`body ${named(el)}`, { rule: 'FAINT', text: `${ratio.toFixed(2)} body of ${named(el)} on ${named(el.parentElement)}` });
   };
-  const CONTROL = 'button, .btn, input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color]), textarea, .ui-switch-track';
+  const CONTROL = 'button, .btn, input:not([type=hidden], [type=checkbox], [type=radio], [type=file], [type=range], [type=color]), textarea, .ui-switch-track, .ui-switch-chip, .ds-tag';
+  // A hair of a shadow straight above or below an edge is a line: one is a separator, a second or a white one is a mistake.
+  const edges = (shadow) => shadow.split(/,(?![^(]*\))/).map((one) => ({ ink: (one.match(/rgba?\([^)]*\)/) || [''])[0], at: (one.match(/-?[\d.]+px/g) || []).map(parseFloat) }))
+    .filter(({ ink, at }) => ink && rgba(ink)[3] && at[0] === 0 && at[1] && Math.abs(at[1]) <= 1 && at[2] <= 1);
   for (const el of (open || document.body).querySelectorAll('*')) {
     if (el.closest('svg, .sr-only, [data-audit-skip]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const box = el.getBoundingClientRect();
@@ -274,6 +279,8 @@ function measureContrast() {
     for (const pseudo of [null, '::before', '::after']) {
       const style = getComputedStyle(el, pseudo);
       if (pseudo && (style.content === 'none' || style.content === 'normal')) continue;
+      const hairs = edges(style.boxShadow);
+      if (hairs.length > 1 || hairs.some(({ ink }) => rgba(ink).slice(0, 3).every((part) => part === 255))) found.set(`double ${named(el)}`, { rule: 'DOUBLE', text: `a second line at the edge of ${named(el)}` });
       const size = pseudo ? parseFloat(style.height) : box.height, fill = rgba(style.backgroundColor);
       if (size > 0 && size <= 2 && fill[3] && parseFloat(style.width) > 40) step('line', pseudo ? el : el.parentElement, fill, LINE_STEP);
       for (const side of ['Top', 'Bottom']) {

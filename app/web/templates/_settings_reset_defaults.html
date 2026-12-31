@@ -1,5 +1,5 @@
 {% from "_icons.html" import icon %}
-{# «برگشت همه به پیش‌فرض» of one settings page: a row of «⋯» in its header. Expects reset_action and reset_question, the
+{# «برگشت همه به پیش‌فرض» of one settings page: the only action of its header, a circle on a phone. Expects reset_action and reset_question, the
    question that names what is lost (setting_defaults.py); nothing is drawn on a page without one. #}
 {% if reset_question %}
 <form method="post" action="{{ reset_action }}"
@@ -7,6 +7,6 @@
       data-confirm-title="برگشت همه به پیش‌فرض" data-confirm-danger="1" data-confirm-label="برگشت به پیش‌فرض">
   {% if csrf_token %}<input type="hidden" name="csrf_token" value="{{ csrf_token }}">{% endif %}
   <input type="hidden" name="reset_defaults" value="1">
-  <button class="btn btn-danger" type="submit">{{ icon('refresh', 'more-ico') }}برگشت همه به پیش‌فرض</button>
+  <button class="btn btn-danger" type="submit">{{ icon('restore', 'more-ico') }}برگشت همه به پیش‌فرض</button>
 </form>
 {% endif %}

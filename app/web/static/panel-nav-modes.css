@@ -335,13 +335,20 @@
     /* Three circles leave the title no room for its picture. */
     .page-head[data-page-head="capsule"]:has(> .page-head-actions > .page-more-btn):has(> .page-head-actions > .page-settings):has(> .page-head-actions > .btn:not(.page-settings)) .page-title-ico { display: none; }
     /* The other actions wait in the «⋯» window (page-head.js moves them there). */
-    .page-head[data-page-head="capsule"] .page-more { display: none; }
+    .page-head[data-page-head="capsule"] .page-more:not(:has(> :only-child)) { display: none; }
+    /* An action that is alone is a circle of its own; its words are for a screen reader. */
+    .page-head[data-page-head="capsule"] > .page-head-actions > .page-more :is(.btn, form > .btn) {
+      display: flex; align-items: center; justify-content: center; gap: 0; width: var(--dock-h); min-width: 0; padding: 0; border-radius: 50%; font-size: 0;
+    }
+    .page-head[data-page-head="capsule"] > .page-head-actions > .page-more .more-ico { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .page-head[data-page-head="capsule"] > .page-head-actions > .page-more .btn > svg { width: var(--ico-md); height: var(--ico-md); }
   }
   @media (max-width: 359px) and (min-height: 501px) {
     .page-head[data-page-head="capsule"] { gap: var(--space-0); }
     .page-head[data-page-head="capsule"] > .page-head-actions { gap: var(--space-0); }
     .page-head[data-page-head="capsule"] > .page-head-actions > :is(.btn, .page-more-btn),
-    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions) > .btn { width: var(--btn-h); height: var(--btn-h); }
+    .page-head[data-page-head="capsule"] > .page-head-actions > :is(form, .row-actions) > .btn,
+    .page-head[data-page-head="capsule"] > .page-head-actions > .page-more :is(.btn, form > .btn) { width: var(--btn-h); height: var(--btn-h); }
     .page-head[data-page-head="capsule"] .page-title-ico { display: none; }
     .page-head[data-page-head="capsule"] .page-title { padding-inline: var(--space-1_5); }
     .page-head--detail[data-page-head="capsule"] .page-title { padding-inline-start: 0; }

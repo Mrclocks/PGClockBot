@@ -69,6 +69,7 @@
 {%- elif key == 'github' -%}<path fill="currentColor" stroke="none" d="M12 2C6.48 2 2 6.58 2 12.26c0 4.52 2.87 8.35 6.84 9.71.5.1.68-.22.68-.48 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.31.1-2.73 0 0 .84-.27 2.75 1.05A9.36 9.36 0 0 1 12 6.84c.85.004 1.71.12 2.51.35 1.9-1.32 2.74-1.05 2.74-1.05.55 1.42.2 2.47.1 2.73.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.8-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.48A10.01 10.01 0 0 0 22 12.26C22 6.58 17.52 2 12 2z"/>
 {%- elif key == 'lock' -%}<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><path d="M12 14.5v1.5"/>
 {%- elif key == 'external' -%}<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>
+{%- elif key == 'restore' -%}<path d="M4 4.5V9h4.5"/><path d="M4.6 9A8 8 0 1 1 4 13.5"/>
 {%- elif key == 'refresh' -%}<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 20v-4h-4"/>
 {%- elif key == 'download' -%}<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>
 {%- elif key == 'phone' -%}<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>
@@ -150,7 +151,7 @@
    bulk action). The first word found wins; ``fallback`` draws when the label names none. #}
 {% set LABEL_ICONS = [
   ('رفع مسدودی', 'unlock'), ('تغییر لینک', 'key'), ('ریست', 'refresh'), ('مجدد', 'refresh'), ('دوباره', 'refresh'),
-  ('همگام', 'refresh'), ('برگرداندن', 'refresh'), ('تغییر وضعیت', 'power'), ('پیام', 'message'), ('اجرای', 'play'),
+  ('همگام', 'refresh'), ('برگرداندن', 'restore'), ('تغییر وضعیت', 'power'), ('پیام', 'message'), ('اجرای', 'play'),
   ('ادامه', 'play'), ('دادن دسترسی', 'key'),
   ('حذف', 'trash'), ('ذخیره', 'save'), ('ارسال', 'send'), ('کپی', 'copy'),
   ('تمدید', 'refresh'), ('افزودن', 'plus'), ('ساخت', 'plus'), ('جدید', 'plus'), ('ویرایش', 'edit'),
@@ -174,7 +175,7 @@
   'shop': 'violet', 'home': 'orange', 'receipt': 'orange', 'applications': 'orange', 'pulse': 'orange', 'trial': 'orange',
   'time': 'orange', 'plan-edit': 'orange', 'warn': 'orange', 'reseller': 'orange', 'reseller-edit': 'orange', 'key': 'orange',
   'coins': 'green', 'card': 'green', 'cart': 'green', 'wallet': 'green', 'payg': 'green', 'money': 'green',
-  'check': 'green', 'check-circle': 'green', 'refresh': 'green', 'phone': 'green', 'traffic': 'green', 'sales': 'green',
+  'check': 'green', 'check-circle': 'green', 'refresh': 'green', 'restore': 'green', 'phone': 'green', 'traffic': 'green', 'sales': 'green',
   'lock': 'green', 'help': 'green', 'qr': 'green',
   'megaphone': 'red', 'inbox': 'red', 'alert': 'red', 'gift': 'red', 'trash': 'red', 'shield-alert': 'red', 'logout': 'red',
   'plans': 'violet', 'palette': 'violet', 'spark': 'violet', 'template': 'violet', 'connection': 'violet', 'group': 'violet',

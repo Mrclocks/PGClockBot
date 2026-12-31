@@ -105,6 +105,28 @@ class UiAuditMeasureTests(unittest.TestCase):
                 self.assertEqual([found["rule"] for found in self._found(plant % pale, "measureContrast")], ["FAINT"])
                 self.assertEqual(self._found(plant % clear, "measureContrast"), [])
 
+    def test_a_choice_and_a_search_field_that_melt_into_a_white_card_are_reported(self) -> None:
+        for thing in ('<label class=\\"ui-switch-chip\\" style=\\"background:%s\\">vless</label>',
+                      '<label class=\\"search-bar-field\\"><input style=\\"background:%s;height:46px;border:0\\"></label>'):
+            plant = 'note.insertAdjacentHTML("afterend", "' + thing + '")'
+            with self.subTest(thing=thing[:35]):
+                self.assertEqual([found["rule"] for found in self._found(plant % "#fafafb", "measureContrast")], ["FAINT"])
+                self.assertEqual(self._found(plant % "#dcdde8", "measureContrast"), [])
+
+    def test_a_red_button_that_is_off_and_still_red_is_reported(self) -> None:
+        plant = ("note.insertAdjacentHTML('afterend', '<button class=\"btn btn-danger\" %s style=\"background:#dcdde8;color:%s\">حذف</button>')")
+        self.assertIn("OFF", {found["rule"] for found in self._found(plant % ("disabled", "#a30f20"), "measureContrast")})
+        self.assertEqual(self._found(plant % ("disabled", "#545564"), "measureContrast"), [])
+        self.assertEqual(self._found(plant % ("", "#a30f20"), "measureContrast"), [])
+
+    def test_a_second_line_or_a_white_one_at_an_edge_is_reported(self) -> None:
+        plant = "note.style.boxShadow = '%s'"
+        for shadow, rules in (("inset 0 -1px 0 rgb(200, 200, 210)", []), ("inset 0 -1px 0 rgba(255, 255, 255, 0.9)", ["DOUBLE"]),
+                              ("inset 0 -1px 0 rgb(200, 200, 210), 0 1px 0 rgb(180, 180, 190)", ["DOUBLE"]),
+                              ("inset 1px 1px 0.5px -0.5px rgb(255, 255, 255), 0 4px 20px rgb(0, 0, 0)", [])):
+            with self.subTest(shadow=shadow):
+                self.assertEqual([found["rule"] for found in self._found(plant % shadow, "measureContrast")], rules)
+
     def test_the_button_at_the_foot_of_a_box_is_measured_as_a_button_not_as_a_row(self) -> None:
         box = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\"><form class=\"%s\"><button class=\"btn\" style=\"height:%dpx\">تمدید</button></form></div>')"
         self.assertNotIn("HEIGHT", {found["rule"] for found in self._found(box % ("card-row-act", 46))})
@@ -123,14 +145,14 @@ class UiAuditMeasureTests(unittest.TestCase):
         self.assertEqual([found["rule"] for found in self._found(window % 0)], ["HEAD"])
         self.assertEqual(self._found(window % 16), [])
 
-    def test_a_menu_with_one_action_is_reported_unless_the_action_is_dangerous(self) -> None:
+    def test_a_menu_with_one_action_is_reported_whatever_the_action_does(self) -> None:
         menu = "note.insertAdjacentHTML('afterend', '<div class=\"card-rows\" data-page-more-rows>%s</div>')"
         rows = {name: f'<button class=\\"btn{cls}\\" style=\\"height:48px\\">گزینه</button>'.replace('\\\\"', '"')
                 for name, cls in (("plain", ""), ("danger", " btn-danger"), ("settings", " page-settings-row"))}
         rules = {name: "MENU" in {found["rule"] for found in self._found(menu % body)} for name, body in (
             ("one", rows["plain"]), ("two", rows["plain"] * 2), ("danger", rows["danger"]),
             ("one and the settings", rows["plain"] + rows["settings"]))}
-        self.assertEqual(rules, {"one": True, "two": False, "danger": False, "one and the settings": True})
+        self.assertEqual(rules, {"one": True, "two": False, "danger": True, "one and the settings": True})
 
     def _moved(self, late: str) -> list[dict[str, str]]:
         page = self.browser.new_page(viewport={"width": 390, "height": 844})
