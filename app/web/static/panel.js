@@ -1258,6 +1258,7 @@ function readCsrfToken() {
         if (main) main.scrollTop = modalMainScrollTop;
       }
       modalScrollLockDepth += 1;
+      if (window.phoneWindows) window.phoneWindows.opened();
     }
 
     function unlockPageScroll(){
@@ -1269,11 +1270,11 @@ function readCsrfToken() {
         return;
       }
       document.body.classList.remove('modal-open');
-      /* Desktop restores .main's scrollTop because body.modal-open froze it with
-         overflow:hidden. The document scroll is never locked, so it needs no
-         restore — see invariant A in panel.css. */
+      /* Desktop restores .main's scrollTop because body.modal-open froze it with overflow:hidden. The document of a
+         phone is never locked (invariant A in panel.css), but its keyboard moves it: phone-windows.js puts it back. */
       const main = document.querySelector('.main');
       if (main) main.scrollTop = modalMainScrollTop;
+      if (window.phoneWindows) window.phoneWindows.closed();
     }
 
     function restoreModalHome(el){

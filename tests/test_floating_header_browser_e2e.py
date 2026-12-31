@@ -30,6 +30,8 @@ GAP = 8
 GLASS_ALPHA = (0.18, 0.45)
 # Text on the glass keeps this contrast, whatever colour slides under it.
 READABLE = 7
+# Nothing dims the page under the bar, and its glass is fixed: the most vivid thing that can pass under it leaves this.
+READABLE_ON_BLUE = 6
 LONG_BRAND = "فروشگاه اینترنت پرسرعت آسمان آبی و سرویس‌های ویژه"
 
 # The markup page_header() renders for a primary action and «⋯» (macros.html), added to the settings header.
@@ -359,7 +361,7 @@ class FloatingHeaderTests(unittest.TestCase):
             return page.evaluate(READS, [shot, ".bottom-dock-bar"])
 
         for theme in ("dark", "light"):
-            self.assertGreaterEqual(self._run(probe, theme=theme), READABLE, theme)
+            self.assertGreaterEqual(self._run(probe, theme=theme), READABLE_ON_BLUE, theme)
 
     def test_reduced_transparency_makes_the_shared_glass_solid(self) -> None:
         def probe(page):

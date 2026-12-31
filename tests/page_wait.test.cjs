@@ -124,6 +124,24 @@ test('a sent form keeps its page in sight at first', { skip: !chromium }, () => 
   assert.equal(await isHidden(page), false);
 }));
 
+test('where a leaving page draws nothing more, the grey places come with the tap', () => {
+  const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.3 Mobile/15E148 Safari/604.1';
+  const chrome = 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+  assert.equal(wait.isWebKit(iPhone), true);
+  assert.equal(wait.isWebKit(iPhone.replace('Version/27.3', 'CriOS/140.0')), true, 'every browser of an iPhone');
+  assert.equal(wait.isWebKit(chrome), false);
+  assert.equal(wait.waitBefore(true, undefined), 0, 'a page nobody opened yet');
+  assert.equal(wait.waitBefore(true, 400), 0);
+  assert.equal(wait.waitBefore(true, 60), wait.SHOW_AFTER_MS, 'it was here at once the last time');
+  assert.equal(wait.waitBefore(false, 400), wait.SHOW_AFTER_MS);
+});
+
+test('the cover of a phone reaches past the screen and stays within the page', () => {
+  assert.deepEqual(wait.coverPlace(0, 800, 1000, 5000), { from: -400, height: 1600 });
+  assert.deepEqual(wait.coverPlace(0, 800, 0, 900), { from: 0, height: 900 });
+  assert.deepEqual(wait.coverPlace(200, 800, 0, 5000), { from: 200, height: 1000 });
+});
+
 test('a form that asks first does not start the wait before the answer', { skip: !chromium }, () => withPage(async (page) => {
   await page.evaluate(() => { window.panelConfirm = () => new Promise(() => {}); });
   await page.click('#ask', { noWaitAfter: true });

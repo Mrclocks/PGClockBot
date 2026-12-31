@@ -1,0 +1,80 @@
+/* How a window and its dim stand on a phone, so that Safari 26 keeps the page in sight behind its toolbar and the clock
+   (DESIGN_SYSTEM.md §4). Two facts of WebKit decide it: a fixed box as wide as the screen that touches or crosses its
+   edge colours the toolbar solid, and stays its colour after it left; and a fixed box is cut off at the toolbar, while a
+   part of the page is not. So the fixed box is one pixel and what is seen of it is an absolute child, and the dim is a
+   part of the page (phone-windows.js moves it with the scroll). */
+.page-dims { display: none; }
+@media (max-width: 900px) {
+  /* As tall as the page and no taller: a dim must not make the page longer. */
+  body:has(> .page-dims) { position: relative; }
+  .page-dims { position: absolute; inset: 0; display: block; overflow: clip; pointer-events: none; }
+  .page-dim {
+    position: absolute;
+    inset-inline: 0;
+    top: var(--dim-top, 0px);
+    height: var(--dim-h, 150lvh);
+    /* Right under the lowest window; the second one under a question that stands over a window. */
+    z-index: 3999;
+    background: var(--sheet-dim);
+    -webkit-backdrop-filter: var(--scrim-blur);
+    backdrop-filter: var(--scrim-blur);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity var(--motion-fast) var(--ease-in), visibility 0s linear var(--motion-fast);
+  }
+  .page-dim + .page-dim { z-index: 4590; }
+  html.asst-open .page-dim:first-child { z-index: 57; }
+  html:has(.ui-modal.open:not(.is-closing, [data-beside])) .page-dim:first-child,
+  html.asst-open .page-dim:first-child,
+  html:has(.ui-modal.open:not(.is-stack, [data-beside])):has(.ui-modal.open.is-stack:not(.is-closing)) .page-dim + .page-dim {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--motion-fast) var(--ease-out), visibility 0s;
+  }
+  /* What is seen beyond the page's own ends takes the colour of the dimmed page. */
+  html:has(> body > .page-dims) { transition: background-color var(--motion-fast) var(--ease-out); }
+  html:has(> body > .page-dims):is(.asst-open, :has(.ui-modal.open:not(.is-closing, [data-beside]))) { background: var(--sheet-ground); }
+  body.kbd-up.modal-open .page-dim, .asst-open body.kbd-up .page-dim { background: var(--sheet-ground); -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+  .ui-modal.ui-modal:not([data-beside]) {
+    --win-top: calc(var(--space-3) + var(--safe-top));
+    --win-side: var(--space-3);
+    --win-end: calc(var(--space-3) + var(--safe-bottom));
+    --win-w: 560px;
+    inset: auto auto 0 0;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+  }
+  /* Closes the window on a tap beside it; the dim is not its own. */
+  .ui-modal.ui-modal:not([data-beside]) > .ui-modal-backdrop {
+    inset: auto auto 0 0;
+    width: var(--view-w);
+    height: 100lvh;
+    background: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .ui-modal.ui-modal:not([data-beside]) > .ui-modal-panel.ui-modal-panel {
+    position: absolute;
+    inset: calc(1px - 100dvh + var(--win-top)) calc(1px - var(--view-w) + var(--win-side)) var(--win-end) var(--win-side);
+    width: auto;
+    max-width: var(--win-w);
+    height: fit-content;
+    margin: auto;
+  }
+  .ui-modal.ui-modal:has(> :is(.ui-modal-panel-lg, .ui-modal-panel-xl)) { --win-w: 720px; }
+  .ui-modal.ui-modal:has(> .ui-modal-panel-receipt) { --win-w: 520px; }
+  .ui-modal.ui-modal.ds-dialog { --win-w: 360px; }
+}
+@media (max-width: 640px) {
+  .ui-modal.ui-modal:not([data-beside]) { --win-top: calc(var(--space-2) + var(--safe-top)); --win-side: var(--space-2); --win-end: calc(var(--space-2) + var(--safe-bottom)); --win-w: none; }
+  /* A phone sheet floats 8 from the sides, clear of the home indicator, and is as tall as what it holds. */
+  .ui-modal.ui-modal.ds:not([data-beside]) { --win-top: calc(var(--space-1_5) + var(--safe-top)); --win-side: var(--space-1); --win-end: var(--sheet-end-gap); }
+  .ui-modal.ui-modal.ds > .ui-modal-panel.ui-modal-panel { max-height: calc(100dvh - var(--win-top) - var(--win-end)); margin: auto auto 0; }
+  /* A question stands in the middle; one that wants a reason comes from the bottom like a sheet. */
+  .ui-modal.ui-modal.ds.ds-dialog:not(:has(#confirm-reason-slot:not([hidden]))) { --win-side: var(--space-3); --win-w: 360px; }
+  .ui-modal.ui-modal.ds.ds-dialog:not(:has(#confirm-reason-slot:not([hidden]))) > .ui-modal-panel.ui-modal-panel { margin: auto; }
+}
+@media (prefers-reduced-motion: reduce) { html .page-dims > .page-dim.page-dim, html:has(> body > .page-dims) { transition: none; } }
+html.lite .page-dim { -webkit-backdrop-filter: none; backdrop-filter: none; }

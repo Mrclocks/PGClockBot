@@ -133,10 +133,9 @@ class StylesheetRuleTests(unittest.TestCase):
     def test_a_comment_over_several_lines_is_not_code(self) -> None:
         self.assertEqual(css_findings("/* once it was\n   color: #fff with !important\n   and font-size: 11px */\n.a { color: var(--x); }"), [])
 
-    def test_a_gradient_is_only_a_token_a_mask_or_the_edge_fade(self) -> None:
+    def test_a_gradient_is_only_a_token_or_a_mask(self) -> None:
         self.assertEqual(rules(css_findings(".card { background: linear-gradient(var(--a), var(--b)); }")), ["raw-gradient"])
-        allowed = (":root { --glow: radial-gradient(red, blue); }\n.x { -webkit-mask-image: linear-gradient(var(--a), transparent); }\n"
-                   ".y { background: linear-gradient(color-mix(in srgb, var(--bg) var(--edge-fade), transparent), transparent); }")
+        allowed = (":root { --glow: radial-gradient(red, blue); }\n.x { -webkit-mask-image: linear-gradient(var(--a), transparent); }")
         self.assertEqual(rules(css_findings(allowed)), [])
         card = ".state-card { background: linear-gradient(var(--a), var(--b)); }"
         self.assertEqual(findings_for("app/web/static/state-card.css", card), [])

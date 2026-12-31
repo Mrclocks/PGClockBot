@@ -67,9 +67,6 @@
 .ui-modal.ds.ds-dialog .ds-body { gap: var(--space-2); }
 .ui-modal.ds.ds-dialog .ui-modal-scroll .ds-foot { margin: 0 calc(-1 * var(--space-2)); }
 @media (max-width: 640px) {
-  /* A phone sheet floats 8 from the sides, clear of the home indicator, and is as tall as what it holds. */
-  .ui-modal.ds { padding: calc(var(--space-1_5) + var(--safe-top)) var(--space-1) var(--sheet-end-gap); align-items: flex-end; }
-  .ui-modal.ds .ui-modal-panel { width: 100%; max-height: 100%; }
   /* A window with little in it is still a window a thumb can aim at, not a strip on the edge. */
   .ui-modal.ds:not(.ds-dialog, #modal-page-more) .ui-modal-panel { min-height: var(--sheet-min-h); }
 }

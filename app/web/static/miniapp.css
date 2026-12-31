@@ -71,7 +71,6 @@
   --scrim-blur: blur(6px);
   --glass-shadow: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04), 0 2px 12px rgb(0 0 0 / 0.4);
   /* How much of the page is left right at the screen's edge, under the header and the bar. */
-  --edge-fade: 45%;
   /* The head of a window: its own colour with what scrolls under it showing through (panel.css, --sheet-head-*). */
   --sheet-head-glass: color-mix(in srgb, var(--sheet-bg) 60%, transparent);
   --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
@@ -283,13 +282,6 @@ svg { flex-shrink: 0; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root, :root[data-theme="light"] { --glass-bg: var(--glass-solid); --toast-glass: var(--glass-solid); --sheet-head-glass: var(--sheet-bg); }
 }
-/* The page fades into its own colour before it reaches the header and the bar, so words under the glass never mix
-   with the words on it. */
-body::before, body:not(.no-tabbar)::after {
-  content: ""; position: fixed; z-index: 14; inset-inline: 0; pointer-events: none;
-}
-body::before { top: 0; height: calc(var(--hdr-top) + var(--dock-h) + var(--space-3)); background: linear-gradient(color-mix(in srgb, var(--bg) var(--edge-fade), transparent) 12%, transparent); }
-body:not(.no-tabbar)::after { bottom: 0; height: calc(var(--nav-bottom) + var(--nav-h) + var(--space-2)); background: linear-gradient(transparent, color-mix(in srgb, var(--bg) var(--edge-fade), transparent) 88%); }
 .view-head {
   position: sticky; top: var(--hdr-top); z-index: 15;
   display: flex; align-items: center; gap: var(--space-1); height: var(--dock-h);

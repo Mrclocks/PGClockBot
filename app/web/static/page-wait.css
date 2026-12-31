@@ -1,6 +1,6 @@
 /* The grey places of the next page's cards (page-wait.js, DESIGN_SYSTEM.md §7-1). It covers the page, not the header, the
    tabs that were pressed or the menu, and nothing under it moves. It is over the page and under the bars. */
-.page-wait { position: fixed; z-index: 51; bottom: 0; overflow: hidden; background: var(--background); }
+.page-wait { position: fixed; z-index: 51; overflow: hidden; background: var(--background); }
 .page-wait[hidden] { display: none; }
 .page-wait-body { box-sizing: border-box; }
 .page-wait-tabs, .page-wait-search { height: var(--btn-h); margin-bottom: var(--section-gap); border-radius: var(--control-radius); background: var(--fill); }
@@ -25,6 +25,8 @@
 .page-wait-field { display: grid; gap: var(--space-1); }
 .page-wait-box { height: var(--btn-h); border-radius: var(--control-radius); background: var(--fill); }
 @media (max-width: 900px) {
+  /* A part of the page there, or Safari's toolbar takes its colour (panel.css, mobile geometry, E). */
+  .page-wait { position: absolute; }
   .page-wait-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 

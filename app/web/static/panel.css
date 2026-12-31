@@ -113,7 +113,9 @@
      tablets too, so their edges are the edges of the cards between them. */
   --dock-inline: var(--space-2);
   /* The bar (with the assistant's circle) is a compact row in the middle of a tablet, not a strip across it. */
-  --dock-side: max(var(--dock-inline), calc((100vw - 480px) / 2));
+  --dock-side: max(var(--dock-inline), calc((var(--view-w) - 480px) / 2));
+  /* What a fixed box can span: phone-windows.js takes a scrollbar off it. */
+  --view-w: 100vw;
   /* Below the status bar and Dynamic Island with the panel's own top air (--safe-top: the inset plus 16px in a
      phone browser, plus 24px in the installed web app), never closer than 12px to the screen edge. */
   --hdr-top: max(var(--dock-edge), var(--safe-top));
@@ -132,8 +134,7 @@
   --dock-shadow: 0 2px 12px rgb(0 0 0 / 0.4);
   /* Glass of the header shapes, of the bottom bar's row and of the round buttons in a window's head, and of nothing
      else: windows and menus are solid (DESIGN_SYSTEM.md §4). Thin at the bottom and thicker at the top, so the colour
-     of the page lives on under it; the blur keeps that colour from reading as words, and the page fades a little before
-     it gets there (--edge-fade). The edge catches a little light at two opposite corners and is hardly there between
+     of the page lives on under it; the blur keeps that colour from reading as words. The edge catches a little light at two opposite corners and is hardly there between
      them: a white line all round reads as a frame. The dark glass also dims what is under it, so the names on it stay
      readable over a lit button. A dark shadow does not show on a dark page, so there the glass is a step lighter than
      the page. */
@@ -151,8 +152,6 @@
   --scrim-blur: blur(9px); /* the page behind an open window */
   --dock-glass-line: rgb(255 255 255 / 0.14);
   --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04);
-  /* How much of the page is left right at the screen's edge, under the header and the bar. */
-  --edge-fade: 45%;
   /* Two soft lights behind the pages before entry: the brand's blue at one corner and orange at the other. */
   --auth-glow: radial-gradient(360px 360px at 0% 0%, rgb(0 113 227 / 0.2), transparent 72%), radial-gradient(360px 360px at 100% 94%, rgb(255 96 10 / 0.18), transparent 72%);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
@@ -221,8 +220,8 @@
   --sw-h: 28px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* iOS 26 draws the page under Safari's see-through toolbar and under the keyboard, below the end of a fixed box,
-     and lifts fixed boxes while the keyboard is up. A dim behind a window therefore runs on below its own box by
-     half a screen, or the bare page would show in that strip. */
+     and lifts fixed boxes while the keyboard is up. The dim of a window on a wide tablet therefore runs on below its
+     own box by half a screen; on a phone it is a part of the page (phone-windows.css). */
   --edge-bleed: 50vh;
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
@@ -2153,7 +2152,7 @@ html[dir="rtl"] .ui-switch input:checked:active + .ui-switch-track::after {
 }
 /* A button that is off is grey with grey words, whatever its colour: still readable, plainly not for tapping. */
 button:disabled { opacity: var(--off-part); cursor: not-allowed; }
-.btn:disabled, .btn[aria-disabled="true"] { background: var(--fill); color: var(--muted-fg) !important; opacity: var(--off-part); cursor: not-allowed; }
+.btn:disabled, .btn[aria-disabled="true"] { --btn-fg: var(--muted-fg); background: var(--fill); color: var(--muted-fg); opacity: var(--off-part); cursor: not-allowed; }
 /* Neutral: a plain fill, the text in the page colour. */
 .btn-ghost,
 a.btn.btn-ghost {
@@ -3289,17 +3288,6 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 .setup-audit-limits {
   margin-top: var(--space-1);
 }
-.pg-limit-board {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.pg-limit-board .home-periods-head {
-  margin: 0;
-}
-.pg-limit-constraints {
-  margin-top: var(--space-1);
-}
 .setup-audit-flags {
   list-style: none;
   margin: 0;
@@ -4225,11 +4213,13 @@ form.settings-form > .actions.sticky-actions,
       D) .side is position:fixed to the viewport. html/body/
          .shell must not become scroll containers (that would steal the fixed CB).
 
-      E) Fixed overlays that touch a viewport edge keep their own background
-         transparent and paint on an absolute child (tint freeze on Safari 26).
-         Safari re-reads its toolbar colour only when a fixed element is added
-         or removed, so a full-width overlay that has faded out also leaves the
-         layout (display:none).
+      E) No fixed box as wide as the screen touches or crosses its top or
+         bottom edge, not even an unpainted one: Safari 26 takes it for the
+         colour of its toolbar and keeps that until the box is gone. A box
+         that slides over the edge (the bottom bar, a window) is one pixel
+         wide and what is seen of it is an absolute child. What covers the
+         page (the dim, the next page's grey places) is a part of the page:
+         a fixed layer is cut off at the toolbar.
   */
   html:has(.shell) {
     height: auto;
@@ -4659,7 +4649,6 @@ form.settings-form > .actions.sticky-actions,
 .ui-modal.open { display: flex; }
 .ui-modal-backdrop {
   position: absolute;
-  /* Past the screen's end: see --edge-bleed. */
   inset: 0 0 calc(-1 * var(--edge-bleed));
   background: var(--sheet-dim);
   -webkit-backdrop-filter: var(--scrim-blur);
@@ -5383,12 +5372,8 @@ td.byte-size {
   animation: ui-modal-out var(--motion-fast) var(--ease-in) forwards;
 }
 @media (max-width: 640px) {
-  .ui-modal {
-    padding: calc(var(--space-2) + var(--safe-top)) calc(var(--space-2) + var(--safe-right)) calc(var(--space-2) + var(--safe-bottom)) calc(var(--space-2) + var(--safe-left));
-    align-items: center;
-  }
+  /* Where a phone's window stands: phone-windows.css. */
   .ui-modal-panel {
-    width: 100%;
     max-height: 86vh;
     border-radius: var(--radius);
     font-size: var(--fs-3);
@@ -5863,16 +5848,16 @@ html[data-theme="light"] {
   --card-fg: #16171b;
   --control-bg: #e8e9f0;
   --control-bg-hover: #dcdde8;
-  --muted: #dfe0ea;
+  --muted: rgb(78 82 140 / 0.16);
   --muted-fg: #545564;
   /* Lighter than body muted so examples stay visibly soft on white controls */
   --placeholder: #545564;
   --border: rgb(78 82 140 / 0.24);
-  --input: #e2e3ec;
+  --input: rgb(78 82 140 / 0.24);
   --ring: #0057ae;
   --primary: #0071e3;
   --primary-fg: #0057ae;
-  --secondary: #dfe0ea;
+  --secondary: rgb(78 82 140 / 0.16);
   --secondary-fg: #16171b;
   --destructive: #ff383c;
   --destructive-fg: #a30f20;
@@ -5891,7 +5876,7 @@ html[data-theme="light"] {
   --bg: var(--background);
   --bg-card: #ffffff;
   --bg-muted: var(--muted);
-  --bg-hover: #f0f1f6;
+  --bg-hover: #e8e9f0;
   --text: var(--foreground);
   --accent: var(--brand);
   --accent-fg: var(--brand-fg);
@@ -5942,7 +5927,7 @@ html[data-theme="light"] {
   --tone-primary: color-mix(in srgb, var(--brand-fg) 12%, transparent); --tone-success: color-mix(in srgb, var(--ok-text) 12%, transparent); --tone-danger: color-mix(in srgb, var(--danger-text) 12%, transparent);
   --tone-primary-fg: #0057ae; --tone-default-fg: #545564;
   --chat-bg: #dde0ea; --chat-bubble: #ffffff; --chat-key: rgb(255 255 255 / 0.66);
-  --scroll-thumb: #c6c8d6;
+  --scroll-thumb: #b3b5c7;
   --shadow-ink: rgb(0 0 0 / 0.14);
   --chart-up: var(--tile-blue);
   --wave-1: rgb(97 85 245 / 0.25); --wave-2: rgb(203 48 224 / 0.35); --wave-3: rgb(0 113 227 / 0.55);
@@ -6126,128 +6111,9 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
 }
 .home-update-copy strong { font-size: var(--fs-3); font-weight: 600; color: inherit; }
 .home-update-copy .muted { font-size: var(--fs-2); }
-/* Percent on the bar — flip to white when fill covers center (no text-shadow halo) */
-.home-gauges {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: var(--section-gap);
-  width: 100%;
-  max-width: none;
-}
-.home-gauge {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--space-2);
-  padding: var(--card-pad);
-  border-radius: var(--radius);
-  border: 1px solid var(--edge);
-  background: var(--bg-card);
-  min-height: 0;
-  height: auto;
-  box-sizing: border-box;
-  overflow: hidden;
-  direction: ltr; /* ring left, title block on the right */
-}
-.home-gauge-ring {
-  --p: 0;
-  position: relative;
-  width: 88px;
-  height: 88px;
-  flex: 0 0 auto;
-}
-.home-gauge-ring svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-.home-gauge-track,
-.home-gauge-val {
-  fill: none;
-  stroke-width: 8;
-}
-.home-gauge-track { stroke: color-mix(in srgb, var(--tint) 18%, transparent); }
-.home-gauge-val {
-  stroke: var(--ok-fg);
-  stroke-linecap: round;
-  stroke-dasharray: var(--p) 100;
-  transition: stroke-dasharray var(--motion-slow) ease, stroke var(--motion-fast) ease;
-}
-.home-gauge-warn .home-gauge-val { stroke: var(--warn-fg); }
-.home-gauge-caution .home-gauge-val { stroke: var(--caution-fg); }
-.home-gauge-err .home-gauge-val { stroke: var(--destructive-fg); }
-.home-gauge-neutral .home-gauge-val { stroke: var(--muted-fg); }
-
-/* PG quota — exhausted: clean red border only (no shadow/gradient) */
-.home-gauge.is-exhausted {
-  border-color: var(--edge);
-}
-.pg-quota-top { margin-bottom: var(--section-gap); }
-.pg-quota-gauges-embed { margin-top: var(--space-2); }
 .pg-quota-banner {
   align-items: flex-start;
 }
-.home-gauge-meta > small.muted {
-  font-size: var(--fs-2);
-  line-height: 1.3;
-}
-.home-gauge-center {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  pointer-events: none;
-}
-.home-gauge-center strong {
-  font-size: var(--fs-4);
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  line-height: 1;
-}
-.home-gauge-center span {
-  font-size: var(--fs-1);
-  font-weight: 600;
-  color: var(--muted-fg);
-  letter-spacing: 0.06em;
-}
-.home-gauge-meta {
-  text-align: start; /* with direction:rtl → physical right, opposite the ring */
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: flex-start;
-  gap: var(--space-1);
-  min-width: 0;
-  flex: 1 1 auto;
-  direction: rtl;
-}
-.home-gauge-label {
-  font-size: var(--fs-3);
-  font-weight: 600;
-  color: var(--foreground);
-  line-height: 1.25;
-}
-/* LTR used/total: pin to physical right even when the line wraps */
-.home-gauge-meta [dir="ltr"],
-.home-gauge-meta .num-ratio {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  box-sizing: border-box;
-  text-align: right;
-  direction: rtl;
-  unicode-bidi: isolate;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  line-height: 1.35;
-}
-.home-gauge-meta .mono,
-.home-gauge-meta .muted { font-size: var(--fs-2); }
 
 .dash-bot-setup {
   display: flex;
@@ -6290,23 +6156,6 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
 }
 
 /* —— Period sales —— */
-.home-periods-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-2);
-  margin: 0 0 var(--space-2);
-}
-.home-periods-head h2 {
-  margin: 0;
-  font-size: var(--title-size);
-  font-weight: 700;
-}
-.home-periods-head .muted {
-  margin: 0;
-  font-size: var(--fs-2);
-}
 /* If dir=ltr is on the dd itself, pin the value to the same edge as other metrics */
 .home-dash > .card > h2,
 .home-conn-card > h2 {
@@ -6591,10 +6440,6 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
   text-overflow: ellipsis;
 }
 
-html[data-theme="light"] .home-gauge.is-exhausted {
-  border-color: var(--edge);
-}
-
 @media (max-width: 1100px) {
   .home-panel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -6608,74 +6453,6 @@ html[data-theme="light"] .home-gauge.is-exhausted {
 }
 @media (max-width: 1100px) {
   .home-panel-grid > :last-child:nth-child(odd):not(:first-child) { grid-column: 1 / -1; }
-}
-@media (max-width: 720px) {
-  .home-gauges { gap: var(--space-1); }
-  .home-gauge {
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    gap: var(--space-1);
-    padding: var(--space-2);
-    min-height: 168px;
-    height: 168px;
-  }
-  .home-gauge-meta {
-    text-align: center;
-    align-items: center;
-  }
-  .home-gauge-meta [dir="ltr"],
-  .home-gauge-meta .num-ratio {
-    text-align: center;
-  }
-  .home-gauge-ring { width: 96px; height: 96px; }
-  .home-gauge-center strong { font-size: var(--fs-4); }
-
-  /* PG users/traffic: keep side-by-side in modals/lists; room for used/remain text */
-  .pg-quota-gauges {
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-2);
-  }
-  .pg-quota-gauges .home-gauge {
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    text-align: start;
-    gap: var(--space-2);
-    padding: var(--space-2);
-    min-height: 0;
-    height: auto;
-    min-width: 0;
-  }
-  .pg-quota-gauges .home-gauge-ring {
-    width: 64px;
-    height: 64px;
-    align-self: center;
-  }
-  .pg-quota-gauges .home-gauge-center strong { font-size: var(--fs-3); }
-  .pg-quota-gauges .home-gauge-center span { font-size: var(--fs-1); }
-  .pg-quota-gauges .home-gauge-meta {
-    text-align: center;
-    align-items: center;
-    width: 100%;
-    min-width: 0;
-    gap: var(--space-0);
-  }
-  .pg-quota-gauges .home-gauge-meta [dir="ltr"],
-  .pg-quota-gauges .home-gauge-meta .num-ratio {
-    text-align: center;
-    overflow-wrap: anywhere;
-    word-break: break-word;
-    font-size: var(--fs-1);
-    line-height: 1.35;
-    max-width: 100%;
-  }
-  .pg-quota-gauges .home-gauge-meta small {
-    overflow-wrap: anywhere;
-    font-size: var(--fs-1);
-    line-height: 1.35;
-  }
 }
 @media (max-width: 560px) {
   .home-panel-grid { grid-template-columns: 1fr 1fr; }

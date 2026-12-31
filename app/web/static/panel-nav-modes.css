@@ -367,14 +367,16 @@
 /* .shell is laid out LTR and sets RTL back on .side and .main; the bar is its child too. */
 .bottom-dock { display: none; direction: rtl; }
 @media (max-width: 900px) {
-  /* Invariant E (panel.css, mobile geometry): Safari 26 tints its bottom toolbar with a fixed box near the
-     screen edge, which turned the area under the bar solid. The fixed box stays transparent and every painted
-     layer (the shadow, the capsule) is an absolute child, so the toolbar keeps showing the page as glass. */
+  /* Invariant E (panel.css, mobile geometry): the bar slides over the screen's edge, so its fixed box is one pixel
+     wide and unpainted, and every painted layer (the shadow, the capsule) is an absolute child as wide as the bar. */
   .bottom-dock {
+    --dock-left: var(--dock-side);
+    --dock-w: calc(var(--view-w) - var(--dock-side) - var(--dock-left));
     position: fixed;
     /* Below the header (55), modals and ported menus. */
     z-index: 52;
-    inset-inline: var(--dock-side);
+    left: var(--dock-left);
+    width: 1px;
     bottom: var(--dock-bottom);
     display: block;
     height: var(--dock-h);
@@ -396,7 +398,8 @@
   .bottom-dock::before, .bottom-dock-bar {
     position: absolute;
     inset-block-end: 0;
-    inset-inline: var(--dock-tuck-start, 0px) var(--dock-tuck-end, 0px);
+    left: var(--dock-tuck-end, 0px);
+    width: calc(var(--dock-w) - var(--dock-tuck-start, 0px) - var(--dock-tuck-end, 0px));
     height: var(--dock-h);
     border-radius: var(--control-radius);
   }
@@ -470,7 +473,7 @@
   .bottom-dock:not(:has(.bottom-dock-item:nth-child(4))) { --dock-count: 3; }
   .bottom-dock:not(:has(.bottom-dock-item:nth-child(3))) { --dock-count: 2; }
   .bottom-dock.is-compact {
-    --dock-spare: max(0px, 100% - var(--dock-count) * var(--dock-slot) - 2 * var(--dock-pad));
+    --dock-spare: max(0px, var(--dock-w) - var(--dock-count) * var(--dock-slot) - 2 * var(--dock-pad));
     --dock-tuck-start: calc(var(--dock-spare) / 2);
     --dock-tuck-end: calc(var(--dock-spare) / 2);
   }
