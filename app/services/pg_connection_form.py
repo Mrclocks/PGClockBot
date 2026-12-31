@@ -35,7 +35,7 @@ TRUE_WORDS = frozenset({"1", "on", "true", "yes"})
 class PgConnectionError(ValueError):
     """A connection field that cannot be saved; the message is worded for the operator.
 
-    ``confirm`` names a warning the operator may accept and send again (the shared port).
+    ``confirm`` names a warning the operator may accept and send again (the shared port, another panel).
     """
 
     confirm: str | None = None
@@ -59,7 +59,7 @@ class PgCredentials:
 
 
 def is_checked(raw: object) -> bool:
-    return str(raw or "").strip().lower() in TRUE_WORDS
+    return raw is True or str(raw or "").strip().lower() in TRUE_WORDS
 
 
 def saved_auth_method(saved: Mapping[str, str]) -> str:

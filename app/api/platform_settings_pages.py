@@ -39,15 +39,16 @@ from app.services.numbers import to_fa_digits
 from app.services.panel_brand import (
     load_own_values,
 )
+from app.services.panel_switch import check_same_panel, checked_pg_username
 from app.services.pg_connection_form import (
     PgConnectionError,
     check_web_port,
-    connection_changed,
     resolve_pg_credentials,
     verify_pg_login,
 )
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
 from app.services.reseller_bots import schedule_shop_menu_sync
+from app.services.restore_decisions import ask_again_on_new_panel
 from app.services.security_policy import (
     UnsafePgUrlError,
     assert_safe_pg_base_url,
@@ -504,6 +505,10 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                     saved=current,
                 )
                 username = await verify_pg_login(credentials, base_url=base)
+                await check_same_panel(
+                    session, credentials, base_url=base,
+                    allow_other_panel=action == "test" or form.get("allow_other_panel"),
+                )
             except PgConnectionError as exc:
                 return pg_result(False, str(exc), code=400)
             if action == "test":
@@ -513,6 +518,9 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                 "PG_USERNAME": username, "PG_PASSWORD": credentials.password,
                 "PG_API_KEY": credentials.api_key,
             })
+            await ask_again_on_new_panel(
+                old_address=normalize_pg_base_url(str(current.get("PG_BASE_URL") or "").strip()), new_address=base,
+            )
             get_settings.cache_clear()
             reset_pg()
             clear_platform_pg_capability_cache()
@@ -672,10 +680,9 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
                 if pg_base != normalize_pg_base_url(str(current.get("PG_BASE_URL") or "").strip()):
                     # Asked when the address changes; a clash the operator already accepted is not asked again.
                     check_web_port(int(web_port), pg_base, allow_same_port=form.get("allow_same_port"))
-                pg_user = pg_credentials.username
-                if not pg_user or connection_changed(pg_credentials, pg_base, current):
-                    # A login the panel refuses never replaces a working one; a key's admin is named by the panel.
-                    pg_user = await verify_pg_login(pg_credentials, base_url=pg_base)
+                pg_user = await checked_pg_username(
+                    session, pg_credentials, base_url=pg_base, saved=current, allow_other_panel=form.get("allow_other_panel"),
+                )
             except PgConnectionError as exc:
                 return _bot_err(str(exc), confirm=exc.confirm)
             except ValueError:
@@ -796,6 +803,7 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             from app.services.pg_access import clear_platform_pg_capability_cache
 
             clear_platform_pg_capability_cache()
+            await ask_again_on_new_panel(old_address=current_norm["PG_BASE_URL"], new_address=pg_base)
             pre_boot = BOOT_ID
             schedule_panel_restart(delay_sec=2.5, reason="bot settings saved")
             if ajax:

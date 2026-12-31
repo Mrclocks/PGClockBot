@@ -214,6 +214,10 @@
         <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>پورت با وب‌پنل یکی است. فقط وقتی مشکلی ندارد که پاسارگارد روی سرور دیگری باشد.</span></div>
         {{ ds_switch('allow_same_port', 'با همین پورت ادامه بده', 'پاسارگارد روی سرور دیگری است', id='pg-allow-same-port') }}
       </div>
+      <div class="setting-item full pg-port-warn" id="pg-panel-warn" data-pg-panel-warn hidden>
+        <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span data-pg-warn-text>سرویس‌های ربات در این پاسارگارد پیدا نشدند.</span></div>
+        {{ ds_switch('allow_other_panel', 'با این پنل ادامه بده', 'فقط اگر پنل قبلی از دست رفته است. سرویس‌های قبلی «حذف‌شده از پنل» می‌شوند', id='pg-allow-other-panel') }}
+      </div>
     </div>
   </div>
   </section>
@@ -527,7 +531,7 @@
       const preview = await postBot({ preview: '1' });
       if (!preview.ok) {
         showErr(preview.error || 'اعتبارسنجی ناموفق بود');
-        if (preview.confirm === 'same_port' && window.PgConnection) window.PgConnection.revealPortWarning(form);
+        if (window.PgConnection) window.PgConnection.revealWarning(form, preview.confirm, preview.error);
         if (saveBtn) saveBtn.disabled = false;
         return;
       }
