@@ -108,7 +108,7 @@
     {% if repair_groups is defined and not (running or awaiting) %}<div class="upd-repair upd-busy-hide">{{ status_hub(repair_groups) }}</div>{% endif %}
   </div>
 
-  <section class="hub-group upd-busy-hide" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl.get('has_notes') %}hidden{% endif %}>
+  <section class="hub-group upd-notes" id="upd-changelog" aria-labelledby="upd-changelog-title" {% if not cl.get('has_notes') %}hidden{% endif %}>
     <h2 class="hub-group-title" id="upd-changelog-title">{{ 'تازه‌ها' if available else 'در این نسخه' }}</h2>
     <div class="hub-list">
       <div id="upd-changelog-blocks">

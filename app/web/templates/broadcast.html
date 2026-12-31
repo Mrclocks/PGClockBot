@@ -7,7 +7,7 @@
 {% from "_dial.html" import dial_css %}
 {% from "_broadcast_result.html" import sent_bubble, sent_result %}
 {% block title %}پیام گروهی{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{{ dial_css() }}{% endblock %}
+{% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {# Without a neighbour page or a history, the templates would stand alone behind «⋯». #}

@@ -13,7 +13,7 @@
       <h1 dir="auto">{{ login_name }}</h1>
       <p>خروج از پنل</p>
     </div>
-    <form class="auth-form auth-form--card" method="post" action="/logout" data-no-nav-clock>
+    <form class="auth-form auth-form--card" method="post" action="/logout" data-no-wait>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <p class="muted">از حساب خارج می‌شوید؟</p>
       <button class="btn" type="submit">{{ icon('logout', 'btn-ico') }}خروج از حساب</button>

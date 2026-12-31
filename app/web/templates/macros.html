@@ -340,6 +340,11 @@
 {% endfor %}
 {%- endmacro %}
 
+{# Rows a script is about to draw: the same bars as a window whose card is on its way (table-list.js). #}
+{% macro wait_lines(count=3) -%}
+<span class="sr-only">در حال بارگذاری…</span><span class="wait-lines" aria-hidden="true">{% for _ in range(count) %}{{ wait_bar() }}{{ wait_bar('long') }}{% endfor %}</span>
+{%- endmacro %}
+
 {# «پیش‌فرض» inside a short text's field or beside an order's title, while the value is not the shipped one (DESIGN_SYSTEM.md §6-2). #}
 {% macro default_button(name) -%}
 <button type="button" class="ds-mini" data-put-default hidden aria-label="برگشت «{{ name }}» به پیش‌فرض">پیش‌فرض</button>

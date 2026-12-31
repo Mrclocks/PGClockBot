@@ -38,7 +38,7 @@
           <td class="li-badge">{% if loop.first %}{% set verified = values.get('backup_last_verify_ok') %}{% if verified == '1' %}<span class="badge ok">سالم</span>{% elif verified == '0' %}<span class="badge danger">ناسالم</span>{% else %}<span class="badge neutral">بررسی‌نشده</span>{% endif %}{% endif %}</td>
           <td class="col-actions">
             {% call row_actions() %}
-            <a class="btn btn-ghost btn-sm" href="/backup/download/{{ b.id }}">{{ icon('download', 'btn-ico') }}دانلود</a>
+            <a class="btn btn-ghost btn-sm" href="/backup/download/{{ b.id }}" data-no-wait>{{ icon('download', 'btn-ico') }}دانلود</a>
             <a class="btn btn-ghost btn-sm" href="/settings?tab=backup&amp;section=restore&amp;check={{ b.id | urlencode }}">{{ icon('upload', 'btn-ico') }}ریستور</a>
             {% if loop.first %}
             <form method="post" action="/backup/verify-last" class="form-inline">
@@ -167,7 +167,7 @@
 <div class="card settings-card">
   <p class="muted update-card-caption">جابه‌جایی پلن‌ها و متن‌ها بین دو پنل</p>
   <div class="actions backup-actions">
-    <a class="btn btn-ghost" href="/settings/shop-export">{{ icon('download', 'btn-ico') }}دانلود خروجی JSON</a>
+    <a class="btn btn-ghost" href="/settings/shop-export" data-no-wait>{{ icon('download', 'btn-ico') }}دانلود خروجی JSON</a>
   </div>
   <form method="post" action="/settings/shop-import" enctype="multipart/form-data" class="form-stack">
     <label class="upload-box">

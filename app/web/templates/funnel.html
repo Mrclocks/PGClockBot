@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header %}
 {% block title %}رفتار کاربر{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {{ page_header('orders', 'رفتار کاربر', 'neutral', back='/store', back_label='فروشگاه') }}

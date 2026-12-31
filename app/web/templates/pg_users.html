@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
-{% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu, page_links %}
+{% from "macros.html" import person_tag, row_actions, switch_chip, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, search_submit, empty_state, load_failed, nav_tabs, filter_menu, page_links, wait_bar %}
 {% from "_ds.html" import ds_fragment_modal, ds_switch %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {#- For a representative these are the subscriptions of their customers, a tab of «مشتری‌ها» (nav_areas.py). -#}
@@ -434,7 +434,8 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
     </div>
     <div class="form-stack">
       <p id="pg-user-link-user" class="muted"></p>
-      <p id="pg-user-link-status" class="muted">در حال دریافت لینک…</p>
+      <p id="pg-user-link-status" class="muted"></p>
+      <template id="pg-user-link-wait"><span class="sr-only">در حال دریافت لینک…</span>{{ wait_bar('long') }}</template>
       <label class="form-field" id="pg-user-link-field" hidden>
         آدرس اشتراک
         <input type="text" id="pg-user-link-url" class="mono" readonly dir="ltr" />
@@ -613,7 +614,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
 
   async function loadUserLink(uid, cached, username) {
     if (linkUserEl) linkUserEl.textContent = username ? ('{{ noun }}: ' + username) : '';
-    if (linkStatusEl) linkStatusEl.textContent = 'در حال دریافت لینک…';
+    if (linkStatusEl) linkStatusEl.replaceChildren(document.getElementById('pg-user-link-wait').content.cloneNode(true));
     if (linkFieldEl) linkFieldEl.hidden = true;
     if (linkActionsEl) linkActionsEl.hidden = true;
     if (cached) {

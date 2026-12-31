@@ -1,7 +1,7 @@
 {# «گزارش» › «خروجی اکسل»: one dataset of the caller's own shop for a date range. A GET form: it changes nothing. #}
 {% from "_ds.html" import ds_sec %}
 {% from "_icons.html" import icon %}
-<form method="get" action="{{ export_action }}" class="form-stack ds-body" data-finance-export>
+<form method="get" action="{{ export_action }}" class="form-stack ds-body" data-finance-export data-no-wait>
   <div class="flash err" data-export-error role="alert" hidden></div>
   {% call ds_sec('چه چیزی', extra_class='ds-sec-first') %}
     <div class="form-field">

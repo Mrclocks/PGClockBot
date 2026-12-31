@@ -13,7 +13,7 @@
       <h1 dir="auto">{{ login_name }}</h1>
       <p>مرحلهٔ دوم ورود</p>
     </div>
-    <form class="auth-form auth-form--card" method="post" action="/login/code" data-no-nav-clock>
+    <form class="auth-form auth-form--card" method="post" action="/login/code" data-no-wait>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       {% if error %}<div class="flash err error" role="alert"><span class="flash-ico" aria-hidden="true">{{ icon('mark') }}</span>{{ error }}</div>{% endif %}
       <label>کد ۶ رقمی برنامهٔ Authenticator

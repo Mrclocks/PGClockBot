@@ -5,7 +5,7 @@
 {% from "_ds.html" import ds_modal, ds_foot %}
 {% from "_gift_code_fields.html" import gift_code_fields %}
 {% block title %}کد هدیه{% endblock %}
-{% block head %}<link rel="stylesheet" href="/static/view-transition.css?v={{ asset_v('view-transition.css') if asset_v is defined else app_version }}" /><link rel="stylesheet" href="/static/shapes.css?v={{ asset_v('shapes.css') if asset_v is defined else app_version }}" />{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/shapes.css?v={{ asset_v('shapes.css') if asset_v is defined else app_version }}" />{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header('gift', 'کد هدیه', back='/store', back_label='فروشگاه') %}
