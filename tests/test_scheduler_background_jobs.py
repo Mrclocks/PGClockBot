@@ -88,6 +88,8 @@ OPERATIONS = {
     "shop_closing",
     # Caches each service's connection and usage for audience segments; needs no running bot.
     "service_activity",
+    # Remembers the names of the panel's groups and templates; needs no running bot.
+    "panel_link_names",
     # Forgets conversation steps nobody continued; needs no running bot.
     "bot_state_purge",
     # Moves an open bulk change of panel users forward, a few steps per run; needs no running bot.

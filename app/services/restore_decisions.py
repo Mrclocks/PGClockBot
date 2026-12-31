@@ -16,9 +16,10 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.pg_admin_subscription import get_subscription, restore_subscription_access
+from app.services.plan_links import relink_by_name, switch_off_links
 from app.services.representative_rebuild import rebuild_representative
 from app.services.restore_carry import carry_facts, close_orders
-from app.services.restore_compare import ENDED, MISSING, OPEN_WORK, OTHER_PANEL, PanelUnreadable, compare
+from app.services.restore_compare import ENDED, MISSING, OPEN_WORK, OTHER_PANEL, PLANS, PanelUnreadable, compare
 from app.services.restore_facts import FINISHED_WORK
 from app.services.restore_review import drop_review, read_review, save_review
 
@@ -113,6 +114,14 @@ async def _close_work(session: AsyncSession, pg: Any, question: dict[str, Any]) 
     await session.commit()
 
 
+async def _relink_plans(session: AsyncSession, pg: Any, question: dict[str, Any]) -> None:
+    await relink_by_name(session, pg, question["rows"])
+
+
+async def _switch_off_plans(session: AsyncSession, pg: Any, question: dict[str, Any]) -> None:
+    await switch_off_links(session, question["rows"])
+
+
 Action = Callable[[AsyncSession, Any, dict[str, Any]], Awaitable[None]]
 CHOICES: dict[tuple[str, str], Action] = {
     (MISSING, "rebuild"): _rebuild,
@@ -122,6 +131,9 @@ CHOICES: dict[tuple[str, str], Action] = {
     (OPEN_WORK, "done"): _close_work,
     (OPEN_WORK, "again"): _keep,
     (OTHER_PANEL, "accept"): _keep,
+    (PLANS, "relink"): _relink_plans,
+    (PLANS, "off"): _switch_off_plans,
+    (PLANS, "keep"): _keep,
 }
 
 
