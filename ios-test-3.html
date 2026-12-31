@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fa" dir="rtl" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#16171b">
+<title>آزمایش نوار و پنجره در سافاری</title>
+<style>
+:root{--page:#16171b;--card:#23242c;--text:#f7f7fa;--soft:#b4b5bf;--line:rgb(255 255 255/.09);--fill:rgb(176 180 220/.16);--blue:#0071e3;
+--glass:linear-gradient(180deg,rgb(72 72 80/.36),rgb(30 30 34/.38));--blur:blur(8px) saturate(2) brightness(.85);
+--edge:rgb(255 255 255/.14);--shine:inset 1px 1px .5px -.5px rgb(255 255 255/.3),inset -1px -1px .5px -.5px rgb(255 255 255/.16);
+--shadow:0 2px 12px rgb(0 0 0/.4);--dim:rgb(0 0 0/.5);--top:calc(env(safe-area-inset-top,0px) + 16px);--bot:max(12px,calc(env(safe-area-inset-bottom,0px)));--h:54px}
+html[data-theme=light]{--page:#e9eaf1;--card:#fff;--text:#16171b;--soft:#5a5b66;--line:rgb(0 0 0/.1);--fill:rgb(78 82 140/.1);
+--glass:linear-gradient(180deg,rgb(255 255 255/.42),rgb(255 255 255/.2));--blur:blur(8px) saturate(2) brightness(1.03);--edge:rgb(255 255 255/.65);
+--shine:inset 1px 1px .5px -.5px rgb(255 255 255/.95),0 0 0 .5px rgb(0 0 0/.09);--shadow:0 2px 10px rgb(27 27 43/.14);--dim:rgb(0 0 0/.28)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100svh;background:var(--page);color:var(--text);font:16px/1.6 -apple-system,system-ui,sans-serif}
+.shell{min-height:100svh;padding:calc(var(--top) + var(--h) + 20px) 16px calc(var(--bot) + var(--h) + 28px);background:var(--page)}
+button,input{font:inherit;color:inherit}button{border:0;cursor:pointer}
+.head{position:fixed;z-index:56;top:var(--top);inset-inline:16px;display:flex;gap:8px;height:var(--h)}
+.shape{height:var(--h);border:.5px solid var(--edge);border-radius:27px;background:var(--glass);box-shadow:var(--shine),var(--shadow);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.head h1{margin:0;padding:0 20px;font-size:16px;line-height:53px}.round{width:var(--h);margin-inline-start:auto;font-size:18px}
+.card{margin:0 0 20px;padding:14px 16px;border-radius:26px;background:var(--card)}.card h2{margin:0 0 6px;font-size:16px}.card p{margin:4px 0 10px;color:var(--soft);font-size:14px}
+.pick{display:grid;gap:8px}.pick button{min-height:44px;padding:8px 14px;border-radius:22px;background:var(--fill);text-align:start;font-size:14px}.pick button[aria-pressed=true]{background:var(--blue);color:#fff}
+.go{display:block;width:100%;min-height:46px;margin-top:10px;border-radius:23px;background:var(--blue);color:#fff;font-weight:600;text-align:center;text-decoration:none;line-height:46px}.go.alt{background:var(--fill);color:inherit}
+input{width:100%;height:46px;padding:0 16px;border:0;border-radius:23px;background:var(--fill);font-size:16px;outline:0}
+.row{display:flex;align-items:center;gap:12px;min-height:62px;border-top:1px solid var(--line);color:inherit;text-decoration:none}.row:first-of-type{border:0}
+.row i{flex:none;width:30px;height:30px;border-radius:9px}.row span{flex:1}
+.dock{position:fixed;z-index:52;inset-inline:16px;bottom:var(--bot);height:var(--h);transition:transform .3s,visibility 0s}
+.dock::before{content:"";position:absolute;inset:0;border-radius:27px;box-shadow:var(--shadow)}
+.bar{position:absolute;inset:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:4px;box-shadow:var(--shine)}
+.bar a{display:grid;place-items:center;border-radius:23px;color:inherit;font-size:13px;text-decoration:none}.bar a.on{background:var(--fill);color:#6cb2ff}html[data-theme=light] .bar a.on{color:#0057b8}
+body.is-open .dock,body.is-typing .dock{transform:translate3d(0,calc(100% + var(--bot) + 8px),0);visibility:hidden;transition:transform .24s,visibility 0s .24s}
+.win[hidden],dialog:not([open]){display:none}
+.win.fix{position:fixed;inset:0;z-index:4000;display:flex;align-items:flex-end}
+.back{position:absolute;inset:0 0 -50vh;background:var(--dim);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+.panel{position:relative;width:calc(100% - 16px);margin:0 8px 24px;padding:18px 16px;border-radius:36px;background:var(--card)}
+.win.onpage{position:absolute;z-index:4000;inset-inline:0;display:flex;align-items:flex-end}
+html:is([data-win="2"],[data-win="3"]) .dock{inset-inline:auto;left:16px;width:1px}html:is([data-win="2"],[data-win="3"]) .dock::before,html:is([data-win="2"],[data-win="3"]) .bar{inset:0 auto auto 0;width:calc(100vw - 32px);height:var(--h)}
+html[data-win="3"] body:is(.is-open,.is-typing) .dock{transform:none;opacity:0;transition:opacity .2s,visibility 0s .2s}html[data-win="3"] .dock{transition:opacity .2s}
+.win.tiny{position:fixed;z-index:4000;top:0;left:0;width:1px;height:1px}.tiny>.room{position:absolute;top:0;left:0;display:flex;align-items:flex-end;width:100vw;height:100dvh}
+dialog{position:fixed;inset:auto 0 0;width:100%;max-width:none;margin:0;padding:0;border:0;background:none;color:inherit}dialog::backdrop{background:var(--dim);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px)}
+.auto{position:fixed;z-index:70;top:42%;inset-inline:16px;padding:14px 16px;border-radius:26px;background:var(--card);box-shadow:0 8px 40px rgb(0 0 0/.5);text-align:center}.auto[hidden]{display:none}
+pre{margin:0;direction:ltr;text-align:left;white-space:pre-wrap;font:12px/1.5 ui-monospace,monospace;color:var(--soft);overflow-wrap:anywhere}
+.edges{position:absolute;z-index:40;top:0;left:0;width:0;height:0;will-change:opacity;pointer-events:none}
+.edges::before,.edges::after{content:"";position:fixed;left:0;width:100vw;pointer-events:none;--c:color-mix(in srgb,var(--page) 45%,transparent)}
+.edges::before{top:-120px;height:calc(120px + var(--top) + var(--h) + 24px);background:linear-gradient(var(--c) 120px,transparent)}
+.edges::after{bottom:-160px;height:calc(160px + var(--bot) + var(--h) + 16px);background:linear-gradient(transparent,var(--c) calc(100% - 160px))}
+html[data-edge="2"] .edges::before{background:linear-gradient(var(--page) 70px,color-mix(in srgb,var(--page) 70%,transparent) 125px,transparent)}
+html{transition:background-color .2s}html.is-dimmed{background-color:color-mix(in srgb,var(--page) 50%,#000)}html[data-theme=light].is-dimmed{background-color:color-mix(in srgb,var(--page) 72%,#000)}
+.dim{position:absolute;z-index:3999;left:0;width:100%;background:var(--dim);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);animation:dim-in .2s}@keyframes dim-in{from{opacity:0}}
+html:is([data-dock="1"],[data-dock="3"]) .dock{will-change:transform}html:is([data-dock="1"],[data-dock="3"]) body:not(.is-open,.is-typing) .dock{transform:translate3d(0,0,0)}
+</style>
+<script>
+var KEEP={get:function(k,d){try{return localStorage.getItem('ios3-'+k)||d}catch(e){return d}},set:function(k,v){try{localStorage.setItem('ios3-'+k,v)}catch(e){}}};
+var root=document.documentElement,WIN='2',DOCK=KEEP.get('dock','1'),EDGE=KEEP.get('edge','1');
+root.dataset.theme=KEEP.get('theme','dark');root.dataset.dock=DOCK;root.dataset.win=WIN;root.dataset.edge=EDGE;
+/* Ways 1 and 2 of the bar change pages with the panel's own fade; 3 and 4 change them plainly. */
+if(DOCK==='1'||DOCK==='2'){var st=document.createElement('style');st.textContent='@view-transition{navigation:auto}html:active-view-transition .bar{view-transition-name:dock-bar}::view-transition-group(dock-bar){border-radius:27px;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}';document.head.append(st)}
+</script>
+</head>
+<body>
+<div class="edges" aria-hidden="true"></div>
+<div class="shell">
+  
+  <header class="head"><h1 class="shape" id="title"></h1><button class="shape round" id="theme" aria-label="روشن یا تیره">◐</button></header>
+  <main id="main"></main>
+  <nav class="dock" aria-label="صفحه‌ها"><div class="shape bar" id="bar"></div></nav>
+</div>
+<div class="auto" id="auto" hidden><b id="count"></b><button class="go" id="broken">نوار جابه‌جا شد، نگه دار</button><button class="go alt" id="halt">تمام کن</button></div>
+<script>
+{
+const $=(id)=>document.getElementById(id),fa=(n)=>String(n).replace(/\d/g,(d)=>'۰۱۲۳۴۵۶۷۸۹'[d]);
+const page=Math.min(5,Math.max(1,+new URLSearchParams(location.search).get('p')||1));
+const at=(p)=>location.pathname+'?p='+p;
+const WAYS={win:['همان روش الان پنل','روش تازه','روش تازه، نوار محو می‌شود'],
+ dock:['همان روش الان پنل','بدون لایهٔ جدا، با محو صفحه','لایهٔ جدا، بدون محو صفحه','بدون هر دو'],
+ edge:['محوی ملایم تا لبهٔ بالا','زیر ساعت کاملاً محو']};
+const now={win:WIN,dock:DOCK,edge:EDGE};
+const picks=(kind)=>`<div class="pick" data-kind="${kind}">${WAYS[kind].map((w,i)=>`<button type="button" value="${i+1}" aria-pressed="${now[kind]===String(i+1)}">${fa(i+1)} · ${w}</button>`).join('')}</div>`;
+const rows=(n)=>Array.from({length:n},(_,i)=>`<a class="row" href="${at(i%5+1)}"><i style="background:${['#0071e3','#30b854','#ff9f0a','#ff375f','#8e8e93'][i%5]}"></i><span>ردیف ${fa(i+1)}، رفتن به صفحهٔ ${fa(i%5+1)}</span>‹</a>`).join('');
+$('title').textContent=page===1?'آزمایش سوم':'صفحهٔ '+fa(page);
+$('bar').innerHTML=[1,2,3,4,5].map((p)=>`<a href="${at(p)}" class="${p===page?'on':''}">صفحه ${fa(p)}</a>`).join('');
+$('main').innerHTML=(page===1?`
+ <section class="card"><h2>۱. تاری پنجره</h2><p>صفحه را کمی بالا ببرید و پنجره را باز کنید. تاری باید از بالای ساعت تا پایین نوار سافاری یکدست باشد. بعد ببندید: پایین باید شیشه‌ای بماند.</p>
+ <button class="go" type="button" data-open>باز کردن پنجره</button></section>
+ <section class="card"><h2>فقط کیبورد، بدون پنجره</h2><p>روی کادر بزنید و کیبورد را ببندید.</p><input placeholder="اینجا بزنید" aria-label="نوشتن"></section>
+ <section class="card"><h2>۲. مرز بالای صفحه</h2><p>هر دو را بزنید، صفحه را بالا ببرید و ببینید مرزی زیر ساعت می‌ماند یا نه.</p>${picks('edge')}</section>
+ <section class="card"><h2>گزارش</h2><p>آخر کار این را کپی و برایم بفرستید.</p><pre id="report"></pre><button class="go" type="button" id="copy">کپی گزارش</button><button class="go alt" type="button" id="wipe">پاک کردن گزارش</button></section>`:
+ `<section class="card"><h2>صفحهٔ ${fa(page)}</h2><p>کیبورد را باز و بسته کنید یا به صفحهٔ دیگر بروید.</p><input placeholder="جستجو" aria-label="جستجو"><button class="go" type="button" data-open>باز کردن پنجره</button></section>`)+
+ `<section class="card">${rows(page===1?10:18+page*8)}</section>`;
+
+/* ---- the report: only sizes of the screen and what was tried ---- */
+const view=window.visualViewport;
+const sizes=()=>{const d=document.querySelector('.dock').getBoundingClientRect();return `y${Math.round(scrollY)} in${innerHeight} vv${Math.round(view.height)}+${Math.round(view.offsetTop)} doc${root.clientHeight} dock${Math.round(d.bottom)}`};
+const note=(what)=>{const all=KEEP.get('log','').split('\n').filter(Boolean);all.push(`w${WIN} d${DOCK} e${EDGE} p${page} ${what} | ${sizes()}`);KEEP.set('log',all.slice(-60).join('\n'));show()};
+const show=()=>{const r=$('report');if(r)r.textContent=`${(navigator.userAgent.match(/OS [\d_]+|Version\/[\d.]+/g)||[]).join(' ')} ${screen.width}x${screen.height} app:${matchMedia('(display-mode: standalone)').matches}\n${KEEP.get('log','')}`};
+
+/* ---- windows ---- */
+const inside=`<div class="panel" role="dialog" aria-label="پنجرهٔ آزمایشی"><h2 style="margin:0 0 10px;font-size:17px;text-align:center">پنجرهٔ آزمایشی</h2><input placeholder="برای کیبورد اینجا بزنید" aria-label="نوشتن در پنجره"><button class="go" type="button" data-close>بستن</button></div>`;
+let close=null;
+const hold=(e)=>{if(!e.target.closest('.panel'))e.preventDefault()};
+function open(){
+  if(close)return;note('open');document.body.classList.add('is-open');document.addEventListener('touchmove',hold,{passive:false});
+  const box=document.createElement('div');
+  box.innerHTML='<div class="room" data-close>'+inside+'</div>';box.className='win tiny';
+  const dim=document.createElement('div');dim.className='dim';dim.setAttribute('data-close','');
+  const place=()=>{const up=Math.min(scrollY,innerHeight*.3);dim.style.top=scrollY-up+'px';dim.style.height=innerHeight*1.5+up+'px'};
+  document.body.style.position='relative';place();addEventListener('scroll',place,{passive:true});document.body.append(dim,box);root.classList.add('is-dimmed');
+  close=()=>{close=null;if(document.activeElement)document.activeElement.blur();box.remove();dim.remove();removeEventListener('scroll',place);root.classList.remove('is-dimmed');
+    document.removeEventListener('touchmove',hold);document.body.classList.remove('is-open');setTimeout(()=>note('closed'),900)};
+}
+/* ---- the keyboard ---- */
+let full=view.height;const typing=()=>{full=Math.max(full,view.height);const up=full-view.height>120&&/INPUT/.test(document.activeElement.tagName);if(up!==document.body.classList.contains('is-typing')){document.body.classList.toggle('is-typing',up);setTimeout(()=>note(up?'keyboard':'keyboard gone'),700)}};
+view.addEventListener('resize',typing);document.addEventListener('focusout',()=>setTimeout(typing,300));
+/* ---- 30 page changes ---- */
+const LIMIT=30;let step=+KEEP.get('auto','0'),timer=0;
+function run(){$('auto').hidden=false;$('count').textContent=`بار ${fa(step)} از ${fa(LIMIT)} · روش ${fa(DOCK)}`;
+  const end=root.scrollHeight-innerHeight,to=Math.round(end*(.35+Math.random()*.6));setTimeout(()=>scrollTo({top:to,behavior:'smooth'}),250);
+  timer=setTimeout(()=>{if(step>=LIMIT)return finish('auto done');KEEP.set('auto',String(step+1));location.assign(at(page%5+1))},1500)}
+function finish(what){clearTimeout(timer);const s=step;step=0;KEEP.set('auto','0');$('auto').hidden=true;note(`${what} at ${s}`);alert(what==='auto done'?'۳۰ بار تمام شد و دکمه‌ای نزدید.':'ثبت شد.')}
+if(step)addEventListener('load',run);
+document.addEventListener('click',(e)=>{const b=e.target.closest('button,input,.panel,[data-close]');if(!b||b.matches('input,.panel'))return;
+  if(b.hasAttribute('data-open'))return open();if(b.hasAttribute('data-close'))return close&&close();
+  const kind=b.parentElement.dataset.kind;
+  if(kind){KEEP.set(kind,b.value);if(kind==='edge'){EDGE=b.value;root.dataset.edge=EDGE;b.parentElement.querySelectorAll('button').forEach((x)=>x.setAttribute('aria-pressed',String(x===b)));return}
+    try{sessionStorage.setItem('ios3-y',scrollY)}catch(_){ }return location.reload()}
+  if(b.id==='theme'){const t=root.dataset.theme==='dark'?'light':'dark';root.dataset.theme=t;KEEP.set('theme',t);document.querySelector('[name=theme-color]').content=t==='dark'?'#16171b':'#e9eaf1'}
+  if(b.id==='run'){step=1;KEEP.set('auto','1');note('auto start');run()}
+  if(b.id==='broken')finish('BAR MOVED');if(b.id==='halt')finish('stopped');
+  if(b.id==='wipe'){KEEP.set('log','');show()}
+  if(b.id==='copy')navigator.clipboard.writeText($('report').textContent).then(()=>{b.textContent='کپی شد'},()=>{b.textContent='کپی نشد؛ متن را دستی انتخاب کنید'})});
+try{const y=sessionStorage.getItem('ios3-y');if(y){sessionStorage.removeItem('ios3-y');addEventListener('load',()=>scrollTo(0,+y))}}catch(_){ }
+if(root.dataset.theme==='light')document.querySelector('[name=theme-color]').content='#e9eaf1';
+show();
+}
+</script>
+</body>
+</html>
