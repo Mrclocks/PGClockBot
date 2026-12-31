@@ -95,7 +95,7 @@ OPERATIONS = {
     # Moves an open bulk change of panel users forward, a few steps per run; needs no running bot.
     "pg_bulk_changes",
 }
-NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts", "stale_receipts"}
+NOTIFICATIONS = {"service_automation", "service_reservations", "expiry", "admin_daily_report", "targeted_campaigns", "broadcast", "channel_posts", "first_use_nudge", "cancellation_notifications", "panel_alert_notifications", "customer_notices", "webhook_watch", "start_watch", "ticket_reminders", "ticket_auto_close", "outage_alerts", "stale_receipts", "verifier_handoff"}
 
 
 class BackgroundSchedulerTests(unittest.IsolatedAsyncioTestCase):

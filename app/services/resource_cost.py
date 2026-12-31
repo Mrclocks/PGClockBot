@@ -107,6 +107,7 @@ JOB_LABELS: dict[str, str] = {
     "webhook_watch": "بررسی دریافت پیام تلگرام",
     "start_watch": "خبر استارت کاربر منتظر",
     "stale_receipts": "بستن رسیدهای سفارش‌های بسته‌شده",
+    "verifier_handoff": "ارسال رسیدهای بی‌پاسخ به ادمین",
     "pg_bulk_changes": "تغییر گروهی کاربران پاسارگارد",
 }
 

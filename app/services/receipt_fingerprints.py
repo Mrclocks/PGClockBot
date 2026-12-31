@@ -52,6 +52,18 @@ def _same_file(file_unique_id: str | None, sha256: str | None) -> ColumnElement[
     return or_(*clauses) if clauses else None
 
 
+async def first_marks_of(session: AsyncSession, payment: Payment) -> ReceiptMarks:
+    """The stored marks of the payment's current receipt; empty when none were kept."""
+    row = await session.scalar(
+        select(PaymentReceiptFingerprint)
+        .where(PaymentReceiptFingerprint.payment_id == int(payment.id))
+        # A photo held until its text arrived was stored before ``receipt_at``; extra photos come after the first.
+        .order_by(PaymentReceiptFingerprint.created_at < payment.receipt_at, PaymentReceiptFingerprint.id)
+        .limit(1)
+    )
+    return ReceiptMarks(row.file_unique_id, row.sha256, row.signature) if row is not None else ReceiptMarks()
+
+
 async def find_duplicate_receipts(
     session: AsyncSession,
     *,

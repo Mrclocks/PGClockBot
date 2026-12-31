@@ -126,7 +126,10 @@ class VerificationTests(ApprovalTestCase):
                 patch.object(receipts, "_approves_at_once", AsyncMock()) as local,
             ):
                 for _ in range(3):
+                    payment.verifier_handoff_at = None  # each round stands for a new receipt
+                    await session.commit()
                     await receipts.process_receipt(session, payment, bot=None, user_tg_id=None, evidence=PHOTO)
+                    await session.refresh(payment)
                 self.assertEqual(staff.await_count, 3)
                 local.assert_not_awaited()
                 self.assertEqual(payment.status, "pending")
@@ -143,6 +146,8 @@ class VerificationTests(ApprovalTestCase):
                 patch.object(receipts, "_passes_safeguards", AsyncMock(side_effect=[False, True])),
                 patch.object(receipts, "auto_approve_receipt", AsyncMock()) as approve,
                 patch.object(receipts, "reject_payment", AsyncMock()) as reject,
+                patch.object(receipts, "notify_verifier_rejected", AsyncMock()),
+                patch.object(receipts, "tell_payer_rejected", AsyncMock()),
             ):
                 for _ in range(3):
                     await receipts.process_receipt(session, payment, bot=None, user_tg_id=None, evidence=PHOTO)

@@ -451,6 +451,11 @@ class Payment(Base):
             "ix_payments_pending_receipt", "receipt_at",
             postgresql_where=text("status = 'pending' AND receipt_at IS NOT NULL"),
         ),
+        # Delegated receipts still undecided: what the verifier handoff scans every minute.
+        Index(
+            "ix_payments_verifier_waiting", "receipt_at",
+            postgresql_where=text("status = 'pending' AND verifier_destination IS NOT NULL"),
+        ),
         Index("ix_payments_wallet_shop_amount", "wallet_shop_id", "amount", "created_at"),
         # Receipts of one amount waiting for a decision, newest first: the match suggestions beside a receipt.
         Index(
@@ -468,6 +473,8 @@ class Payment(Base):
     receipt_file_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     # Non-null reserves the decision for the configured verifier or staff, even after restart.
     verifier_destination: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    # When staff were asked to review a delegated receipt; older than ``receipt_at`` = asked about an earlier one.
+    verifier_handoff_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # When the latest receipt arrived; NULL for payments from before this was recorded (never auto-approved).
     receipt_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Crypto quote shown to the customer: amount in millionths of the asset, toman per unit x 10^4, validity.

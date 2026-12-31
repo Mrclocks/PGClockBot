@@ -7,13 +7,15 @@ import hashlib
 import logging
 import os
 import re
+from collections import Counter
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
@@ -26,6 +28,9 @@ from app.services.secret_box import decrypt_secret, encrypt_secret
 logger = logging.getLogger(__name__)
 Decision = Literal["approve", "reject", "review"]
 MAX_RESPONSE = 4096
+# Below the updates one bot handles at once, so a slow verifier cannot occupy a whole shop bot.
+MAX_CALLS_PER_SHOP = 4
+_running_calls: Counter[int | None] = Counter()
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,9 +58,14 @@ def _prefix(shop_id: int | None) -> str:
     return f"RECEIPT_VERIFIER_{shop_id or 'MAIN'}"
 
 
-def destination_for_verifier(shop_id: int | None, number: str) -> str | None:
+def is_delegated(shop_id: int | None) -> bool:
+    """Whether new card orders of this shop are reserved for its verifier or staff."""
     prefix = _prefix(shop_id)
-    if not any(f"{prefix}_{key}" in os.environ for key in ("URL", "TOKEN")):
+    return any(f"{prefix}_{key}" in os.environ for key in ("URL", "TOKEN"))
+
+
+def destination_for_verifier(shop_id: int | None, number: str) -> str | None:
+    if not is_delegated(shop_id):
         return None
     # A missing destination must never switch the order back to timed approval.
     return encrypt_secret(number) or ""
@@ -89,6 +99,45 @@ async def request_verdict(client: httpx.AsyncClient, endpoint: Endpoint, payload
             body.extend(chunk)
         reply = Verdict.model_validate_json(body)
         return reply.decision if reply.receipt_id == receipt_id else "review"
+
+
+def not_handed_over() -> ColumnElement[bool]:
+    """Staff were not asked about the payment's current receipt yet."""
+    return or_(Payment.verifier_handoff_at.is_(None), Payment.verifier_handoff_at < Payment.receipt_at)
+
+
+async def claim_handoff(session: AsyncSession, payment_id: int) -> bool:
+    """Reserve the one review card of a delegated receipt; False when it was sent or decided. Commits."""
+    claimed = await session.execute(
+        update(Payment)
+        .where(
+            Payment.id == int(payment_id), Payment.status == PaymentStatus.PENDING.value,
+            Payment.verifier_destination.is_not(None), not_handed_over(),
+        )
+        .values(verifier_handoff_at=datetime.now(timezone.utc))
+        .execution_options(synchronize_session=False)
+    )
+    await session.commit()
+    return claimed.rowcount == 1
+
+
+async def _call(endpoint: Endpoint, payload: dict[str, object], evidence: Evidence) -> Decision:
+    """One bounded request; a busy shop, a timeout or an unusable reply means staff decide."""
+    if _running_calls[evidence.shop_id] >= MAX_CALLS_PER_SHOP:
+        logger.warning("Receipt verifier busy payment=%s", payload["payment_id"])
+        return "review"
+    _running_calls[evidence.shop_id] += 1
+    try:
+        async with asyncio_timeout(12), httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
+            payload["image_base64"] = base64.b64encode(evidence.image).decode("ascii")
+            return await request_verdict(client, endpoint, payload)
+    except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValidationError, ValueError):
+        logger.warning("Receipt verification unavailable payment=%s", payload["payment_id"])
+        return "review"
+    finally:
+        _running_calls[evidence.shop_id] -= 1
+        if not _running_calls[evidence.shop_id]:
+            del _running_calls[evidence.shop_id]
 
 
 async def _purchase_count(session: AsyncSession, user_id: int, shop_id: int | None) -> int:
@@ -129,13 +178,7 @@ async def verify_photo(session: AsyncSession, payment: Payment, evidence: Eviden
         "risk": {"level": evidence.risk.level, "reasons": evidence.risk.reasons} if evidence.risk else None,
     }
     await session.commit()
-    try:
-        async with asyncio_timeout(12), httpx.AsyncClient(timeout=10, trust_env=False, follow_redirects=False) as client:
-            payload["image_base64"] = base64.b64encode(evidence.image).decode("ascii")
-            decision = await request_verdict(client, endpoint, payload)
-    except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValidationError, ValueError):
-        logger.warning("Receipt verification unavailable payment=%s", payment.id)
-        decision = "review"
+    decision = await _call(endpoint, payload, evidence)
     if evidence.risk and REASON_UNASSESSED in evidence.risk.reasons:
         decision = "review"
     current = scope if decision == "review" else scope.with_for_update()

@@ -46,6 +46,7 @@ from app.db.models import BotUser, Order, Payment, PaymentMethod, Plan, PlanCate
 from app.services.bbc_settlement import CUSTOMER_UNAVAILABLE, BbcNotReady, ensure_gateway_ready, start_bbc_checkout
 from app.services.db_safe import rollback_quiet
 from app.services.receipt_mode import PHOTO, ask_receipt, mode_of
+from app.services.receipt_verifier import is_delegated
 from app.services.redact import user_safe_error
 from app.services.trial_notify import notify_trial_claimed
 from app.services.crypto_rates import display_amount, quote_for_wallet, record_crypto_payment, validity_note
@@ -2273,7 +2274,7 @@ async def pay_card_cb(
     if not card:
         await callback.answer("این کارت دیگر فعال نیست", show_alert=True)
         return
-    if on(ui.get("pay_card_auto_enabled")):
+    if on(ui.get("pay_card_auto_enabled")) and not is_delegated(order.reseller_id):
         secret = str(ui.get("card_auto_webhook_secret") or "").strip()
         if not secret or len(secret) < 16:
             await callback.answer(
@@ -2290,7 +2291,7 @@ async def pay_card_cb(
     amount = format_toman(order.amount, get_settings().currency)
     append = f"\n\n(پرداخت #{payment.id})"
     auto_hint_raw: str | None = None
-    if on(ui.get("pay_card_auto_enabled")) and getattr(payment, "verifier_destination", None) is None:
+    if on(ui.get("pay_card_auto_enabled")) and payment.verifier_destination is None:
         from app.services.payment_settlement import create_card_auto_awaiting
 
         await create_card_auto_awaiting(session, payment)
