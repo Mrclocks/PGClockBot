@@ -27,6 +27,7 @@ from app.services.nav_areas import (
     settings_sections,
     store_sections,
 )
+from app.services.nav_work_counts import NO_WORK
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.settings_hub import with_version
 from app.services.representative_rights import staff_may_manage_children
@@ -56,6 +57,7 @@ def nav_for_request(request: Request, staff: dict[str, Any]) -> PanelNav:
         bar_order=getattr(request.state, "bar_look", DEFAULT_LOOK).order,
         path=request.url.path,
         tab=_open_tab(request),
+        work=getattr(request.state, "panel_work_counts", NO_WORK),
     )
 
 

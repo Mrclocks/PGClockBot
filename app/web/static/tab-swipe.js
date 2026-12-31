@@ -184,6 +184,7 @@
 
   attach({
     area, find: () => ({ page, strip, tabs, active }), ownDrag: ".sales-plot, .section-tabs, .page-head, .topbar, .ui-modal",
-    canStart: () => !hasUnsaved() && !doc.querySelector(".ui-modal.open, .table-list-sm.is-selecting"),
+    // A strip the sidebar stands in for is not in sight (panel-look.css): nothing would show where a swipe leads.
+    canStart: () => strip.getClientRects().length > 0 && !hasUnsaved() && !doc.querySelector(".ui-modal.open, .table-list-sm.is-selecting"),
   });
 })(typeof window !== "undefined" ? window : globalThis);

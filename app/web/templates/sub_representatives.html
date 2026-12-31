@@ -15,13 +15,14 @@
 {%- endmacro %}
 {% block title %}زیرمجموعه‌ها{% endblock %}
 {% block content %}
-{% call(slot) page_header('users', (nav|default({})).customers_title or 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه') %}
+{% set menu_page = nav.page_name('customers') if nav is defined and nav else '' %}
+{% call(slot) page_header('users', (nav|default({})).customers_title or 'زیرمجموعه‌ها', settings='/resellers/child-sales', settings_label='تنظیمات زیرمجموعه', page=menu_page) %}
   {%- if slot == 'primary' and not creation.refusal %}
   <button type="button" class="btn" data-modal-open="modal-sub-rep-create"
           data-modal-load="/resellers/children/new" data-modal-load-target="modal-sub-rep-create-body">{{ act_label('افزودن زیرمجموعه') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({}), in_menu=menu_page) }}
 
 {{ page_links([
   {'label': 'درخواست‌های زیرمجموعه', 'href': '/resellers/child-requests', 'icon': 'applications', 'value': ((waiting_requests | fa) ~ ' منتظر') if waiting_requests else ''},

@@ -20,12 +20,13 @@
 {% set wanted = wanted | default({}) %}
 {% block title %}نمایندگان{% endblock %}
 {% block content %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', settings=nav.settings_of('resellers') if nav is defined and nav else none, settings_label='تنظیمات نمایندگی') %}
+{% set menu_page = nav.page_name('customers') if nav is defined and nav else '' %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'resellers', (nav|default({})).customers_title or 'نمایندگان', settings=nav.settings_of('resellers') if nav is defined and nav else none, settings_label='تنظیمات نمایندگی', page=menu_page) %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" data-modal-open="modal-reseller-create">{{ act_label('افزودن نماینده') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({}), in_menu=menu_page) }}
 
 {{ page_links([{'label': 'درخواست‌های نمایندگی', 'href': '/resellers/applications', 'icon': 'applications', 'value': ((waiting_applications | fa) ~ ' منتظر') if waiting_applications | default(0) else ''}]) }}
 

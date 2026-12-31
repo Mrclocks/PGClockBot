@@ -37,9 +37,10 @@
 {% elif can_finance_settings and open_finance_settings %}
 {% include "_finance_settings.html" %}
 {% else %}
-{{ page_header('coins', 'مالی', settings='/finance?tab=' ~ finance_tab ~ '&settings=list' if can_finance_settings else none, settings_label='تنظیمات مالی') }}
+{% set menu_page = nav.page_name('finance') if nav is defined and nav else '' %}
+{{ page_header('coins', 'مالی', settings='/finance?tab=' ~ finance_tab ~ '&settings=list' if can_finance_settings else none, settings_label='تنظیمات مالی', page=menu_page) }}
 
-{{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert, counts=work_counts) }}
+{{ finance_tabs(finance_tab, finance_access, cancel_alert=cancel_alert, counts=work_counts, in_menu=menu_page) }}
 
 {% if finance_tab in finance_access.action_tabs() | map(attribute='key') | list %}
 {{ waiting_tools(finance_tab, finance_access, 'waiting-list', counts=work_counts) }}

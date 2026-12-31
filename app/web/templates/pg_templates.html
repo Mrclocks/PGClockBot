@@ -4,12 +4,13 @@
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}قالب‌های پاسارگارد{% endblock %}
 {% block content %}
+{% set menu_page = nav.page_name('pg') if nav is defined and nav else '' %}
 {% call(slot) page_header('templates', 'قالب‌های کاربر', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-template-create" data-modal-load="/pg/templates/new" data-modal-load-target="modal-pg-template-create-body">{{ act_label('ساخت قالب') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد', in_menu=menu_page) }}
 <div class="card card-flush">
   <h2 class="sr-only">قالب‌های موجود</h2>
   {% if load_err and not templates %}

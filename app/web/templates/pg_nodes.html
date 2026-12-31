@@ -4,12 +4,13 @@
 {% from "_ds.html" import ds_fragment_modal %}
 {% block title %}نودهای پاسارگارد{% endblock %}
 {% block content %}
-{% call(slot) page_header('nodes', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
+{% set menu_page = nav.page_name('pg') if nav is defined and nav else '' %}
+{% call(slot) page_header('nodes', 'پاسارگارد', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None, page=menu_page) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-node-create" data-modal-load="/pg/nodes/new" data-modal-load-target="modal-node-create-body">{{ act_label('ساخت نود') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد', in_menu=menu_page) }}
 <div class="card card-flush">
   {% if load_err and not nodes %}
   {{ load_failed(load_err, '/pg/nodes') }}
