@@ -3,7 +3,7 @@
 :root { --up-art-w: 104px; --up-art-h: 74px; --up-card: 54px; --up-front: 62px; --up-thumb: 64px; --up-badge: 26px; --up-line: 1.5px; }
 .upload-box {
   position: relative; display: block; box-sizing: border-box; margin: 0; padding: var(--space-3) var(--space-2) var(--space-2_5);
-  border: var(--up-line) dashed color-mix(in srgb, var(--muted-fg) 45%, transparent); border-radius: var(--inner-radius);
+  border: var(--up-line) dashed color-mix(in srgb, var(--tint) 45%, transparent); border-radius: var(--inner-radius);
   background: color-mix(in srgb, var(--tile-blue) 4%, transparent); color: var(--foreground); cursor: pointer;
 }
 .upload-box:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -49,9 +49,9 @@
   position: relative; z-index: 1; display: grid; place-items: center; flex: none; width: var(--ctl-h); height: var(--ctl-h); min-height: 0; margin: 0; margin-inline-start: auto;
   padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted-fg); cursor: pointer;
 }
-.upload-chosen-drop::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 18%, transparent); }
+.upload-chosen-drop::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--tint) 18%, transparent); }
 .upload-chosen-drop svg { position: relative; }
-.upload-box-progress { display: block; height: 6px; margin-top: var(--space-1_5); border-radius: var(--control-radius); background: color-mix(in srgb, var(--muted-fg) 20%, transparent); overflow: hidden; }
+.upload-box-progress { display: block; height: 6px; margin-top: var(--space-1_5); border-radius: var(--control-radius); background: color-mix(in srgb, var(--tint) 20%, transparent); overflow: hidden; }
 .upload-box-progress[hidden] { display: none; }
 .upload-box-progress-bar { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
 .upload-box.is-uploading { pointer-events: none; }

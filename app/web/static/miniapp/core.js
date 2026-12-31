@@ -430,7 +430,7 @@
   }
 
   // The panel's page colour in each theme (miniapp.css --background).
-  const PAGE_COLOR = Object.freeze({ dark: "#000000", light: "#f2f2f7" });
+  const PAGE_COLOR = Object.freeze({ dark: "#16171b", light: "#e9eaf1" });
 
   /** Telegram's header, overscroll and bottom bar in the page colour, so no grey band frames the app. */
   function paintTelegramChrome(tg, color) {

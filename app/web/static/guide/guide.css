@@ -2,21 +2,21 @@
    published on its own domain without the panel's stylesheets. Borderless cards, capsules, one type scale, no gradients. */
 :root {
   color-scheme: light;
-  --bg: #f2f2f7;
+  --bg: #e9eaf1;
   --card: #fff;
-  --fill: #e5e5ea;
-  --line: #e5e5ea;
-  --ink: #000;
-  --sub: #6c6c70;
+  --fill: #dfe0ea;
+  --line: #e2e3ec;
+  --ink: #16171b;
+  --sub: #545564;
   --brand: #0071e3;
-  --link: #1757c4;
-  --sheet: #f2f2f7;
+  --link: #0057ae;
+  --sheet: #e9eaf1;
   --sheet-box: #fff;
   --glass: rgba(255, 255, 255, 0.31);
   --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.95), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.75), 0 0 0 0.5px rgba(0, 0, 0, 0.09);
   --lift: 0 1px 3px rgba(27, 27, 43, 0.06), 0 3px 12px rgba(27, 27, 43, 0.13);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.12);
-  --blue: #0071e3; --green: #2fb350; --orange: #f08300; --violet: #6155f5; --cyan: #00a5cc; --gray: #8e8e93; --red: #ff383c;
+  --blue: #0071e3; --green: #30b854; --orange: #fa8a1e; --violet: #6155f5; --cyan: #00b0d8; --gray: #7f8092; --red: #ff383c;
   --r-card: 28px;
   --r-inner: 22px;
   --r-pill: 999px;
@@ -31,40 +31,40 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #000;
-    --card: #1c1c1e;
-    --fill: #2c2c2e;
-    --line: #38383a;
-    --ink: #fff;
-    --sub: #aeaeb2;
+    --bg: #16171b;
+    --card: #23242c;
+    --fill: #32333d;
+    --line: #32333d;
+    --ink: #f7f7fa;
+    --sub: #b0b1be;
     --brand: #0071e3;
-    --link: #5cb8ff;
-    --sheet: #1c1c1e;
-  --sheet-box: #2c2c2e;
+    --link: #6cb7ff;
+    --sheet: #1f2027;
+    --sheet-box: #2a2b34;
     --glass: rgba(50, 50, 56, 0.35);
     --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.3), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.16);
     --lift: 0 2px 12px rgba(0, 0, 0, 0.4);
     --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
-    --blue: #0071e3; --green: #30b854; --orange: #ff9500; --violet: #6d6af0; --cyan: #00b5dc; --red: #ff4245;
+    --blue: #0071e3; --green: #30b854; --orange: #fa8a1e; --violet: #6155f5; --cyan: #00b0d8; --gray: #878896; --red: #ff383c;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #000;
-  --card: #1c1c1e;
-  --fill: #2c2c2e;
-  --line: #38383a;
-  --ink: #fff;
-  --sub: #aeaeb2;
+  --bg: #16171b;
+  --card: #23242c;
+  --fill: #32333d;
+  --line: #32333d;
+  --ink: #f7f7fa;
+  --sub: #b0b1be;
   --brand: #0071e3;
-  --link: #5cb8ff;
-  --sheet: #1c1c1e;
-  --sheet-box: #2c2c2e;
+  --link: #6cb7ff;
+  --sheet: #1f2027;
+  --sheet-box: #2a2b34;
   --glass: rgba(50, 50, 56, 0.35);
   --glass-line: inset 1px 1px 0.5px -0.5px rgba(255, 255, 255, 0.3), inset -1px -1px 0.5px -0.5px rgba(255, 255, 255, 0.16);
   --lift: 0 2px 12px rgba(0, 0, 0, 0.4);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
-  --blue: #0071e3; --green: #30b854; --orange: #ff9500; --violet: #6d6af0; --cyan: #00b5dc; --red: #ff4245;
+  --blue: #0071e3; --green: #30b854; --orange: #fa8a1e; --violet: #6155f5; --cyan: #00b0d8; --gray: #878896; --red: #ff383c;
 }
 
 *, *::before, *::after { box-sizing: border-box; }

@@ -112,5 +112,5 @@ button.ticket:focus-visible { outline: 2px solid var(--shape-ink); outline-offse
 .wheel-view .wheel-rim-light { fill: none; }
 .wheel-view .wheel-pointer { position: absolute; top: calc(-1 * var(--space-0)); left: 50%; width: 24px; height: 22px; transform: translateX(-50%); }
 .wheel-view .wheel-pointer path { fill: var(--tile-blue); stroke: var(--bg-card); stroke-width: 1.5; stroke-linejoin: round; }
-.wheel-view .wheel-hub { position: absolute; inset: 36%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0); border-radius: 50%; background: var(--bg-card); color: var(--tile-blue); font-size: var(--fs-2); font-weight: 700; line-height: 1; }
+.wheel-view .wheel-hub { position: absolute; inset: 36%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-0); border-radius: 50%; background: var(--bg-card); color: var(--brand-fg); font-size: var(--fs-2); font-weight: 700; line-height: 1; }
 .wheel-view .wheel-hub svg { width: 20px; height: 20px; }

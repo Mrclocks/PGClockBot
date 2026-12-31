@@ -1,46 +1,48 @@
 ﻿/* کلاک بات — shadcn dark minimal (no gradient / no glow) */
 :root {
   color-scheme: dark;
-  --background: #000000;
-  --foreground: #ffffff;
-  --card: #1c1c1e;
-  --card-fg: #ffffff;
-  --control-bg: #2c2c2e;
-  --control-bg-hover: #3a3a3c;
-  --muted: #2c2c2e;
-  --muted-fg: #aeaeb2;
+  --background: #16171b;
+  /* The cool grey that every faint wash is made of: a hover, a quiet box, a tag, a track. */
+  --tint: #b0b4dc;
+  --foreground: #f7f7fa;
+  --card: #23242c;
+  --card-fg: #f7f7fa;
+  --control-bg: #2e2f39;
+  --control-bg-hover: #393a45;
+  --muted: #32333d;
+  --muted-fg: #b0b1be;
   /* Status text on a tinted status surface (badge, flash, notice); the light theme darkens it for contrast. */
-  --ok-text: #4cd973;
-  --danger-text: #ff9a9c;
-  --warn-text: #ffb067;
+  --ok-text: #58d583;
+  --danger-text: #ff9c9d;
+  --warn-text: #ffb252;
   /* Solid success fill: a switch that is on, a credited amount. */
   --ok-solid: #30b854;
   /* Placeholder / example text inside inputs — muted in both themes */
-  --placeholder: #aeaeb2;
-  --border: #38383a;
-  --input: #38383a;
-  --ring: #5cb8ff;
+  --placeholder: #b0b1be;
+  --border: #32333d;
+  --input: #32333d;
+  --ring: #6cb7ff;
   --primary: #0071e3;
-  --primary-fg: #5cb8ff;
-  --secondary: #2c2c2e;
-  --secondary-fg: #ffffff;
-  --destructive: #ff4245;
-  --destructive-fg: #ff8a8d;
-  --ok: #30d158;
-  --ok-fg: #30d158;
-  --warn: #ff9230;
-  --warn-fg: #ffa14f;
-  --caution: #f97316;
-  --caution-fg: #fb923c;
+  --primary-fg: #6cb7ff;
+  --secondary: #32333d;
+  --secondary-fg: #f7f7fa;
+  --destructive: #ff383c;
+  --destructive-fg: #ff9c9d;
+  --ok: #30b854;
+  --ok-fg: #58d583;
+  --warn: #fa8a1e;
+  --warn-fg: #ffb252;
+  --caution: #fa8a1e;
+  --caution-fg: #ffb252;
   --info: #0071e3;
-  --info-fg: #5cb8ff;
+  --info-fg: #6cb7ff;
   --brand: #0071e3;
-  --brand-fg: #5cb8ff;
+  --brand-fg: #6cb7ff;
   /* Fixed brand base for translucent washes and logo chrome (same in both themes); a brand preset overrides it. */
   --brand-base: #0071e3;
   --brand-deep: #0064cc;
   /* Bot / PG solid chrome — no gradient borders */
-  --bot-line: #ff9230;
+  --bot-line: #fa8a1e;
   --pg-line: #0071e3;
   /* Internet operator tags on the outage page; the light theme darkens each for contrast on white. */
   --op-mci: #2dd4bf;
@@ -70,7 +72,7 @@
   --menu-radius: 22px;
   --inner-radius: 22px;   /* boxes inside a card; the .ds scope repeats it */
   --menu-item-radius: 16px;
-  --side-w: 248px;
+  --side-w: 272px;
   /* Mobile drawer width. Capped at 78vw so the fixed drawer never covers 80% of
      the viewport width — that is the threshold above which Safari 26+ starts
      tinting its bottom bar with the drawer's own background (invariant E). */
@@ -136,11 +138,13 @@
   --dock-glass-bg: linear-gradient(180deg, rgb(72 72 80 / 0.36), rgb(30 30 34 / 0.38));
   /* What the glass looks like over the bare page: the shapes wear it while they move between pages, and on a device
      without blur. */
-  --dock-glass-solid: #222226;
+  --dock-glass-solid: #25262e;
+  /* Words on the glass: pure white in the dark, because the glass lets a lit button through. */
+  --glass-fg: #ffffff;
   /* The same glass with more body, for a passing message over a list (toast.css). */
   --toast-glass: rgb(48 48 54 / 0.8);
   /* The live glass over the bare page, as plain colours: what a shape wears while the browser moves its picture. */
-  --dock-glass-still: linear-gradient(180deg, #1a1a1d, #0b0b0d);
+  --dock-glass-still: linear-gradient(180deg, #25262c, #17171d);
   --dock-glass-blur: blur(8px) saturate(2) brightness(0.85);
   --scrim-blur: blur(9px); /* the page behind an open window */
   --dock-glass-line: rgb(255 255 255 / 0.14);
@@ -151,9 +155,9 @@
   --auth-glow: radial-gradient(360px 360px at 0% 0%, rgb(0 113 227 / 0.2), transparent 72%), radial-gradient(360px 360px at 100% 94%, rgb(255 96 10 / 0.18), transparent 72%);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
      blur inside a glass shape would see only that shape. */
-  --dock-tint: color-mix(in srgb, var(--foreground) 8%, transparent);
+  --dock-tint: color-mix(in srgb, var(--tint) 8%, transparent);
   /* The solid colour of a modal's head and foot and of the phone header's box. */
-  --modal-frost-bg: #1c1c1e;
+  --modal-frost-bg: #1f2027;
   --modal-frost-line: transparent;
   /* Control size tiers (see «Control size tiers» at the end of this file). */
   --btn-h: 46px;
@@ -230,9 +234,9 @@
   --font: "Vazirmatn", sans-serif;
 
   --bg: var(--background);
-  --bg-card: #1c1c1e;
+  --bg-card: #23242c;
   --bg-muted: var(--muted);
-  --bg-hover: #2c2c2e;
+  --bg-hover: #2c2d37;
   --text: var(--foreground);
   --accent: var(--brand);
   --accent-fg: var(--brand-fg);
@@ -248,41 +252,43 @@
   /* Boxes and controls carry no outline: a surface is told apart by its fill. The width stays, so sizes do not move. */
   --edge: transparent;
   /* A neutral button or a control on a card, and the selected item of a bar. */
-  --fill: #2c2c2e;
-  --fill-strong: #3a3a3c;
-  --sel-soft: rgb(255 255 255 / 0.12);
+  --fill: #32333d;
+  --fill-strong: #41424e;
+  --sel-soft: rgb(176 180 220 / 0.16);
+  /* A lit row of a list: never the page's own grey, or the card would seem to have a hole. */
+  --sel-row: rgb(176 180 220 / 0.16);
   /* A switch between a few choices: its track and the neutral pill of the open one. */
-  --sw-off: #48484a;
-  --seg-bg: #2c2c2e;
-  --seg-on: #636366;
+  --sw-off: #4d4f5d;
+  --seg-bg: #2b2c35;
+  --seg-on: #5b5d6d;
   /* A solid main or danger button, and the text on it. */
   --btn-main: var(--brand);
   --btn-main-fg: #ffffff;
   --btn-danger: #d70015;
   /* The window: modal, menu and drawer, solid; only the page behind it is dimmed and blurred. */
-  --sheet-bg: #1c1c1e;
-  --sheet-bar: #1c1c1e;
+  --sheet-bg: #1f2027;
+  --sheet-bar: #1f2027;
   /* The head of a window: its own colour, thin enough to show what scrolls under it and still more covering than the
      glass, so the title is read first. Its foot catches a hair of light, or white cards under it would hide it. */
   --sheet-head-glass: color-mix(in srgb, var(--sheet-bar) 60%, transparent);
   --sheet-head-blur: blur(14px) saturate(1.8) brightness(0.68);
   --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.16);
-  --sheet-box: #2c2c2e;
-  --sheet-field: rgb(255 255 255 / 0.09);
-  --sheet-fill: rgb(255 255 255 / 0.12);
-  --sheet-fill-strong: rgb(255 255 255 / 0.18);
-  --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.17);
+  --sheet-box: #2a2b34;
+  --sheet-field: rgb(176 180 220 / 0.11);
+  --sheet-fill: #393a45;
+  --sheet-fill-strong: #474855;
+  --sheet-edge: inset 0 0 0 0.5px rgb(200 204 240 / 0.2);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.4);
   --sheet-dim: rgb(0 0 0 / 0.5);
   /* The bare page under that dim, as one solid colour (the page behind a window while the keyboard is up). */
   --sheet-ground: color-mix(in srgb, var(--background), black 50%);
-  --menu-bg: #2c2c30;
+  --menu-bg: #343541;
   --sheet-radius: 36px;
   /* Under a phone sheet: 8 like its sides, or 24 where the home indicator needs the room, its line in the middle. */
   --sheet-end-gap: clamp(var(--space-1), var(--safe-bottom), var(--space-3));
   /* Section colours of the icon tiles. */
-  --tile-orange: #ff9500; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6d6af0; --tile-gray: #8e8e93;
-  --tile-red: #ff4245; --tile-pink: #db34f2; --tile-cyan: #00b5dc; --tile-fg: #ffffff;
+  --tile-orange: #fa8a1e; --tile-blue: #0071e3; --tile-green: #30b854; --tile-violet: #6155f5; --tile-gray: #878896;
+  --tile-red: #ff383c; --tile-pink: #cb30e0; --tile-cyan: #00b0d8; --tile-fg: #ffffff;
   /* Assistant wave. */
   --wave-1: rgb(109 124 255 / 0.32); --wave-2: rgb(219 52 242 / 0.5); --wave-3: rgb(0 113 227 / 0.78);
   --fs-6: 28px; --fs-hero: 34px;
@@ -301,27 +307,27 @@
   --tile-h: 30px;
   --tile-ico-h: 18px;
   /* A notice: its round icon, and how much of its tone the box takes. */
-  --note-ico: 22px; --note-tint: 12%; --note-air: 14px; --note-btn: rgb(255 255 255 / 0.14);
+  --note-ico: 22px; --note-tint: 14%; --note-air: 14px; --note-btn: rgb(190 194 232 / 0.17);
   --r-tile: 8px;
   /* The two ends of the scale, for a fill that must stay itself in both themes. */
   --white: #ffffff; --black: #000000;
-  /* A faint wash of the page's own ink, weakest to strongest: a quiet box, a tag, a hover, a track. */
-  --wash-1: rgb(255 255 255 / 0.03); --wash-2: rgb(255 255 255 / 0.04); --wash-3: rgb(255 255 255 / 0.06); --wash-4: rgb(255 255 255 / 0.08);
+  /* A faint wash of --tint, weakest to strongest: a quiet box, a tag, a hover, a track. */
+  --wash-1: color-mix(in srgb, var(--tint) 3%, transparent); --wash-2: color-mix(in srgb, var(--tint) 8%, transparent); --wash-3: color-mix(in srgb, var(--tint) 9%, transparent); --wash-4: color-mix(in srgb, var(--tint) 16%, transparent);
   /* The wash under a status; its text is --ok-text, --warn-text, --danger-text or --info-fg. */
-  --ok-wash: rgb(34 197 94 / 0.1); --warn-wash: rgb(234 179 8 / 0.1); --danger-wash: rgb(239 68 68 / 0.1); --info-wash: rgb(59 130 246 / 0.1);
+  --ok-wash: color-mix(in srgb, var(--ok-text) 12%, transparent); --warn-wash: color-mix(in srgb, var(--warn-text) 12%, transparent); --danger-wash: color-mix(in srgb, var(--danger-text) 12%, transparent); --info-wash: color-mix(in srgb, var(--brand-fg) 12%, transparent);
   /* The colours Telegram gives a bot's button, as the settings page previews them: fill and text. */
-  --tone-primary: rgb(42 171 238 / 0.16); --tone-success: rgb(49 181 69 / 0.16); --tone-danger: rgb(229 57 53 / 0.16);
-  --tone-primary-fg: #7dd3fc; --tone-default-fg: var(--muted-fg);
+  --tone-primary: color-mix(in srgb, var(--brand-fg) 12%, transparent); --tone-success: color-mix(in srgb, var(--ok-text) 12%, transparent); --tone-danger: color-mix(in srgb, var(--danger-text) 12%, transparent);
+  --tone-primary-fg: #6cb7ff; --tone-default-fg: var(--muted-fg);
   /* A Telegram chat drawn in the panel (message_preview): the chat, a message, a plain and a coloured button. */
-  --chat-bg: #161618; --chat-bubble: #2c2c2e; --chat-key: rgb(255 255 255 / 0.14);
+  --chat-bg: #1b1c22; --chat-bubble: #2a2b34; --chat-key: rgb(255 255 255 / 0.14);
   --chat-key-primary: #1f6fc9; --chat-key-success: #237a3c; --chat-key-danger: #c0353a;
   --run-ring: 112px;
   /* A customer's coloured tag that has no colour of its own. */
   --tag-default: #22c55e;
-  --scroll-thumb: #3f3f46;
+  --scroll-thumb: #4d4f5d;
   --shadow-ink: rgb(0 0 0 / 0.35);
   --thumb-shadow: 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 1px rgb(0 0 0 / 0.2);
-  --chart-up: #60a5fa;
+  --chart-up: var(--tile-blue);
   --page-w: 980px;
 }
 
@@ -700,7 +706,7 @@ html[data-theme="light"] .channel-badge-dev {
   margin: 0;
   padding: 0 var(--space-1_5);
   border-radius: var(--control-radius);
-  background: var(--fill);
+  background: var(--control-bg);
   color: var(--foreground);
   font-size: var(--fs-3);
   cursor: pointer;
@@ -894,7 +900,7 @@ button.cell-user-link { padding: 0; border: 0; border-radius: 0; background: non
 .page-title-ico--pg { --tile-tone: var(--pg-line); }
 .page-title-ico--neutral {
   --tile-tone: var(--foreground);
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  background: color-mix(in srgb, var(--tint) 7%, transparent);
 }
 .page-head h1,
 .page-title h1 {
@@ -2133,7 +2139,8 @@ html[dir="rtl"] .ui-switch input:checked:active + .ui-switch-track::after {
    while the page scrolls under it, and read as focused. Touch keeps the press feedback below. */
 @media (hover: hover) and (pointer: fine) {
   .btn:hover, a.btn:hover {
-    background: color-mix(in srgb, var(--btn-tone, var(--btn-main)) 88%, var(--foreground));
+    /* Darker in both themes: a lighter blue would wash out the white words. */
+    background: color-mix(in srgb, var(--btn-tone, var(--btn-main)) 88%, var(--black));
     opacity: 1;
   }
 }
@@ -2776,7 +2783,7 @@ thead th {
 }
 @media (hover: hover) and (pointer: fine) {
   tbody tr:not(:has(> td[colspan])):hover td {
-    background: color-mix(in srgb, var(--muted-fg) 8%, transparent);
+    background: color-mix(in srgb, var(--tint) 8%, transparent);
   }
 }
 tr:last-child td { border-bottom: 0; }
@@ -3115,13 +3122,13 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 }
 .pw-toggle:focus-visible {
   color: var(--foreground);
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
   outline: none;
 }
 @media (hover: hover) and (pointer: fine) {
   .pw-toggle:hover {
     color: var(--foreground);
-    background: color-mix(in srgb, var(--foreground) 8%, transparent);
+    background: color-mix(in srgb, var(--tint) 8%, transparent);
     outline: none;
   }
 }
@@ -3176,7 +3183,7 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   background: var(--fill);
 }
 .setup-progress span.done {
-  background: color-mix(in srgb, var(--foreground) 32%, transparent);
+  background: color-mix(in srgb, var(--tint) 32%, transparent);
 }
 .setup-progress span:is(.current, .done.current) { width: 24px; background: var(--brand); }
 .setup-progress[hidden],
@@ -3191,7 +3198,7 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 .setup-probe-bar {
   height: 4px;
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  background: color-mix(in srgb, var(--tint) 8%, transparent);
   overflow: hidden;
 }
 .setup-probe-bar i {
@@ -3837,14 +3844,6 @@ form.settings-form > .actions.sticky-actions,
   color: var(--brand-fg);
   border-color: transparent;
   font-weight: 600;
-}
-@media (hover: hover) and (pointer: fine) {
-  .section-tabs a.active:hover,
-  .section-tabs .tab-btn.active:hover {
-    background: color-mix(in srgb, var(--brand-base) 20%, transparent);
-    color: var(--brand-fg);
-    opacity: 1;
-  }
 }
 .section-tabs a,
 .section-tabs .tab-btn {
@@ -4716,9 +4715,9 @@ form.settings-form > .actions.sticky-actions,
 }
 /* Light theme: slightly denser matte so frost stays readable on white cards. */
 html[data-theme="light"] {
-  --ok-text: #007029;
-  --danger-text: #ac1022;
-  --warn-text: #a84700;
+  --ok-text: #006626;
+  --danger-text: #a30f20;
+  --warn-text: #8f3f00;
   --op-mci: #0f766e;
   --op-irancell: #a16207;
   --op-rightel: #be185d;
@@ -4728,7 +4727,7 @@ html[data-theme="light"] {
   --op-asiatech: #1e3a8a;
   --op-red: #b91c1c;
   --op-other: var(--scroll-thumb);
-  --modal-frost-bg: #f2f2f7;
+  --modal-frost-bg: #e9eaf1;
 }
 /* Head and foot of a window share one colour. */
 .ui-modal-panel[data-scroll-shell="1"] > .ui-modal-scroll > .ui-modal-head,
@@ -5231,7 +5230,7 @@ td.byte-size {
 /* A transaction amount written left to right still lines up on the right edge with the text around it. Table
    cells stay right to left and isolate a Latin value in <bdi dir="ltr">, so they need no rule here. */
 .wallet-tx-amount { text-align: right; }
-.wallet-tx-amount.is-credit { color: var(--ok-solid); }
+.wallet-tx-amount.is-credit { color: var(--ok-text); }
 .wallet-tx-amount.is-debit { color: var(--danger-text); }
 .wallet-tx-reason {
   font-size: var(--fs-2);
@@ -5854,41 +5853,42 @@ td.col-address {
 /* —— Light theme —— */
 html[data-theme="light"] {
   color-scheme: light;
-  --background: #f2f2f7;
-  --foreground: #000000;
+  --background: #e9eaf1;
+  --tint: #4e528c;
+  --foreground: #16171b;
   --card: #ffffff;
-  --card-fg: #000000;
-  --control-bg: #f1f1f4;
-  --control-bg-hover: #e5e5ea;
-  --muted: #e5e5ea;
-  --muted-fg: #636367;
+  --card-fg: #16171b;
+  --control-bg: #f0f1f6;
+  --control-bg-hover: #e4e5ee;
+  --muted: #dfe0ea;
+  --muted-fg: #545564;
   /* Lighter than body muted so examples stay visibly soft on white controls */
-  --placeholder: #66666b;
-  --border: #e5e5ea;
-  --input: #e5e5ea;
-  --ring: #1757c4;
+  --placeholder: #545564;
+  --border: #e2e3ec;
+  --input: #e2e3ec;
+  --ring: #0057ae;
   --primary: #0071e3;
-  --primary-fg: #1757c4;
-  --secondary: #e5e5ea;
-  --secondary-fg: #000000;
+  --primary-fg: #0057ae;
+  --secondary: #dfe0ea;
+  --secondary-fg: #16171b;
   --destructive: #ff383c;
-  --destructive-fg: #ac1022;
-  --ok: #34c759;
-  --ok-fg: #007029;
-  --warn: #ff8d28;
-  --warn-fg: #a84700;
-  --caution: #ea580c;
-  --caution-fg: #c2410c;
+  --destructive-fg: #a30f20;
+  --ok: #30b854;
+  --ok-fg: #006626;
+  --warn: #fa8a1e;
+  --warn-fg: #8f3f00;
+  --caution: #fa8a1e;
+  --caution-fg: #8f3f00;
   --info: #0071e3;
-  --info-fg: #1757c4;
+  --info-fg: #0057ae;
   --brand: #0071e3;
-  --brand-fg: #1757c4;
-  --bot-line: #ff8d28;
+  --brand-fg: #0057ae;
+  --bot-line: #fa8a1e;
   --pg-line: #0071e3;
   --bg: var(--background);
   --bg-card: #ffffff;
   --bg-muted: var(--muted);
-  --bg-hover: #ededf1;
+  --bg-hover: #f0f1f6;
   --text: var(--foreground);
   --accent: var(--brand);
   --accent-fg: var(--brand-fg);
@@ -5896,13 +5896,14 @@ html[data-theme="light"] {
   --danger: var(--destructive);
   /* Light enough that the frosted menu over it still reads as glass, not a grey film. */
   --side-dim: rgba(0, 0, 0, 0.18);
-  --note-tint: 9%;
+  --note-tint: 10%;
   --dock-glass-bg: linear-gradient(180deg, rgb(255 255 255 / 0.42), rgb(255 255 255 / 0.2));
   --dock-glass-blur: blur(8px) saturate(2) brightness(1.03);
-  --dock-glass-solid: #fdfdfe;
+  --dock-glass-solid: #f7f7fb;
+  --glass-fg: #16171b;
   --toast-glass: rgb(253 253 254 / 0.8);
   --note-btn: #fff;
-  --dock-glass-still: linear-gradient(180deg, #fbfbff, #fafaff);
+  --dock-glass-still: linear-gradient(180deg, #f5f6fe, #f2f4ff);
   /* White glass on white cards: a dark hairline outside the bright edge and a soft lift keep the shapes standing off
      the page; the lift stays the shared --dock-shadow (see there why it is no deeper). */
   --dock-glass-line: rgb(255 255 255 / 0.65);
@@ -5911,36 +5912,36 @@ html[data-theme="light"] {
   --brand-base: #0071e3;
   --brand-deep: #0064cc;
   --dock-shadow: 0 1px 3px rgb(27 27 43 / 0.06), 0 2px 10px rgb(27 27 43 / 0.14);
-  --fill: #e5e5ea;
-  --fill-strong: #d9d9df;
-  --sel-soft: rgb(0 0 0 / 0.06);
-  --sw-off: #d1d1d6;
-  --seg-bg: #e5e5ea;
+  --fill: #dfe0ea;
+  --fill-strong: #d0d1de;
+  --sel-soft: rgb(78 82 140 / 0.12);
+  --sel-row: rgb(78 82 140 / 0.2);
+  --sw-off: #c6c8d6;
+  --seg-bg: #dadbe6;
   --seg-on: #ffffff;
   --btn-danger: #d70015;
-  --sheet-bg: #f2f2f7;
-  --sheet-bar: #f2f2f7;
+  --sheet-bg: #e9eaf1;
+  --sheet-bar: #e9eaf1;
   --sheet-head-blur: blur(14px) saturate(1.8);
   --sheet-head-foot: inset 0 -1px 0.5px -0.5px rgb(255 255 255 / 0.9), 0 0.5px 0 rgb(0 0 0 / 0.08);
   --sheet-box: #ffffff;
-  --sheet-field: rgb(118 118 128 / 0.1);
-  --sheet-fill: #e5e5ea;
-  --sheet-fill-strong: #d9d9df;
+  --sheet-field: rgb(78 82 140 / 0.09);
+  --sheet-fill: #dcdde8;
+  --sheet-fill-strong: #cecfdc;
   --sheet-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.6);
   --sheet-lift: 0 12px 44px rgb(0 0 0 / 0.12);
   --sheet-dim: rgb(0 0 0 / 0.28);
   --sheet-ground: color-mix(in srgb, var(--background), black 28%);
   --menu-bg: #ffffff;
-  --tile-orange: #f08300; --tile-blue: #0071e3; --tile-green: #2fb350; --tile-violet: #6155f5; --tile-red: #ff383c;
-  --tile-pink: #cb30e0; --tile-cyan: #00a5cc;
-  --wash-1: rgb(24 24 27 / 0.02); --wash-2: rgb(24 24 27 / 0.04); --wash-3: rgb(24 24 27 / 0.06); --wash-4: rgb(24 24 27 / 0.12);
-  --ok-wash: rgb(22 163 74 / 0.1); --warn-wash: rgb(202 138 4 / 0.1); --danger-wash: rgb(220 38 38 / 0.08); --info-wash: rgb(37 99 235 / 0.08);
-  --tone-primary: rgb(14 165 233 / 0.12); --tone-success: rgb(22 163 74 / 0.12); --tone-danger: rgb(220 38 38 / 0.1);
-  --tone-primary-fg: #0369a1; --tone-default-fg: #52525b;
-  --chat-bg: #e4e8ee; --chat-bubble: #ffffff; --chat-key: rgb(255 255 255 / 0.66);
-  --scroll-thumb: #d4d4d8;
+  --tile-gray: #7f8092;
+  --wash-1: color-mix(in srgb, var(--tint) 3%, transparent); --wash-2: color-mix(in srgb, var(--tint) 8%, transparent); --wash-3: color-mix(in srgb, var(--tint) 9%, transparent); --wash-4: color-mix(in srgb, var(--tint) 15%, transparent);
+  --ok-wash: color-mix(in srgb, var(--ok-text) 12%, transparent); --warn-wash: color-mix(in srgb, var(--warn-text) 12%, transparent); --danger-wash: color-mix(in srgb, var(--danger-text) 12%, transparent); --info-wash: color-mix(in srgb, var(--brand-fg) 12%, transparent);
+  --tone-primary: color-mix(in srgb, var(--brand-fg) 12%, transparent); --tone-success: color-mix(in srgb, var(--ok-text) 12%, transparent); --tone-danger: color-mix(in srgb, var(--danger-text) 12%, transparent);
+  --tone-primary-fg: #0057ae; --tone-default-fg: #545564;
+  --chat-bg: #dde0ea; --chat-bubble: #ffffff; --chat-key: rgb(255 255 255 / 0.66);
+  --scroll-thumb: #c6c8d6;
   --shadow-ink: rgb(0 0 0 / 0.14);
-  --chart-up: #2563eb;
+  --chart-up: var(--tile-blue);
   --wave-1: rgb(97 85 245 / 0.25); --wave-2: rgb(203 48 224 / 0.35); --wave-3: rgb(0 113 227 / 0.55);
 }
 
@@ -6065,13 +6066,6 @@ html[data-theme="light"] .section-tabs .tab-btn.active {
   color: var(--brand-fg);
   border-color: var(--edge);
 }
-@media (hover: hover) and (pointer: fine) {
-  html[data-theme="light"] .section-tabs a.active:hover,
-  html[data-theme="light"] .section-tabs .tab-btn.active:hover {
-    background: color-mix(in srgb, var(--brand-base) 18%, transparent);
-    color: var(--brand-fg);
-  }
-}
 html[data-theme="light"] .stat-ico { background: var(--muted); color: var(--muted-fg); }
 html[data-theme="light"] .auth-panel:not(.auth-panel--stage) {
   background: var(--bg-card);
@@ -6086,7 +6080,7 @@ html[data-theme="light"] .setup-progress span {
   background: var(--wash-4);
 }
 html[data-theme="light"] .setup-progress span.done {
-  background: color-mix(in srgb, var(--foreground) 35%, transparent);
+  background: color-mix(in srgb, var(--tint) 35%, transparent);
 }
 html[data-theme="light"] .setup-probe-bar {
   background: var(--wash-3);
@@ -6095,7 +6089,7 @@ html[data-theme="light"] .setup-probe-steps li::before {
   background: var(--wash-4);
 }
 html[data-theme="light"] .setup-probe-steps li.is-done::before {
-  background: color-mix(in srgb, var(--foreground) 40%, transparent);
+  background: color-mix(in srgb, var(--tint) 40%, transparent);
 }
 html[data-theme="light"] .setup-audit {
   background: var(--wash-1);
@@ -6170,7 +6164,7 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
   fill: none;
   stroke-width: 8;
 }
-.home-gauge-track { stroke: color-mix(in srgb, var(--muted-fg) 18%, transparent); }
+.home-gauge-track { stroke: color-mix(in srgb, var(--tint) 18%, transparent); }
 .home-gauge-val {
   stroke: var(--ok-fg);
   stroke-linecap: round;
@@ -6408,7 +6402,7 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
   justify-content: center;
   border: 1px solid var(--edge);
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  background: color-mix(in srgb, var(--tint) 7%, transparent);
   color: var(--foreground);
   font-family: inherit;
   font-size: var(--fs-2);
@@ -6428,7 +6422,7 @@ html[data-theme="light"] .setup-audit-badge.is-limited {
 @media (hover: hover) and (pointer: fine) {
   .magic-link-copy:hover {
     color: var(--foreground);
-    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+    background: color-mix(in srgb, var(--tint) 12%, transparent);
   }
 }
 .magic-link-copy:focus-visible {
@@ -7468,7 +7462,7 @@ tbody tr.is-bulk-selected {
   padding: 0;
   border: 0;
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--tint) 6%, transparent);
   color: var(--foreground);
   font-size: var(--fs-3);
   font-weight: 600;
@@ -7482,7 +7476,7 @@ tbody tr.is-bulk-selected {
 @media (hover: hover) and (pointer: fine) {
   .num-stepper-btn:hover {
     color: var(--foreground);
-    background: color-mix(in srgb, var(--foreground) 12%, transparent);
+    background: color-mix(in srgb, var(--tint) 12%, transparent);
   }
 }
 .num-stepper-btn:focus-visible {
@@ -7529,11 +7523,11 @@ input.num-stepper-input[dir="ltr"]:focus {
   border-color: var(--destructive);
 }
 html[data-theme="light"] .num-stepper-btn {
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  background: color-mix(in srgb, var(--tint) 5%, transparent);
 }
 @media (hover: hover) and (pointer: fine) {
   html[data-theme="light"] .num-stepper-btn:hover {
-    background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    background: color-mix(in srgb, var(--tint) 10%, transparent);
   }
 }
 
@@ -7733,15 +7727,13 @@ html[data-theme="light"] .sales-delta.down { color: var(--danger-text); }
   top: 0;
   transform: translateX(-50%);
   padding: var(--space-1) var(--space-1_5);
-  border: 1px solid var(--edge);
   border-radius: var(--inner-radius);
-  background: var(--card);
-  box-shadow: 0 8px 24px var(--shadow-ink);
+  background: var(--menu-bg);
+  box-shadow: var(--menu-shadow);
   font-size: var(--fs-2);
   white-space: nowrap;
   pointer-events: none;
 }
-html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 .sc-tip span { display: block; color: var(--muted-fg); }
 .sc-tip b { display: block; margin-top: var(--space-hair); font-size: var(--fs-3); }
 
@@ -7754,20 +7746,20 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 
 /* ---- Bot and PasarGuard overviews: server meters, live traffic ---- */
 .ov-live { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted-fg); font-size: var(--fs-2); white-space: nowrap; }
-.ov-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-fg) 22%, transparent); }
+.ov-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
 .ov-live.is-stale i { background: var(--muted-fg); box-shadow: none; }
 .ov-empty { margin: var(--space-2) 0; text-align: center; }
 
 .ov-server-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.ov-meter { --tone: var(--ok-fg); min-width: 0; }
-.ov-meter[data-tone="warn"] { --tone: var(--warn-fg); }
-.ov-meter[data-tone="caution"] { --tone: var(--caution-fg); }
-.ov-meter[data-tone="err"] { --tone: var(--destructive-fg); }
+.ov-meter { --tone: var(--ok); min-width: 0; }
+.ov-meter[data-tone="warn"] { --tone: var(--warn); }
+.ov-meter[data-tone="caution"] { --tone: var(--caution); }
+.ov-meter[data-tone="err"] { --tone: var(--destructive); }
 .ov-meter[data-tone="neutral"] { --tone: var(--muted-fg); }
 .ov-meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); margin-bottom: var(--space-1); }
 .ov-meter-top small { color: var(--muted-fg); font-size: var(--fs-2); }
 .ov-meter-top strong { font-size: var(--fs-4); line-height: 1.2; }
-.ov-track { height: 8px; border-radius: var(--control-radius); background: color-mix(in srgb, var(--muted-fg) 18%, transparent); overflow: hidden; }
+.ov-track { height: 8px; border-radius: var(--control-radius); background: color-mix(in srgb, var(--tint) 18%, transparent); overflow: hidden; }
 .ov-fill { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
 .ov-meter p { margin: var(--space-1) 0 0; font-size: var(--fs-2); }
 .ov-meter p.quota-bar-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-0) var(--space-1); font-size: var(--fs-2); }
@@ -7784,7 +7776,7 @@ html[data-theme="light"] .sc-tip { box-shadow: 0 8px 24px var(--shadow-ink); }
 
 .ov-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1_5); }
 .ov-rate { --line: var(--brand); display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; padding: var(--row-air-top) var(--card-pad); border-radius: var(--inner-radius); background: var(--bg-card); }
-.ov-rate[data-dir="up"] { --line: var(--ok-fg); }
+.ov-rate[data-dir="up"] { --line: var(--ok); }
 .ov-rate strong { font-size: var(--fs-6); font-weight: 700; line-height: 1.3; }
 .ov-rate strong i { font-style: normal; font-size: var(--fs-2); font-weight: 400; color: var(--muted-fg); }
 .ov-rates-foot { margin: var(--space-1) 0 0; padding-inline: var(--card-pad); color: var(--muted-fg); font-size: var(--fs-2); }
@@ -7955,7 +7947,7 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]) 
   width: var(--btn-h);
   height: var(--btn-h);
   border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--muted-fg) 12%, transparent);
+  background: color-mix(in srgb, var(--tint) 12%, transparent);
   color: var(--muted-fg);
 }
 .empty-state-ico svg { width: var(--ico-md); height: var(--ico-md); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -8137,13 +8129,13 @@ td.cell-wrap { white-space: normal; }
 .plan-cat-new-color { flex: 0 0 auto; width: 8.5rem; }
 .plan-cat-new-color .ui-select { width: 100%; margin: 0; }
 .plan-cat-new-color .ui-select[data-tone] { --plan-cat-tone: var(--muted-fg); }
-.plan-cat-new-color .ui-select[data-tone="primary"] { --plan-cat-tone: var(--info); }
-.plan-cat-new-color .ui-select[data-tone="success"] { --plan-cat-tone: var(--ok); }
-.plan-cat-new-color .ui-select[data-tone="danger"] { --plan-cat-tone: var(--destructive); }
+.plan-cat-new-color .ui-select[data-tone="primary"] { --plan-cat-tone: var(--info); --plan-cat-word: var(--brand-fg); }
+.plan-cat-new-color .ui-select[data-tone="success"] { --plan-cat-tone: var(--ok); --plan-cat-word: var(--ok-text); }
+.plan-cat-new-color .ui-select[data-tone="danger"] { --plan-cat-tone: var(--destructive); --plan-cat-word: var(--danger-text); }
 .plan-cat-new-color .ui-select:is([data-tone="primary"], [data-tone="success"], [data-tone="danger"]) .ui-select-toggle {
   border-color: var(--edge);
   background: color-mix(in srgb, var(--plan-cat-tone) 14%, transparent);
-  color: color-mix(in srgb, var(--plan-cat-tone) 75%, var(--foreground));
+  color: var(--plan-cat-word);
 }
 .ds .plan-cat-new .plan-cat-new-add {
   flex: 0 0 var(--btn-h);
@@ -8152,7 +8144,7 @@ td.cell-wrap { white-space: normal; }
   border: 1px solid var(--edge);
   border-radius: var(--control-radius);
   background: color-mix(in srgb, var(--brand) 12%, transparent);
-  color: var(--brand);
+  color: var(--brand-fg);
 }
 .plan-cat-new-add svg { width: 20px; height: 20px; }
 .plan-cat-new-error { flex-basis: 100%; color: var(--destructive-fg); }

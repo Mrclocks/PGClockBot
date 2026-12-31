@@ -14,7 +14,7 @@
 .install-step b { display: grid; flex: none; place-items: center; width: var(--note-ico); height: var(--note-ico); border-radius: 50%; background: var(--tile-blue); color: var(--tile-fg); font-size: var(--fs-2); font-weight: 600; line-height: 1; }
 .install-pic {
   display: flex; align-items: center; gap: var(--space-1_5); min-width: 0; padding: var(--space-1_5); border-radius: var(--inner-radius);
-  background: color-mix(in srgb, var(--foreground) 7%, transparent); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.4;
+  background: color-mix(in srgb, var(--tint) 7%, transparent); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.4;
 }
 .install-pic svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .install-url, .install-item {

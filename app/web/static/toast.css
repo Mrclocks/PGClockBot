@@ -16,14 +16,15 @@
 :is(.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast, .save-toast) > .flash-ico { order: -1; flex: none; width: var(--toast-ico); height: var(--toast-ico); margin: 0; }
 :is(.upload-toast, .save-toast) > .flash-ico { background: var(--tile-green); }
 :is(.main-body > .flash.ok:first-child, .flash.ok.is-floating, .upload-toast, .save-toast) > .flash-ico svg { width: 16px; height: 16px; }
-.toast-sub { display: block; color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; overflow-wrap: anywhere; }
+/* The glass lets a white or black picture through, so the small line and the way back are a step nearer the text colour. */
+.toast-sub { display: block; color: color-mix(in srgb, var(--foreground) 85%, transparent); font-size: var(--fs-2); font-weight: 400; overflow-wrap: anywhere; }
 
 /* With a way back, or a refusal that stays until it is read: this one is pressed, so it takes the touch. */
 .save-toast { pointer-events: auto; }
-.save-toast > button { flex: none; min-height: 44px; margin-block: calc(-1 * var(--space-1)); margin-inline-start: auto; padding: 0 var(--space-1); border: 0; background: none; color: var(--brand-fg); font: inherit; cursor: pointer; }
+.save-toast > button { flex: none; min-height: 44px; margin-block: calc(-1 * var(--space-1)); margin-inline-start: auto; padding: 0 var(--space-1); border: 0; background: none; color: color-mix(in srgb, var(--brand-fg) 45%, var(--foreground)); font: inherit; cursor: pointer; }
 .save-toast > button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 /* A refusal is solid: it is read, not glanced at. */
-.save-toast[data-tone="err"] { background: var(--menu-bg); color: var(--destructive); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.save-toast[data-tone="err"] { background: var(--menu-bg); color: var(--danger-text); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* Above the bottom bar, not over it. */
 @media (max-width: 900px) {

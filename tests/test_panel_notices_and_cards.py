@@ -78,7 +78,7 @@ class InstallOfferTests(unittest.TestCase):
         self.assertIn('aria-label="بستن پیشنهاد نصب"', html)
 
     def test_the_launch_screen_has_the_colour_of_the_chosen_theme(self) -> None:
-        for theme, colour in (("light", "#f2f2f7"), ("dark", "#000000"), ("anything", "#000000")):
+        for theme, colour in (("light", "#e9eaf1"), ("dark", "#16171b"), ("anything", "#16171b")):
             with self.subTest(theme=theme):
                 manifest = build_manifest({}, theme)
                 self.assertEqual((manifest["background_color"], manifest["theme_color"]), (colour, colour))

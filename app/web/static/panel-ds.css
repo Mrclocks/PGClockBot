@@ -481,7 +481,7 @@
 .ds .ds-tags, .ds .ui-switch-grid { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .ds .ds-tag, .ds .ui-switch-chip {
   position: relative; gap: var(--space-1); min-height: var(--cmp-h); padding: 0 var(--space-1_5); margin: 0;
-  border-radius: var(--control-radius); border: 1px solid var(--edge); background: color-mix(in srgb, var(--foreground) 6%, transparent); font-size: var(--fs-3); font-weight: 500; cursor: pointer; direction: rtl; flex-direction: row-reverse;
+  border-radius: var(--control-radius); border: 1px solid var(--edge); background: color-mix(in srgb, var(--tint) 6%, transparent); font-size: var(--fs-3); font-weight: 500; cursor: pointer; direction: rtl; flex-direction: row-reverse;
 }
 .ds .form-field > small.ds-need, .ds .ds-need { color: var(--danger-text); font-size: var(--fs-2); }
 .ds .ds-tag input { position: absolute; opacity: 0; pointer-events: none; }
@@ -676,7 +676,7 @@
 .side-search-results {
   position: absolute; inset-inline: 0; top: calc(100% + var(--space-1)); z-index: 60;
   display: flex; flex-direction: column; max-height: min(60vh, 440px); overflow-y: auto; padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius); background: var(--bg-card);
+  border-radius: var(--radius); background: var(--menu-bg);
   box-shadow: var(--dock-glass-highlight), var(--dock-shadow);
 }
 .side-search-results[hidden] { display: none; }
@@ -1246,7 +1246,7 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 }
 .ds .sub-pack {
   display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-2);
-  border: 1px solid var(--edge); border-radius: var(--inner-radius); background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  border: 1px solid var(--edge); border-radius: var(--inner-radius); background: color-mix(in srgb, var(--tint) 3%, transparent);
 }
 .ds .sub-pack-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .ds .sub-pack-head strong { min-width: 0; font-size: var(--fs-4); font-weight: 700; overflow-wrap: anywhere; }
@@ -1271,5 +1271,5 @@ html.can-install .install-hint { display: block; }
 .install-hint .btn { flex: none; }
 /* A small round × in a full-size touch area. */
 html[data-theme] .install-hint .install-hint-close { position: relative; margin-inline: calc(-1 * var(--space-1)); background: none; }
-.install-hint .install-hint-close::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--muted-fg) 16%, transparent); }
+.install-hint .install-hint-close::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--tint) 16%, transparent); }
 .install-hint .install-hint-close svg { position: relative; width: 12px; height: 12px; stroke-width: 2.6; color: var(--muted-fg); }

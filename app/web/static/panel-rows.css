@@ -164,6 +164,8 @@
 /* The touch area is a full 44, taller than the capsule. */
 .li-tool, .table-list-sm.li-tap > thead .ui-select-toggle { position: relative; }
 .li-tool::after, .table-list-sm.li-tap > thead .ui-select-toggle::after { content: ""; position: absolute; inset: calc((var(--ctl-sm-h) - 44px) / 2) 0; }
+@media (hover: hover) and (pointer: fine) { .li-tool:hover { background: var(--fill-strong); } }
+.table-list-sm.li-tap > thead .ui-select.open .ui-select-toggle { background: var(--fill-strong); }
 .li-tool:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .li-tool svg { flex: 0 0 auto; width: var(--ico-xs); height: var(--ico-xs); fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .table-list-sm.li-tap > thead .ui-select-toggle { flex-direction: row-reverse; max-width: 100%; }
@@ -242,9 +244,10 @@
 /* The row under the pointer is tinted as one piece: its cells have gaps between them, which would show. */
 @media (hover: hover) and (pointer: fine) {
   .table-list-sm.li-tap > tbody > tr:not(:has(> td[colspan])):hover > td { background: none; }
-  .table-list-sm.li-tap > tbody > tr:not(:has(> td[colspan]), :has(.cell-name-link[aria-current="true"]), .is-bulk-selected):hover { background: color-mix(in srgb, var(--muted-fg) 8%, transparent); }
+  .table-list-sm.li-tap > tbody > tr:not(:has(> td[colspan]), :has(.cell-name-link[aria-current="true"]), .is-bulk-selected):hover { background: color-mix(in srgb, var(--tint) 8%, transparent); }
 }
-.table-list-sm.li-tap.is-selecting > tbody > tr.is-bulk-selected { background: var(--sel-soft); }
+/* A quiet capsule beside a name keeps its contrast on the lit row. */
+.table-list-sm.li-tap.is-selecting > tbody > tr.is-bulk-selected { --muted-fg: color-mix(in srgb, var(--foreground) 82%, transparent); background: var(--sel-row); }
 /* A chosen row says so with a check, not with a filled ring. */
 .table-list-sm.li-tap .table-select-input:checked {
   background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 10.4l2.8 2.8L14 7.6'/%3E%3C/svg%3E") center / 100% no-repeat;

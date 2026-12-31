@@ -83,7 +83,7 @@ class DoneMessageTests(unittest.TestCase):
         self.page.evaluate("() => { window.answer = 'ok=1'; document.documentElement.classList.add('lite'); document.querySelector('.save-toast').remove(); }")
         self.pick("orange")
         plain = self.page.evaluate(LOOK, ".save-toast")
-        self.assertEqual((plain["glass"], plain["back"]), (False, "rgb(253, 253, 254)"))
+        self.assertEqual((plain["glass"], plain["back"]), (False, "rgb(247, 247, 251)"))
 
     def test_the_risk_tag_is_saved_by_its_tap_and_changed_wherever_that_person_is_written(self) -> None:
         self.pick("red")

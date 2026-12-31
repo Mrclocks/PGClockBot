@@ -105,7 +105,7 @@ READS = """async ([src, sel]) => {
     .map((part) => part <= 0.03928 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
     return 0.2126 * red + 0.7152 * green + 0.0722 * blue; };
   const glass = light(ctx.getImageData(Math.round(r.left + r.width / 2), Math.round(r.top + 4), 1, 1).data);
-  ctx.fillStyle = getComputedStyle(document.body).color;
+  ctx.fillStyle = getComputedStyle(el.querySelector('a') || el).color;
   ctx.fillRect(0, 0, 1, 1);
   const text = light(ctx.getImageData(0, 0, 1, 1).data);
   return (Math.max(glass, text) + 0.05) / (Math.min(glass, text) + 0.05);
