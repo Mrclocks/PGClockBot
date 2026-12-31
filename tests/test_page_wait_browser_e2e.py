@@ -9,15 +9,17 @@ from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
 SEEN = """() => {
   const box = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return [r.left, r.right, r.top].map(Math.round); };
+  const column = () => { const main = document.querySelector('.main-body'), r = main.getBoundingClientRect(), room = getComputedStyle(main);
+    return [r.left + parseFloat(room.paddingLeft), r.right - parseFloat(room.paddingRight), r.top].map(Math.round); };
   const cover = document.getElementById('page-wait');
   const card = document.querySelector('.page-wait-card');
   const shapes = ['.page-head .page-head-main', innerWidth < 901 ? '.bottom-dock-bar' : '.area-nav'];
   return {
-    hidden: cover.hidden, title: document.querySelector('.page-head h1').textContent.trim(),
+    hidden: cover.hidden, title: document.querySelector('.page-head h1').innerText.trim(),
     back: Boolean(document.querySelector('.page-head .page-back')), scroll: [scrollY, document.querySelector('.main').scrollTop],
     menu: [...document.querySelectorAll(innerWidth < 901 ? '.bottom-dock-item.is-active' : '.area-item.is-active')].map((a) => a.textContent.trim().split(/\\s/)[0]),
     tabs: [...document.querySelectorAll('.section-tabs a.active')].map((a) => a.getAttribute('href')),
-    card: card && box('.page-wait-card'), column: box('.main-body .section-tabs'),
+    card: card && box('.page-wait-card'), column: column(),
     covered: shapes.filter((sel) => { const r = document.querySelector(sel).getBoundingClientRect();
       return cover.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)); }),
   };
@@ -55,11 +57,11 @@ class PageWaitTests(RoutesHarness):
 
     async def test_the_menu_and_the_title_turn_to_the_next_page_and_back(self) -> None:
         html = await self._page()
-        for width, menu in ((390, ".bottom-dock-bar"), (1280, ".area-nav")):
+        for width, menu, here, there in ((390, ".bottom-dock-bar", "مالی", "مشتری‌ها"), (1280, ".area-nav", "سفارش‌ها", "کاربران")):
             with self.subTest(width=width):
                 before, during, after = await asyncio.to_thread(_tap, html, f'{menu} a[href="/users"]', width=width)
-                self.assertEqual((before["title"], before["menu"]), ("مالی", ["مالی"]))
-                self.assertEqual((during["title"], during["menu"], during["back"]), ("مشتری‌ها", ["مشتری‌ها"], False))
+                self.assertEqual((before["title"], before["menu"]), (here, ["مالی"]))
+                self.assertEqual((during["title"], during["menu"], during["back"]), (there, ["مشتری‌ها"], False))
                 self.assertEqual(during["covered"], [], "the header and the menu stay above the grey cards")
                 self.assertEqual(during["card"][:2], before["column"][:2], "the grey cards stand in the page's own column")
                 self.assertEqual(during["scroll"], before["scroll"])

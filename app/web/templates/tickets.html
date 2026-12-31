@@ -10,12 +10,13 @@
 {% if open_supports_modal %}
 {% include "_support_settings.html" %}
 {% else %}
-{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', settings='/tickets?supports=1' if can_manage_supports else none, settings_label='تنظیمات پشتیبانی') %}
+{% set menu_page = nav.page_name('customers') if nav is defined and nav else '' %}
+{% call(slot) page_header('users' if (nav|default({})).customers_title else 'tickets', (nav|default({})).customers_title or 'پشتیبانی', settings='/tickets?supports=1' if can_manage_supports else none, settings_label='تنظیمات پشتیبانی', page=menu_page) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-ticket-new">{{ act_label('تیکت جدید') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({})) }}
+{{ nav_tabs((nav|default({})).customer_tabs, 'مشتری‌ها', counts=nav_counts|default({}), in_menu=menu_page) }}
 {{ support_links(support_tabs, open_incidents | default(0)) }}
 
 {# The customers' tickets are the page; the few tickets between the panel's own people follow, only when there are any. #}

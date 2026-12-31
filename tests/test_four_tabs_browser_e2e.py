@@ -8,7 +8,7 @@ import re
 from tests.test_ui_polish_browser_e2e import _launch, _Pages
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
-STRIP = re.compile(r'(<nav class="section-tabs area-tabs"[^>]*>).*?(</nav>)', re.S)
+STRIP = re.compile(r'(<nav class="section-tabs area-tabs[^"]*"[^>]*>).*?(</nav>)', re.S)
 LABELS = ("کاربران", "اشتراک‌ها", "زیرمجموعه‌ها", "پشتیبانی")
 OVERFLOW = "(() => { const strip = document.querySelector('.area-tabs'); return strip.scrollWidth - strip.clientWidth; })()"
 

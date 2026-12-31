@@ -13,13 +13,14 @@
 {% set asked_tab = request.query_params.get('tab') %}
 {% set plans_tab = asked_tab if asked_tab in plan_tabs else 'users' %}
 {% set plan_titles = {'users': 'پلن‌ها', 'resellers': 'پلن نماینده', 'packs': 'حجم و زمان'} %}
+{% set menu_page = nav.page_name('store') if nav is defined and nav else '' %}
 {% call(slot) page_header('plans', plan_titles[plans_tab], back='/store', back_label='فروشگاه', settings=nav.settings_of('reseller_plans' if plans_tab == 'resellers' else 'plans') if nav is defined and nav else none, settings_label='تنظیمات نمایندگی' if plans_tab == 'resellers' else 'تنظیمات تحویل سرویس') %}
   {%- if slot == 'primary' %}
   <button type="button" class="btn" id="btn-add-plan" data-modal-open="modal-plan-unified">{{ act_label('بستهٔ جدید' if plans_tab == 'packs' else 'افزودن پلن') }}</button>
   {%- endif %}
 {% endcall %}
 
-{{ plans_kinds(plan_tabs + (['children'] if sells_to_children else []), plans_tab) }}
+{{ plans_kinds(plan_tabs + (['children'] if sells_to_children else []), plans_tab, in_menu=menu_page) }}
 
 {# flash_ok / flash_err rendered once in base.html #}
 {% if pg_error %}<div class="flash warn">{{ (pg_error | string).rstrip('. ') }}. پلن ذخیره می‌شود ولی سرویس تحویل نمی‌شود.</div>{% endif %}

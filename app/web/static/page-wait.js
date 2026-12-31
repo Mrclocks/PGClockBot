@@ -145,7 +145,8 @@
     const title = header() && header().querySelector("h1");
     if (!title) return;
     const page = {
-      title: title.textContent.trim(),
+      // Only what is in sight: a page in the menu has two names, one for each kind of screen (page_title).
+      title: title.innerText.trim(),
       hasBack: Boolean(header().querySelector(".page-back")),
       shape: shapeHere(),
       hasTabs: has(".section-tabs"),
@@ -161,19 +162,27 @@
     return Array.from(doc.querySelectorAll(".area-nav a[href]")).find((item) => pageKey(new URL(item.href)) === pageKey(url)) || null;
   }
 
+  /** The row the menu lights for ``url``: the pressed row, or under a pressed area the one of its pages that opens. */
+  function openRow(url, pressed) {
+    const group = pressed.closest(".area-group");
+    if (!group) return null;
+    return Array.from(group.querySelectorAll(".area-page")).find((item) => new URL(item.href).pathname === url.pathname && (item === pressed || pressed.classList.contains("area-item"))) || null;
+  }
+
   /** The page a link opens: as it was last seen, or as the menu calls it. ``title`` is "" while nobody knows it. */
   function pageOf(url, link) {
     const known = readPages().find((entry) => entry[0] === pageKey(url));
     if (known) return known[1];
     const page = { title: "", hasBack: true, ...guessPage(url) };
-    const twin = link && menuTwin(url, link);
+    const pressed = link && menuTwin(url, link);
+    const twin = pressed && (openRow(url, pressed) || pressed);
     const words = twin && twin.querySelector(".area-label, .bottom-dock-label");
     if (!words) return page;
     const group = twin.closest(".area-group");
     const isRow = twin.classList.contains("area-page");
-    // The pages of an area with a list of its own stand behind that list; the others are tabs under the area's name.
+    // The pages of an area with a list of its own stand behind that list; on a phone the others are tabs under its name.
     page.hasBack = isRow && /^\/(store|panel-settings)$/.test(group.querySelector(".area-item").getAttribute("href"));
-    page.title = (isRow && !page.hasBack ? group.querySelector(".area-label") : words).textContent.trim();
+    page.title = (isRow && !page.hasBack && !group.getClientRects().length ? group.querySelector(".area-label") : words).textContent.trim();
     return page;
   }
 
@@ -202,7 +211,7 @@
     next.toggleAttribute("data-phone-brand", url.pathname === "/home");
     if (hasBack) next.querySelector(".page-head-main").prepend(doc.getElementById("page-wait-back").content.cloneNode(true));
     const picture = next.querySelector(".page-title-ico");
-    if (picture && title !== head.querySelector("h1").textContent.trim()) {
+    if (picture && title !== head.querySelector("h1").innerText.trim()) {
       const twin = link && menuTwin(url, link);
       const known = twin && (twin.closest(".area-group") || twin).querySelector(".tile svg, .nav-ico");
       const inside = picture.matches("svg") ? picture : picture.querySelector("svg");
@@ -223,7 +232,7 @@
     const group = twin && twin.closest(".area-group");
     if (!group) return;
     const nav = group.closest(".area-nav");
-    const page = Array.from(group.querySelectorAll(".area-page")).find((item) => new URL(item.href).pathname === url.pathname && (item === twin || twin.classList.contains("area-item")));
+    const page = openRow(url, twin);
     nav.querySelectorAll(".area-group").forEach((other) => {
       const isHere = other === group;
       const item = other.querySelector(".area-item");

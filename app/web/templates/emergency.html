@@ -6,8 +6,9 @@
 {% from "_waiting_empty.html" import waiting_empty %}
 {% block title %}سرویس‌های اضطراری{% endblock %}
 {% block content %}
-{{ page_header('coins', 'مالی') }}
-{{ finance_tabs('emergency', finance_access, counts=work_counts) }}
+{% set menu_page = nav.page_name('finance') if nav is defined and nav else '' %}
+{{ page_header('coins', 'مالی', page=menu_page) }}
+{{ finance_tabs('emergency', finance_access, counts=work_counts, in_menu=menu_page) }}
 {{ waiting_tools('emergency', finance_access, 'waiting-list', counts=work_counts) }}
 {% if flash_ok %}<div class="flash ok">{{ flash_ok }}</div>{% endif %}
 {% if flash_err %}{% from "macros.html" import error_flash %}{{ error_flash(flash_err) }}{% endif %}

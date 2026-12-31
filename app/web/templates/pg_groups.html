@@ -3,12 +3,13 @@
 {% from "macros.html" import switch, switch_chip, row_actions, table_select_head, list_select_button, table_select_cell, table_bulk_bar, modal_title, page_header, act_label, load_failed, nav_tabs %}
 {% block title %}گروه‌های پاسارگارد{% endblock %}
 {% block content %}
+{% set menu_page = nav.page_name('pg') if nav is defined and nav else '' %}
 {% call(slot) page_header('groups', 'گروه‌ها', 'pg', back=(nav|default({})).pg_back or None, back_label=(nav|default({})).pg_back_label or None) %}
   {%- if slot == 'primary' and can_create %}
   <button type="button" class="btn" data-modal-open="modal-pg-group-create">{{ act_label('ساخت گروه') }}</button>
   {%- endif %}
 {% endcall %}
-{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد') }}
+{{ nav_tabs((nav|default({})).pg_page_tabs, 'پاسارگارد', in_menu=menu_page) }}
 
 <div class="card card-flush">
   <h2 class="sr-only">گروه‌های موجود</h2>

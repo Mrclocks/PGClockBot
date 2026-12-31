@@ -10,6 +10,7 @@ from app.api.app import templates
 from app.services.finance_tabs import SETTINGS_VIEW
 from app.services.marketing_nav import marketing_sections
 from app.services.nav_areas import PanelNav, panel_nav
+from app.services.nav_work_counts import WorkCounts
 from app.services.tools_nav import tool_sections
 
 OWNER = {"role": "admin", "permissions": [], "org_principal_id": 1, "org_depth": 0, "org_parent_id": None,
@@ -71,6 +72,26 @@ class SidebarPagesTests(unittest.TestCase):
         self.assertEqual(rows(orders_only, "finance"), ["منتظر", "سفارش‌ها", "گزارش"])
         self.assertEqual(lit(orders_only), ["گزارش"])
         self.assertNotIn("store", orders_only.pages)
+
+    def test_the_header_names_the_open_page_only_where_the_sidebar_lists_it(self) -> None:
+        for path, tab, area, name in (
+            ("/users", "", "customers", "کاربران"), ("/finance", "orders", "finance", "سفارش‌ها"),
+            ("/emergency", "", "finance", "منتظر"), ("/plans", "packs", "store", "حجم و زمان"),
+            ("/pg/users", "", "pg", ""), ("/finance", "orders", "customers", ""), ("/finance", SETTINGS_VIEW, "finance", ""),
+        ):
+            with self.subTest(path=path, area=area):
+                self.assertEqual(nav_of(OWNER, path, tab).page_name(area), name)
+        self.assertEqual(nav_of({**SHOP, "permissions": ["tickets"]}, "/tickets").page_name("customers"), "")
+
+    def test_a_colleague_of_pasarguard_only_has_its_pages_in_the_sidebar(self) -> None:
+        colleague = {"role": "reseller", "bot_user_id": 7, "shop_enabled": False, "permissions": [], "pg_permissions": OWNER["pg_permissions"]}
+        nav = nav_of(colleague, "/pg/users")
+        self.assertIn("کاربران", rows(nav, "pg"))
+        self.assertEqual(nav.page_name("pg"), "کاربران")
+
+    def test_the_waiting_row_leads_to_the_first_kind_with_open_work(self) -> None:
+        nav = panel_nav(OWNER, {}, is_owner=True, path="/users", work=WorkCounts(cancellations=2))
+        self.assertEqual(nav.pages["finance"][0].href, "/finance?tab=cancellations")
 
     def test_an_area_that_is_one_page_has_no_list(self) -> None:
         self.assertNotIn("customers", nav_of({**SHOP, "permissions": ["tickets"]}, "/tickets").pages)

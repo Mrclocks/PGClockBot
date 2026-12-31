@@ -64,7 +64,7 @@
   const label = arrow ? arrow.getAttribute("aria-label") : "";
 
   function arrive(step) {
-    const page = { path: root.location.pathname, href: cleanHref(root.location), title: heading.textContent.trim(), back: usual };
+    const page = { path: root.location.pathname, href: cleanHref(root.location), title: heading.innerText.trim(), back: usual };
     const known = read(TRAIL);
     const trail = follow(Array.isArray(known) ? known : [], page, step);
     write(TRAIL, trail);
