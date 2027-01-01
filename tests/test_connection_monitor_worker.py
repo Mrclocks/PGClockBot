@@ -126,6 +126,19 @@ class MonitorWorkerTests(MonitorDatabaseCase):
         self.assertEqual(reads.await_count, 1)
         self.assertEqual(self.started, 1)
 
+    async def test_a_selection_from_before_the_panel_upgrade_is_checked_in_the_same_round(self) -> None:
+        upgrade = json.loads((Path(__file__).parent / "fixtures/connection_monitor_upgrade.json").read_text())
+        old, new = (subscription_entries(upgrade[side])[1].config_key for side in ("before", "after"))
+        self.catalog["native_configs"] = upgrade["after"]
+        async with self.Session() as session:
+            first, _second = (await session.scalars(select(ConnectionMonitorTarget).order_by(ConnectionMonitorTarget.id))).all()
+            first.subscription_key = old
+            await session.commit()
+        self.assertEqual((await run_monitor_cycle(self.Session, self.binary)).completed, 1)
+        async with self.Session() as session:
+            kept = await session.scalar(select(ConnectionMonitorTarget).where(ConnectionMonitorTarget.subscription_key == new))
+            self.assertTrue(kept.test_enabled)
+
     async def test_the_configured_interval_schedules_the_next_check(self) -> None:
         async with self.Session() as session:
             session.add(Setting(key=INTERVAL_SETTING_KEY, value="300"))
