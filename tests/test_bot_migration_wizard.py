@@ -217,6 +217,15 @@ class WizardFlowTests(WizardCase):
         state = progress.load_state()
         self.assertEqual((state["phase"], state["error"], await self.people()), ("ready", runner.STILL_ON, 0))
 
+    async def test_a_file_without_the_token_asks_about_the_bot_typed_in_the_wizard(self) -> None:
+        write_zip(self.export, {"database.sql": dump(mirza_tables())})
+        self.values["BOT_TOKEN"] = MAIN_TOKEN
+        await self.upload()
+        await self.check(gb_price="2000")
+        with patch.object(runner, "old_bot_listens", AsyncMock(side_effect=lambda token: token == MAIN_TOKEN)):
+            await self.start(confirm_stopped="1")
+        self.assertEqual((progress.load_state()["error"], await self.people()), (runner.STILL_ON, 0))
+
     async def test_an_import_needs_the_confirmation_and_a_finished_check(self) -> None:
         await self.upload()
         early = await self.client.post(f"{PAGE}/start", data={"confirm": "1"})

@@ -44,8 +44,8 @@ from app.services.bot_migration.progress import (
     STATE_FILE,
     UPLOADED,
     load_state,
+    old_bot_token,
     panel_connected,
-    saved_identity,
     write_state,
 )
 from app.services.bot_migration.planning import Choices, MigrationPlan, build_plan
@@ -282,9 +282,8 @@ def _finish_files(state: dict[str, Any]) -> None:
 
 
 async def _import(state: dict[str, Any], choices: Choices) -> dict[str, Any]:
-    bundle, _panel, plan = await _prepare(choices)
-    identity = await asyncio.to_thread(saved_identity)
-    if await old_bot_listens(identity.token or bundle.identity.token):
+    _bundle, _panel, plan = await _prepare(choices)
+    if await old_bot_listens(await asyncio.to_thread(old_bot_token)):
         raise MigrationBusy(STILL_ON)
 
     def progress(step: str) -> None:
