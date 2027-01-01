@@ -242,7 +242,14 @@
       b.failed > 0 && rowHtml({ title: "نرسید", value: `${num(b.failed)} نفر`, valueTone: "danger", fact: true }),
       rowHtml({ title: "زمان", value: core.formatMoment(b.send_after || b.created_at), fact: true }),
       rowHtml({ title: "وضعیت", word: b.status, wordTone: b.tone || "ok", fact: true }),
-    ], "مشخصات پیام") + (b.active ? `<div class="btn-row">${P.buttonHtml("staff-broadcast-stop", b.id, "cancel", "توقف ارسال", "is-soft-danger")}</div>` : "");
+    ], "مشخصات پیام") + broadcastActionHtml(b);
+  }
+
+  /** While it goes out it can be stopped; for 48 hours after that it can be taken back. */
+  function broadcastActionHtml(b) {
+    const button = b.active ? P.buttonHtml("staff-broadcast-stop", b.id, "cancel", "توقف ارسال", "is-soft-danger")
+      : b.reachable > 0 && P.buttonHtml("staff-broadcast-take-back", b.id, "trash", "پاک کردن از چت‌ها", "is-soft-danger");
+    return button ? `<div class="btn-row">${button}</div>` : "";
   }
 
   function audienceHtml(count) {

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -727,9 +728,13 @@ async def run_targeted_campaigns_tick(bot: Bot) -> None:
 
 async def run_broadcast_tick(bot: Bot) -> None:
     """Send owner broadcasts a step at a time; the platform bot only reaches platform customers."""
-    from app.services.broadcast_queue import run_broadcast_worker
+    from app.services.broadcast_changes import run_change_worker
+    from app.services.broadcast_queue import TICK_BUDGET_SECONDS, run_broadcast_worker
 
-    await run_broadcast_worker(SessionLocal, bot)
+    # A message being taken back goes first; both share one tick, so together they stay under Telegram's rate.
+    started = time.monotonic()
+    await run_change_worker(SessionLocal, bot)
+    await run_broadcast_worker(SessionLocal, bot, budget_seconds=TICK_BUDGET_SECONDS - (time.monotonic() - started))
 
 
 async def run_first_connect_tick() -> None:

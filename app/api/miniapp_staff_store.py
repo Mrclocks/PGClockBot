@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.miniapp_pages import _no_store
 from app.api.miniapp_staff_access import ID_MAX, staff_errors, staff_member, valid_id
-from app.services.miniapp_broadcast import audience_size, broadcasts_page, send_broadcast, stop_broadcast
+from app.services.miniapp_broadcast import audience_size, broadcasts_page, send_broadcast, stop_broadcast, take_back_broadcast
 from app.services.miniapp_nodes import nodes_page, reconnect_node
 from app.services.miniapp_offers import (
     NewCode,
@@ -197,6 +197,12 @@ def _register_broadcasts(app: FastAPI, get_db) -> None:
         who = await staff_member(session, request, fresh=True)
         async with staff_errors(session, "stop broadcast"):
             return _no_store({"changed": await stop_broadcast(session, who, valid_id(broadcast_id))})
+
+    @app.post("/api/mini/staff/broadcasts/{broadcast_id}/take-back")
+    async def staff_broadcast_take_back(broadcast_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+        who = await staff_member(session, request, fresh=True)
+        async with staff_errors(session, "take back broadcast"):
+            return _no_store({"chats": await take_back_broadcast(session, who, valid_id(broadcast_id))})
 
 
 def register_miniapp_staff_store(app: FastAPI, *, get_db) -> None:

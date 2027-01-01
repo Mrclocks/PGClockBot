@@ -19,7 +19,7 @@
   {% if channels_page %}<a class="btn btn-ghost" href="{{ channels_page }}">{{ icon('telegram', 'more-ico') }}کانال‌ها</a>{% endif %}
   {% if history %}
   <form method="post" action="{{ page_path }}/history/clear"
-          data-confirm="همهٔ تاریخچهٔ پیام‌های گروهی پاک شود؟ پیام‌های فرستاده‌شده برنمی‌گردند."
+          data-confirm="همهٔ تاریخچهٔ پیام‌های گروهی پاک شود؟ پیام‌ها در چت مشتری‌ها می‌مانند و دیگر از این‌جا ویرایش یا پاک نمی‌شوند."
           data-confirm-title="پاک کردن تاریخچه"
           data-confirm-danger="1"
           data-confirm-label="پاک کردن">
@@ -64,7 +64,7 @@
           <a class="btn btn-ghost btn-sm" href="{{ page_path }}/history/{{ row.id }}">{{ icon('eye', 'btn-ico') }}جزئیات و علت ناموفق‌ها</a>
           {% if row.status in ['queued', 'running'] %}
           <form method="post" action="{{ page_path }}/history/{{ row.id }}/cancel"
-                data-confirm="ارسال متوقف شود؟ پیام‌های فرستاده‌شده برنمی‌گردند."
+                data-confirm="ارسال متوقف شود؟ پیام‌های فرستاده‌شده می‌مانند تا خودتان پاکشان کنید."
                 data-confirm-title="توقف ارسال"
                 data-confirm-danger="1"
                 data-confirm-label="توقف">
@@ -72,7 +72,7 @@
           </form>
           {% else %}
           <form method="post" action="{{ page_path }}/history/{{ row.id }}/delete"
-                data-confirm="این رکورد حذف شود؟"
+                data-confirm="این رکورد حذف شود؟ پیام در چت مشتری‌ها می‌ماند و دیگر از این‌جا ویرایش یا پاک نمی‌شود."
                 data-confirm-title="تأیید حذف"
                 data-confirm-danger="1"
                 data-confirm-label="حذف">
@@ -97,7 +97,7 @@
       data-audience-url="{{ page_path }}/audience"
       data-test-url="{{ page_path }}/test"
       data-caption-max="{{ caption_max|default(1024) }}"
-      data-confirm="پیام برای گروه انتخاب‌شده در صف ارسال قرار بگیرد؟ پیامِ فرستاده‌شده پس گرفته نمی‌شود."
+      data-confirm="پیام برای گروه انتخاب‌شده در صف ارسال قرار بگیرد؟ تا ۴۸ ساعت می‌توانید آن را ویرایش یا پاک کنید."
       data-confirm-title="ارسال پیام گروهی"
       data-confirm-label="ارسال">
   <input type="hidden" name="request_token" value="{{ request_token }}" />

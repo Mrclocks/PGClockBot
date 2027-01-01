@@ -19,11 +19,12 @@ from pathlib import Path
 from aiogram import Bot
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message
-from sqlalchemy import ColumnElement, func, or_, select, update
+from sqlalchemy import ColumnElement, func, literal, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, BroadcastLog, ChannelPost
+from app.db.models import BotUser, BroadcastLog, BroadcastMessage, ChannelPost
 from app.services.broadcast import shop_scope_filter
 from app.services.broadcast_audience import (
     AudienceSpec,
@@ -119,13 +120,14 @@ def media_columns(media: BroadcastMedia | None) -> dict[str, str | None]:
 
 @dataclass(frozen=True, slots=True)
 class SendResult:
-    """How one recipient's send ended, and the failure reason kind when it was not delivered."""
+    """How one recipient's send ended, and the failure reason kind when it was not delivered.
+
+    ``message_id`` is the delivered message in the recipient's chat, kept so it can be taken back or edited.
+    """
 
     outcome: str
     kind: str | None = None
-
-
-SENT = SendResult(OUTCOME_OK)
+    message_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -365,7 +367,10 @@ async def _mark_inflight(session: AsyncSession, log_id: int, token: str, user_id
 async def _record(
     session: AsyncSession, log_id: int, token: str, user_id: int, result: SendResult, *, shop_id: int | None
 ) -> None:
-    """Count the outcome and, for a recipient not reached, its reason, in one transaction under the lease."""
+    """Count the outcome and, for a recipient not reached, its reason, in one transaction under the lease.
+
+    The id of a delivered message is kept even when the broadcast was stopped meanwhile: the message is in the chat.
+    """
     counts = {
         OUTCOME_OK: {"ok_count": BroadcastLog.ok_count + 1},
         OUTCOME_FAILED: {"fail_count": BroadcastLog.fail_count + 1},
@@ -378,7 +383,22 @@ async def _record(
     if counted.rowcount == 1 and result.kind is not None:
         await record_failure(session, broadcast_id=log_id, user_id=user_id, kind=result.kind)
         await mark_unreachable(session, user_id=user_id, shop_id=shop_id, kind=result.kind)
+    if result.message_id is not None:
+        await _remember_message(session, log_id, user_id, result.message_id)
     await session.commit()
+
+
+async def _remember_message(session: AsyncSession, log_id: int, user_id: int, message_id: int) -> None:
+    """Keep the delivered message in the caller's transaction; nothing when its history row or person is gone."""
+    delivered = (
+        select(BroadcastLog.id, BotUser.id, BotUser.telegram_id, literal(message_id))
+        .where(BroadcastLog.id == log_id, BotUser.id == user_id)
+    )
+    await session.execute(
+        insert(BroadcastMessage)
+        .from_select(["broadcast_id", "user_id", "chat_id", "message_id"], delivered)
+        .on_conflict_do_nothing()
+    )
 
 
 async def _send(bot: Bot, telegram_id: int, message: OutgoingMessage) -> tuple[SendResult, str | None]:
@@ -387,12 +407,16 @@ async def _send(bot: Bot, telegram_id: int, message: OutgoingMessage) -> tuple[S
     try:
         with suppress_main_menu():
             if message.media is None:
-                await bot.send_message(telegram_id, message.body, parse_mode="HTML", **extra)
-                return SENT, None
+                sent = await bot.send_message(telegram_id, message.body, parse_mode="HTML", **extra)
+                return _delivered(sent), None
             sent = await _send_media(bot, telegram_id, message, extra)
     except (TelegramForbiddenError, TelegramBadRequest) as exc:
         return SendResult(OUTCOME_FAILED, failure_kind(exc)), None
-    return SENT, (None if message.media.file_id else learned_file_id(sent))
+    return _delivered(sent), (None if message.media.file_id else learned_file_id(sent))
+
+
+def _delivered(sent: Message | None) -> SendResult:
+    return SendResult(OUTCOME_OK, message_id=getattr(sent, "message_id", None))
 
 
 async def _send_media(bot: Bot, telegram_id: int, message: OutgoingMessage, extra: dict) -> Message:

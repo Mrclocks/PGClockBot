@@ -344,6 +344,19 @@ test("a message says how many got it, and why it is not simply done", async () =
   assert.ok(!html.includes("انجام شد"), "the usual end is not written");
 });
 
+test("a sent message can be taken back while its chats are known, after a question that names them", async () => {
+  const at = (id, reachable) => ({ id, text: "سلام", audience: "همه", status: "ارسال شد", tone: "", active: false, total: 40, sent: 38, failed: 0, reachable });
+  const { open, act, sheet, asked, posts } = await boot({ pages: { broadcasts: { closed: "", segments: [], items: [at(1, 0), at(2, 38)] } } });
+  await open("broadcasts");
+  await act("staff-broadcast", { "data-id": "1" });
+  assert.ok(!sheet().includes("staff-broadcast-take-back"));
+  await act("staff-broadcast", { "data-id": "2" });
+  assert.ok(sheet().includes("staff-broadcast-take-back"));
+  await act("staff-broadcast-take-back", { "data-id": "2" });
+  assert.ok(asked[0].includes("۳۸ چت"));
+  assert.ok(posts()[0][1].endsWith("broadcasts/2/take-back"));
+});
+
 test("a switch that closes something asks first, and says the value it wants", async () => {
   const refused = await boot({ confirm: false });
   await refused.open("settings");

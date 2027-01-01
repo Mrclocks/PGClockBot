@@ -1728,6 +1728,44 @@ class BroadcastFailure(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class BroadcastMessage(Base):
+    """One delivered group message in one chat, kept while Telegram still lets the bot delete it (broadcast_changes)."""
+
+    __tablename__ = "broadcast_messages"
+
+    broadcast_id: Mapped[int] = mapped_column(ForeignKey("broadcast_logs.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class BroadcastChange(Base):
+    """Deleting or editing one sent group message in its chats: progress, lease and outcome (broadcast_changes)."""
+
+    __tablename__ = "broadcast_changes"
+    __table_args__ = (
+        Index("uq_broadcast_changes_open", "broadcast_id", unique=True, postgresql_where=text("status = 'open'")),
+        Index("ix_broadcast_changes_broadcast_id", "broadcast_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    broadcast_id: Mapped[int] = mapped_column(ForeignKey("broadcast_logs.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(8))
+    # The new text of an edit, as Telegram HTML.
+    text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="open", server_default="open")
+    total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    ok_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    fail_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cursor_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    lock_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class BroadcastUnreachable(Base):
     """A person one tenant's bot cannot message (blocked it, deleted the account or never started it).
 
