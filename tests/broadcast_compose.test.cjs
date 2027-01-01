@@ -14,8 +14,8 @@ assert.strictEqual(sendLabel(null), "ارسال پیام");
 assert.strictEqual(sendLabel(0), "مخاطبی ندارد");
 assert.strictEqual(sendLabel(12), "ارسال برای 12 نفر");
 
-assert.strictEqual(confirmText("نزدیک انقضا · 3 روز", 4), "پیام برای «نزدیک انقضا · 3 روز» (4 نفر) در صف ارسال قرار بگیرد؟ پیامِ فرستاده‌شده پس گرفته نمی‌شود.");
-assert.strictEqual(confirmText("", null), "پیام برای گروه انتخاب‌شده در صف ارسال قرار بگیرد؟ پیامِ فرستاده‌شده پس گرفته نمی‌شود.");
+assert.strictEqual(confirmText("نزدیک انقضا · 3 روز", 4), "پیام برای «نزدیک انقضا · 3 روز» (4 نفر) در صف ارسال قرار بگیرد؟ تا ۴۸ ساعت می‌توانید آن را ویرایش یا پاک کنید.");
+assert.strictEqual(confirmText("", null), "پیام برای گروه انتخاب‌شده در صف ارسال قرار بگیرد؟ تا ۴۸ ساعت می‌توانید آن را ویرایش یا پاک کنید.");
 
 assert.strictEqual(daysHint(7), "خالی بماند: 7 روز");
 assert.strictEqual(daysHint(0), "");

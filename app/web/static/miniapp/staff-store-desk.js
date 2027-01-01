@@ -319,12 +319,18 @@
       if (count === 0) return core.toast("کسی در این گروه نیست", "err");
       if (count === null) return core.toast("تعداد گیرنده هنوز شمرده نشده؛ یک لحظه صبر کنید", "err");
       return ask({
-        question: `این پیام برای ${num(count)} نفر فرستاده شود؟ پیام فرستاده‌شده برنمی‌گردد.`, path: "broadcasts", body: { text, segment: draft.segment }, keyed: true, trigger, done: "پیام در صف ارسال رفت",
+        question: `این پیام برای ${num(count)} نفر فرستاده شود؟ تا ۴۸ ساعت می‌توانید پاکش کنید.`, path: "broadcasts", body: { text, segment: draft.segment }, keyed: true, trigger, done: "پیام در صف ارسال رفت",
       });
     }
 
     function stopBroadcast(id, trigger) {
-      return ask({ question: "ارسال این پیام متوقف شود؟ پیام‌های فرستاده‌شده برنمی‌گردند.", path: `broadcasts/${id}/stop`, trigger, done: "ارسال متوقف شد" });
+      return ask({ question: "ارسال این پیام متوقف شود؟ پیام‌های فرستاده‌شده می‌مانند تا خودتان پاکشان کنید.", path: `broadcasts/${id}/stop`, trigger, done: "ارسال متوقف شد" });
+    }
+
+    function takeBackBroadcast(id, trigger) {
+      const message = find("broadcasts", id);
+      if (!message) return undefined;
+      return ask({ question: `این پیام از ${num(message.reachable)} چت پاک شود؟ این کار برگشت ندارد.`, path: `broadcasts/${id}/take-back`, trigger, done: "پیام از چت‌ها پاک می‌شود" });
     }
 
     /* ---------- nodes ---------- */
@@ -361,6 +367,7 @@
       "staff-broadcast-new": () => openNewBroadcast(),
       "staff-segment": () => openSegments(),
       "staff-segment-pick": (el) => pickSegment(pickOf(el)),
+      "staff-broadcast-take-back": (el) => takeBackBroadcast(idOf(el), el),
       "staff-broadcast-stop": (el) => stopBroadcast(idOf(el), el),
       "staff-node": (el) => openItem(ITEMS.node, idOf(el), opener()),
       "staff-node-reconnect": (el) => reconnectNode(idOf(el), el),

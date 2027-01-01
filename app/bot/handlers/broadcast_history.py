@@ -136,7 +136,7 @@ async def run_cancel(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     if not await cancel_broadcast(session, log_id):
         await callback.answer("این ارسال دیگر فعال نیست", show_alert=True)
         return
-    await callback.answer("ارسال متوقف شد؛ پیام‌های فرستاده‌شده برنمی‌گردند", show_alert=True)
+    await callback.answer("ارسال متوقف شد. پیام‌های فرستاده‌شده را از صفحهٔ همان پیام در پنل وب پاک کنید", show_alert=True)
     log = await session.get(BroadcastLog, log_id)
     await session.refresh(log)
     await _render_card(callback, session, log)

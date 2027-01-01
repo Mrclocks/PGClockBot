@@ -14,6 +14,7 @@ from app.db.models import BroadcastLog
 from app.services.action_reasons import log_reasoned_action_as
 from app.services.broadcast import list_broadcast_history
 from app.services.broadcast_audience import GROUPS, count_audience, make_spec, segments_for, stored_label
+from app.services.broadcast_changes import queue_delete, reachable_counts
 from app.services.broadcast_queue import (
     ACTIVE_STATUSES,
     STATUS_CANCELLED,
@@ -44,10 +45,12 @@ def _words_of(row: BroadcastLog) -> str:
     return readable_text(row)[:TEXT_SHOWN]
 
 
-def _item(row: BroadcastLog) -> dict[str, Any]:
+def _item(row: BroadcastLog, reachable: int) -> dict[str, Any]:
     return {
         "id": int(row.id), "text": _words_of(row), "audience": stored_label(row.audience_spec, row.audience, shop_id=row.shop_id),
         "status": STATUS_LABELS.get(row.status, row.status), "tone": _TONES.get(row.status, ""), "active": row.status in ACTIVE_STATUSES,
+        # In how many chats it can still be taken back.
+        "reachable": reachable,
         "total": int(row.total or 0), "sent": int(row.ok_count or 0), "failed": int(row.fail_count or 0),
         "created_at": utc(row.created_at).isoformat() if row.created_at else None,
         "send_after": utc(row.send_after).isoformat() if row.send_after else None,
@@ -63,8 +66,10 @@ async def _why_closed(session: AsyncSession, who: MiniStaff) -> str:
 async def broadcasts_page(session: AsyncSession, who: MiniStaff) -> dict[str, Any]:
     who.require(BROADCAST_PERMISSION)
     names = dict(GROUPS)
+    history = await list_broadcast_history(session, limit=HISTORY_SHOWN, shop_id=who.shop_id)
+    reachable = await reachable_counts(session, history)
     return {
-        "items": [_item(row) for row in await list_broadcast_history(session, limit=HISTORY_SHOWN, shop_id=who.shop_id)],
+        "items": [_item(row, reachable.get(int(row.id), 0)) for row in history],
         "segments": [
             {"id": s.key, "label": s.label, "hint": s.hint, "days": s.days, "group": names.get(s.group, "")}
             for s in segments_for(who.shop_id)
@@ -115,3 +120,18 @@ async def stop_broadcast(session: AsyncSession, who: MiniStaff, broadcast_id: in
             target_id=int(broadcast_id), reason="",
         )
     return stopped
+
+
+async def take_back_broadcast(session: AsyncSession, who: MiniStaff, broadcast_id: int) -> int:
+    """Remove a sent message from the chats it reached; returns how many chats the worker will go through."""
+    who.require(BROADCAST_PERMISSION)
+    staff = await desk_staff(session, who)
+    change = await queue_delete(
+        session, int(broadcast_id), shop_id=who.shop_id, created_by=actor_label_from_staff(staff)
+    )
+    total = int(change.total)
+    await log_reasoned_action_as(
+        session, actor_from_staff(staff, shop_id=who.shop_id), action="broadcast_take_back", target_type="broadcast",
+        target_id=int(broadcast_id), reason="",
+    )
+    return total

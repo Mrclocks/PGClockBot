@@ -6,10 +6,10 @@ import asyncio
 import logging
 
 from aiogram import Bot
-from sqlalchemy import delete, func, select
+from sqlalchemy import ColumnElement, and_, delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import BotUser, BroadcastLog, Role
+from app.db.models import BotUser, BroadcastChange, BroadcastLog, Role
 from app.services.main_menu_button import suppress_main_menu
 from app.services.broadcast_audience import SEGMENT_LABELS
 from app.services.shop_membership import shop_member_clause
@@ -65,18 +65,27 @@ async def list_broadcast_history(
     return list(result.scalars().all())
 
 
+def _not_changing() -> ColumnElement[bool]:
+    """No edit or removal of the sent message is still going through its chats."""
+    return ~exists().where(BroadcastChange.broadcast_id == BroadcastLog.id, BroadcastChange.status == "open")
+
+
 async def delete_broadcast_log(
     session: AsyncSession,
     log_id: int,
     *,
     shop_id: int | None = None,
 ) -> bool:
-    """Delete a finished log in the caller's tenant. Active sends must be cancelled first."""
+    """Delete a finished log in the caller's tenant. Active sends must be cancelled first.
+
+    A message that is being edited or taken back stays too: its chats are found through this row.
+    """
     result = await session.execute(
         delete(BroadcastLog).where(
             BroadcastLog.id == int(log_id),
             shop_scope_filter(shop_id=shop_id),
             BroadcastLog.status.not_in(("queued", "running")),
+            _not_changing(),
         )
     )
     await session.commit()
@@ -89,7 +98,7 @@ async def clear_broadcast_history(
     shop_id: int | None = None,
 ) -> int:
     """Remove finished history rows for one tenant only (never crosses shop/platform)."""
-    finished = BroadcastLog.status.not_in(("queued", "running"))
+    finished = and_(BroadcastLog.status.not_in(("queued", "running")), _not_changing())
     scope = shop_scope_filter(shop_id=shop_id)
     count = await session.scalar(
         select(func.count()).select_from(BroadcastLog).where(finished, scope)

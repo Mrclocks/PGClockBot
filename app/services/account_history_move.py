@@ -44,6 +44,7 @@ EMPTY_TRACES: frozenset[tuple[str, str]] = frozenset({
     ("referral_events", "referred_id"),
     ("broadcast_unreachable", "user_id"),
     ("broadcast_failures", "bot_user_id"),
+    ("broadcast_messages", "user_id"),
     ("campaign_recipients", "user_id"),
     ("channel_post_visits", "bot_user_id"),
     ("service_import_offer_dismissals", "user_id"),

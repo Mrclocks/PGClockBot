@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import page_header, empty_state %}
-{% from "_ds.html" import ds_sec, ds_switch, ico %}
+{% from "_ds.html" import ds_foot, ds_modal, ds_sec, ds_switch, ico %}
 {% from "_dial.html" import dial_css %}
 {% from "_broadcast_result.html" import sent_bubble, sent_result %}
 {% set log = report.log %}
@@ -9,7 +9,20 @@
 {% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
-{{ page_header('broadcast', 'پیام گروهی ' ~ (log.id | fa), back=page_path ~ '#bc-history', back_label='تاریخچهٔ ارسال') }}
+{% set can_change = change.reachable and not change.is_running %}
+{% call(slot) page_header('broadcast', 'پیام گروهی ' ~ (log.id | fa), back=page_path ~ '#bc-history', back_label='تاریخچهٔ ارسال') %}
+  {%- if slot == 'more' and can_change %}
+  <button type="button" class="btn btn-ghost" data-modal-open="modal-bc-edit">{{ btn_icon('edit', 'more-ico') }}ویرایش پیام</button>
+  <form method="post" action="{{ page_path }}/history/{{ log.id }}/take-back"
+        data-confirm="این پیام از {{ change.reachable | num }} چت پاک شود؟ این کار برگشت ندارد."
+        data-confirm-title="پاک کردن پیام از چت‌ها"
+        data-confirm-danger="1"
+        data-confirm-label="پاک کردن">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn btn-danger" type="submit">{{ btn_icon('trash', 'more-ico') }}پاک کردن از چت‌ها</button>
+  </form>
+  {%- endif %}
+{% endcall %}
 <div class="ds-page-stack">
 
   {% call ds_sec('نتیجه') %}
@@ -21,6 +34,9 @@
       <li><span class="bc-line-copy"><strong>{{ unknown_kind.label }}</strong><small>{{ unknown_kind.hint }}</small></span><span class="bc-line-value">{{ log.review_count | num }}</span></li>
       {% endif %}
       <li><span class="bc-line-copy"><strong>وضعیت</strong><small><bdi dir="ltr">{{ log.created_at | datetime }}</bdi>{% if log.created_by %} · <bdi dir="auto">{{ log.created_by }}</bdi>{% endif %}</small></span><span class="bc-line-value">{{ ('زمان‌بندی‌شده برای ' ~ scheduled_for) if scheduled_for else status_labels.get(log.status, log.status) }}</span></li>
+      {% if change.last %}
+      <li><span class="bc-line-copy"><strong>{{ change_labels[change.last.kind] }}</strong><small>{% if change.is_running %}در حال انجام{% elif change.last.status == 'failed' %}نیمه‌کاره ماند{% elif change.last.fail_count %}{{ change.last.fail_count | num }} چت انجام نشد{% else %}انجام شد{% endif %}</small></span><span class="bc-line-value"><bdi dir="ltr">{{ change.last.ok_count | fa }}/{{ change.last.total | fa }}</bdi></span></li>
+      {% endif %}
     </ul>
   {% endcall %}
 
@@ -64,5 +80,17 @@
   {% endcall %}
 
 </div>
+{% if can_change %}
+{% call ds_modal('modal-bc-edit', 'edit', 'ویرایش پیام') %}
+<form method="post" action="{{ page_path }}/history/{{ log.id }}/edit" class="ds-body form-stack">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% call ds_sec('متن پیام', extra_class='ds-sec-first') %}
+  <textarea rows="7" dir="auto" name="text"{% if not log.media_kind %} required{% endif %} maxlength="{{ 1024 if log.media_kind else 4000 }}" aria-label="متن پیام" data-msg-editor="staff_message" data-template-key="staff_message">{{ log.text }}</textarea>
+  <small class="muted">در {{ change.reachable | num }} چت عوض می‌شود؛ {{ 'عکس یا ویدیو و ' if log.media_kind }}دکمه‌ها همان می‌مانند.</small>
+  {% endcall %}
+  {{ ds_foot('ویرایش در چت‌ها') }}
+</form>
+{% endcall %}
+{% endif %}
 </div>
 {% endblock %}

@@ -120,6 +120,7 @@ SHOP_ROUTES: frozenset[str] = frozenset({
     "/api/mini/staff/broadcasts",
     "/api/mini/staff/broadcasts/audience",
     "/api/mini/staff/broadcasts/{broadcast_id}/stop",
+    "/api/mini/staff/broadcasts/{broadcast_id}/take-back",
     "/api/mini/staff/children",
     "/api/mini/staff/children/new",
     "/api/mini/staff/children/{child_id}",

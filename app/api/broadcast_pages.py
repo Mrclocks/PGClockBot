@@ -291,5 +291,5 @@ def register_broadcast_routes(
     ) -> Response:
         page = resolve(staff)
         if not await delete_broadcast_log(session, log_id, shop_id=page.shop_id):
-            return redirect(page, err="رکورد یافت نشد")
+            return redirect(page, err="این رکورد پیدا نشد یا کارش هنوز تمام نشده است")
         return redirect(page, ok="رکورد حذف شد")

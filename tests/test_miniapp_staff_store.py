@@ -11,7 +11,17 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from sqlalchemy import select, update
 
-from app.db.models import BotUser, BroadcastLog, CatalogDiscount, ChargeCode, Plan, ResellerProfile, ShopStaffAction
+from app.db.models import (
+    BotUser,
+    BroadcastChange,
+    BroadcastLog,
+    BroadcastMessage,
+    CatalogDiscount,
+    ChargeCode,
+    Plan,
+    ResellerProfile,
+    ShopStaffAction,
+)
 from app.services.home_shortcuts import load_home_shortcuts
 from app.services.miniapp_shop import PLATFORM_SCOPE, SHOP_ROUTES
 from app.services.miniapp_staff import mini_staff
@@ -54,7 +64,7 @@ class AccessTests(StaffStoreCase):
         for path, body in {
             "plans/50": {"price": "1"}, "plans/50/switch": {"on": False}, "plans/50/copy": {"key": KEY}, "gift-codes": CODE,
             "gift-codes/1/switch": {"on": True}, "discounts": DISCOUNT, "discounts/1/stop": {}, "broadcasts": {"text": "x", "segment": "all", "key": KEY},
-            "broadcasts/1/stop": {}, "nodes/1/reconnect": {}, "store/switches/mt": {"on": True},
+            "broadcasts/1/stop": {}, "broadcasts/1/take-back": {}, "nodes/1/reconnect": {}, "store/switches/mt": {"on": True},
         }.items():
             with self.subTest(path=path):
                 self.assertEqual((await self.post(path, **body)).status_code, 403)
@@ -179,6 +189,20 @@ class BroadcastTests(StaffStoreCase):
         self.assertFalse(await self.ok(f"broadcasts/{item['id']}/stop"))
         self.caller = OWNER
         self.assertEqual([await self.ok(f"broadcasts/{item['id']}/stop") for _ in range(2)], [True, False])
+
+    async def test_a_sent_message_is_taken_back_by_its_own_shop_only(self) -> None:
+        await self.ok("broadcasts", text="سلام", segment="all", key=KEY)
+        log = await self.session.scalar(select(BroadcastLog))
+        log.status = "done"
+        self.session.add(BroadcastMessage(broadcast_id=log.id, user_id=OWNER, chat_id=1, message_id=2))
+        await self.session.commit()
+        self.assertEqual((await self.get("broadcasts")).json()["items"][0]["reachable"], 1)
+        self.caller = OTHER_OWNER
+        self.assertEqual((await self.post(f"broadcasts/{log.id}/take-back")).status_code, 400)
+        self.assertEqual(await self.count(BroadcastChange), 0)
+        self.caller = OWNER
+        self.assertEqual((await self.post(f"broadcasts/{log.id}/take-back")).json(), {"chats": 1})
+        self.assertEqual((await self.get("broadcasts")).json()["items"][0]["reachable"], 0)
 
     async def test_an_empty_message_or_an_unknown_group_is_refused(self) -> None:
         for body in ({"text": "  ", "segment": "all"}, {"text": "x", "segment": "nobody"}):
