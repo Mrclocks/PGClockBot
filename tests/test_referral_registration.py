@@ -330,11 +330,11 @@ class ReferralPromptTests(unittest.TestCase):
         self.assertIn(DEFAULT_SETTINGS["referral_required_text"], text)
         self.assertIn("کد معرف معتبر نیست", text)
 
-    def test_rich_prompt_preserves_entities_when_error_is_appended(self):
+    def test_rich_prompt_keeps_its_formatting_when_error_is_appended(self):
         from app.services.rich_text import pack_rich_text
 
         raw = pack_rich_text("Code required", [MessageEntity(type="bold", offset=0, length=4)])
         text, kwargs = referral_required_outbound({"referral_required_text": raw}, invalid=True)
-        self.assertTrue(text.startswith("Code required"))
-        self.assertEqual(kwargs["entities"][0].length, 4)
-        self.assertIsNone(kwargs["parse_mode"])
+        self.assertTrue(text.startswith("<b>Code</b> required"))
+        self.assertIn("کد معرف معتبر نیست", text)
+        self.assertEqual(kwargs, {})

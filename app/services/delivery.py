@@ -21,7 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Payment, UserService
 from app.services.formatting import format_message, format_toman, info_block, kv_line, service_card, copyable
-from app.services.rich_text import outbound_setting_text, rich_plain_text, rich_setting_html
+from app.services.broadcast_media import CAPTION_MAX
+from app.services.message_html import fit_html, html_visible_text
+from app.services.rich_markup import html_rich_blocks
+from app.services.rich_text import outbound_setting_text, rich_plain_text, rich_setting_html, utf16_len, visible_text
 from app.bot import keyboards as kb
 from app.config import get_settings
 from app.services.pasarguard import absolutize_subscription_url, get_pg
@@ -41,6 +44,8 @@ from app.services.delivery_card import (
     PurchaseRecord,
     build_delivery_rich,
     delivery_rows,
+    mentions_number,
+    qr_caption_blocks,
 )
 from app.services.rich_report import RichValue
 from app.services.users import get_all_settings, on
@@ -134,6 +139,8 @@ def _plan_delivery_line(order) -> str | None:
 DELIVERY_TITLE_DEFAULT = "✅ سرویس آماده است"
 PAYMENT_OK_TITLE_DEFAULT = "✅ پرداخت تأیید شد"
 WALLET_TITLE_DEFAULT = "💰 شارژ کیف پول"
+# A header shorter than this says nothing, so the details go alone.
+MIN_CAPTION_HEADER = 48
 
 
 def _setting_title_raw(ui: dict[str, str], key: str, default: str) -> str:
@@ -147,78 +154,56 @@ def _setting_title_html(ui: dict[str, str], key: str, default: str) -> str:
     return rich_setting_html(_setting_title_raw(ui, key, default)).strip()
 
 
-def _delivery_qr_header(ui: dict[str, str], order) -> str:
+def _delivery_qr_header(ui: dict[str, str], order, *, url: str) -> str:
     """Short success header merged into the QR caption (avoids a duplicate text bubble)."""
-    title = rich_plain_text(ui.get("delivery_title")) or DELIVERY_TITLE_DEFAULT
-    parts: list[str] = [title]
-    body = _rendered_purchase_success_body(ui, order).strip()
-    if body:
-        parts.append(body)
-    if order is not None and getattr(order, "id", None) is not None:
-        # Body templates often already include the order id — avoid a third repeat.
-        if f"#{order.id}" not in body and f"سفارش #{order.id}" not in "\n".join(parts):
-            # No «#»: before the digits it is laid out on the wrong side in right-to-left text.
-            parts.append(f"شماره سفارش: {order.id}")
+    parts: list[str] = [_setting_title_html(ui, "delivery_title", DELIVERY_TITLE_DEFAULT)]
+    body = _purchase_success_html(ui, order, url=url)
+    parts.append(body or _success_line(order))
+    # Body templates often already include the order id — avoid a repeat.
+    if body and not _names_order(ui, order):
+        # No «#»: before the digits it is laid out on the wrong side in right-to-left text.
+        parts.append(f"شماره سفارش: {order.id}")
     plan_line = _plan_delivery_line(order)
     if plan_line:
         parts.append(plan_line)
     return "\n".join(parts).strip()
 
 
-def _compose_caption(header: str | None, base: str, *, limit: int = 1024) -> str:
+def _compose_caption(header: str | None, base: str, *, limit: int = CAPTION_MAX) -> str:
+    """Header and details as one caption; the details stay whole and the header is cut to what is left."""
     header = (header or "").strip()
     base = (base or "").strip()
-    if not header:
-        return base[:limit]
-    if not base:
-        return header[:limit]
+    if not header or not base:
+        return fit_html(header or base, limit)
     joined = f"{header}\n\n{base}"
-    if len(joined) <= limit:
+    if utf16_len(html_visible_text(joined)) <= limit:
         return joined
-    room = limit - len(base) - 2
-    if room < 48:
-        return base[:limit]
-    return f"{header[:room].rstrip()}\n\n{base}"
+    room = limit - utf16_len(html_visible_text(base)) - 2
+    if room < MIN_CAPTION_HEADER:
+        return fit_html(base, limit)
+    return f"{fit_html(header, room)}\n\n{base}"
 
 
-def _rendered_purchase_success_body(ui: dict[str, str], order) -> str:
-    plain = rich_plain_text(ui.get("purchase_success_text")).strip()
-    if not plain:
-        return f"سفارش #{order.id} با موفقیت فعال شد."
-    try:
-        body = render_message_template(
-            plain,
-            domain=DOMAIN_ORDER,
-            order_id=order.id,
-            plan_name=_plan_name(order),
-            plan_type=_plan_type_label(order),
-            shop_title=rich_plain_text(ui.get("shop_title")) or "",
-            url=getattr(order, "subscription_url", None) or "",
-        ).strip()
-    except Exception:
-        body = plain
-    return body or f"سفارش #{order.id} با موفقیت فعال شد."
+def _success_line(order) -> str:
+    return f"سفارش #{order.id} با موفقیت فعال شد."
 
 
-def _subscription_success_outbound(ui: dict[str, str], order) -> tuple[str, dict]:
-    """Full outbound success card (title + body) with optional entities."""
-    title = _setting_title_html(ui, "delivery_title", DELIVERY_TITLE_DEFAULT)
-    raw = ui.get("purchase_success_text")
-    if not rich_plain_text(raw).strip():
-        return format_message(title, f"سفارش #{order.id} با موفقیت فعال شد."), {}
-    text, send_kw = outbound_setting_text(
-        raw,
-        title_raw=_setting_title_raw(ui, "delivery_title", DELIVERY_TITLE_DEFAULT),
+def _purchase_success_html(ui: dict[str, str], order, *, url: str) -> str:
+    """The shop's «متن موفقیت خرید» as HTML with its values filled in; empty when the shop wrote none."""
+    return render_message_template(
+        rich_setting_html(ui.get("purchase_success_text")).strip(),
         domain=DOMAIN_ORDER,
         order_id=order.id,
         plan_name=_plan_name(order),
         plan_type=_plan_type_label(order),
-        shop_title=rich_plain_text(ui.get("shop_title")) or "",
-        url=getattr(order, "subscription_url", None) or "",
-    )
-    if not (text or "").strip():
-        return format_message(title, f"سفارش #{order.id} با موفقیت فعال شد."), {}
-    return text, send_kw
+        shop_title=visible_text(ui.get("shop_title")),
+        url=url,
+    ).strip()
+
+
+def _names_order(ui: dict[str, str], order) -> bool:
+    """Whether the success text names the order number; the digits of the link do not count."""
+    return mentions_number(html_visible_text(_purchase_success_html(ui, order, url="")), order.id)
 
 
 def _pending_order_payload(ui: dict[str, str], payment: Payment | None, order, markup: Any) -> dict[str, Any]:
@@ -238,8 +223,6 @@ def _pending_order_payload(ui: dict[str, str], payment: Payment | None, order, m
     return {
         "title": title,
         "text": format_message(title, body),
-        "send_kw": {},
-        "detail_text": None,
         "markup": markup,
         "sub_url": None,
         "sub_info": None,
@@ -264,8 +247,7 @@ async def build_delivery_content(
 
     Wholesale (qty > 1): never attach a QR URL — links are listed in text only.
 
-    When custom-emoji entities are packed on success texts, ``send_kw`` carries
-    ``entities`` / ``parse_mode=None`` and HTML details go in ``detail_text``.
+    Every text is HTML.
     """
     shop_rid = getattr(order, "reseller_id", None) if order is not None else None
     ui = await get_all_settings(session, reseller_id=shop_rid)
@@ -288,7 +270,6 @@ async def build_delivery_content(
 
         qty = order_quantity(order)
         svc = await session.get(UserService, order.service_id)
-        success_text, send_kw = _subscription_success_outbound(ui, order)
         detail_parts: list[str] = []
 
         plan_line = _plan_delivery_line(order)
@@ -296,6 +277,7 @@ async def build_delivery_content(
             detail_parts.append(plan_line)
 
         if qty > 1:
+            links: list[str] = []
             detail_parts.append(f"📦 تعداد سرویس تحویل‌شده: <b>{qty}</b>")
             siblings = (
                 await session.execute(
@@ -309,6 +291,8 @@ async def build_delivery_content(
                 for i, s in enumerate(siblings, 1):
                     uname = s.pg_username or f"#{s.id}"
                     sib_url = absolutize_subscription_url(s.subscription_url) or s.subscription_url
+                    if sib_url:
+                        links.append(sib_url)
                     if sib_url and on(ui.get("show_sub_link_in_text", "1")):
                         lines.append(
                             f"{i}. {copyable(uname)}\n{copyable(sib_url)}"
@@ -316,30 +300,12 @@ async def build_delivery_content(
                     else:
                         lines.append(f"{i}. {copyable(uname)}")
                 detail_parts.append("\n\n".join(lines))
-            detail_html = "\n\n".join(detail_parts)
-            if send_kw.get("entities"):
-                return {
-                    "title": title,
-                    "text": success_text,
-                    "send_kw": send_kw,
-                    "detail_text": format_message("📦 جزئیات سفارش", detail_html)
-                    if detail_html
-                    else None,
-                    "markup": markup,
-                    "sub_url": None,
-                    "sub_info": None,
-                    "ui": ui,
-                    "is_subscription": True,
-                    "skip_qr": True,
-                }
             body = "\n\n".join(
-                [p for p in [_rendered_purchase_success_body(ui, order), *detail_parts] if p]
+                [_purchase_success_html(ui, order, url="\n".join(links)) or _success_line(order), *detail_parts]
             )
             return {
                 "title": title,
                 "text": format_message(title, body),
-                "send_kw": {},
-                "detail_text": None,
                 "markup": markup,
                 "sub_url": None,
                 "sub_info": None,
@@ -370,31 +336,12 @@ async def build_delivery_content(
                 )
             markup = kb.service_actions(svc.id, ui)
 
-        if send_kw.get("entities"):
-            detail_html = "\n\n".join(detail_parts)
-            return {
-                "title": title,
-                "text": success_text,
-                "send_kw": send_kw,
-                "detail_text": format_message("📦 جزئیات سرویس", detail_html)
-                if detail_html
-                else None,
-                "markup": markup,
-                "sub_url": sub_url,
-                "sub_info": sub_info,
-                "ui": ui,
-                "is_subscription": True,
-                "skip_qr": False,
-            }
-
         body = "\n\n".join(
-            [p for p in [_rendered_purchase_success_body(ui, order), *detail_parts] if p]
+            [_purchase_success_html(ui, order, url=sub_url or "") or _success_line(order), *detail_parts]
         )
         return {
             "title": title,
             "text": format_message(title, body),
-            "send_kw": {},
-            "detail_text": None,
             "markup": markup,
             "sub_url": sub_url,
             "sub_info": sub_info,
@@ -406,7 +353,7 @@ async def build_delivery_content(
     if payment and payment.is_wallet_topup:
         title = _setting_title_html(ui, "wallet_success_title", WALLET_TITLE_DEFAULT)
         amount_txt = format_toman(payment.amount, get_settings().currency)
-        text, send_kw = outbound_setting_text(
+        text, _ = outbound_setting_text(
             ui.get("wallet_success_text")
             or "✅ مبلغ {amount} به کیف پول شما اضافه شد.",
             title_raw=_setting_title_raw(ui, "wallet_success_title", WALLET_TITLE_DEFAULT),
@@ -417,12 +364,9 @@ async def build_delivery_content(
         )
         if not (text or "").strip():
             text = format_message(title, f"✅ کیف پول شما {amount_txt} شارژ شد.")
-            send_kw = {}
         return {
             "title": title,
             "text": text,
-            "send_kw": send_kw,
-            "detail_text": None,
             "markup": markup,
             "sub_url": None,
             "sub_info": None,
@@ -445,8 +389,6 @@ async def build_delivery_content(
     return {
         "title": title,
         "text": format_message(title, body),
-        "send_kw": {},
-        "detail_text": None,
         "markup": markup,
         "sub_url": None,
         "sub_info": None,
@@ -519,16 +461,14 @@ async def _try_send_html(
     text: str,
     *,
     reply_markup: Any = None,
-    send_kw: dict | None = None,
 ) -> bool:
-    """Best-effort HTML (or entity) message; returns whether Telegram accepted it."""
-    kwargs = {"parse_mode": "HTML", **(send_kw or {})}
+    """Best-effort HTML message; returns whether Telegram accepted it."""
     try:
-        await bot.send_message(chat_id, text, reply_markup=reply_markup, **kwargs)
+        await bot.send_message(chat_id, text, reply_markup=reply_markup, parse_mode="HTML")
         return True
     except Exception:
         try:
-            await bot.send_message(chat_id, text, **kwargs)
+            await bot.send_message(chat_id, text, parse_mode="HTML")
             return True
         except Exception:
             return False
@@ -716,23 +656,6 @@ class RichDeliveryOutcome(Enum):
 _CARD_PLAN_KINDS = frozenset({"تمدید", CHANGE_LABEL, "تست", "دلخواه"})
 
 
-def _purchase_success_plain(ui: dict[str, str], order) -> str:
-    """The admin's «متن موفقیت خرید» as plain text for a rich block (values are not HTML-escaped)."""
-    template = rich_plain_text(ui.get("purchase_success_text")).strip()
-    if not template:
-        return ""
-    return render_message_template(
-        template,
-        domain=DOMAIN_ORDER,
-        html=False,
-        order_id=order.id,
-        plan_name=_plan_name(order),
-        plan_type=_plan_type_label(order),
-        shop_title=rich_plain_text(ui.get("shop_title")) or "",
-        url=getattr(order, "subscription_url", None) or "",
-    ).strip()
-
-
 def _card_plan_label(order) -> str:
     name = _plan_name(order).strip()
     kind = _plan_type_label(order)
@@ -781,23 +704,24 @@ async def _delivery_card(
     info: dict | None,
     shop_rid: int | None,
 ) -> DeliveryCard:
-    body = _purchase_success_plain(ui, order)
     with_guides = await _guides_on_delivery(session, order, shop_rid)
     return DeliveryCard(
-        title=rich_plain_text(ui.get("delivery_title")).strip() or DELIVERY_TITLE_DEFAULT,
+        title=visible_text(ui.get("delivery_title")) or DELIVERY_TITLE_DEFAULT,
         sub_url=sub_url,
-        body=body,
-        rows=_card_rows(order, info, body),
+        body=html_rich_blocks(_purchase_success_html(ui, order, url=sub_url)),
+        qr_caption=qr_caption_blocks(ui, sub_url),
+        rows=_card_rows(order, info, html_visible_text(_purchase_success_html(ui, order, url=""))),
         show_link=on(ui.get("show_sub_link_in_text", "1")),
         guides_label=(rich_plain_text(ui.get("btn_guides")).strip() or GUIDES_LABEL_DEFAULT) if with_guides else None,
         guides_style=style_or_none(ui, "guides"),
     )
 
 
-def _rich_delivery_summary(ui: dict[str, str], order) -> str:
+def _rich_delivery_summary(ui: dict[str, str], order, *, url: str) -> str:
     """Plain record of the rich delivery for the caller (title and success text)."""
-    title = rich_plain_text(ui.get("delivery_title")).strip() or DELIVERY_TITLE_DEFAULT
-    return "\n".join(part for part in (title, _purchase_success_plain(ui, order)) if part)
+    title = visible_text(ui.get("delivery_title")) or DELIVERY_TITLE_DEFAULT
+    body = html_visible_text(_purchase_success_html(ui, order, url=url)).strip()
+    return "\n".join(part for part in (title, body) if part)
 
 
 async def _send_rich_delivery(
@@ -849,8 +773,6 @@ async def _deliver_subscription_classic(
 ) -> _ClassicDelivery:
     """QR photo with the summary caption, or the text card when the photo cannot be sent."""
     text = payload["text"]
-    send_kw = dict(payload.get("send_kw") or {})
-    detail_text = payload.get("detail_text")
     ui = payload["ui"]
     sub_url = payload["sub_url"]
     sub_info = payload.get("sub_info")
@@ -858,7 +780,7 @@ async def _deliver_subscription_classic(
     wg_username = sub_info.get("username") if isinstance(sub_info, dict) else None
 
     if use_short and sub_url and not skip_qr:
-        header = _delivery_qr_header(ui, order)
+        header = _delivery_qr_header(ui, order, url=sub_url)
         if await send_subscription_qr_photo(
             bot, chat_id, sub_url, ui, info=sub_info, caption_header=header, reply_markup=reply_kb
         ):
@@ -867,8 +789,6 @@ async def _deliver_subscription_classic(
     if use_short:
         detailed = await build_delivery_content(session, payment, order, include_details=True)
         text = detailed["text"]
-        send_kw = dict(detailed.get("send_kw") or {})
-        detail_text = detailed.get("detail_text")
         sub_url = detailed.get("sub_url") or sub_url
         sub_info = detailed.get("sub_info") or sub_info
         if isinstance(sub_info, dict) and not wg_username:
@@ -877,7 +797,7 @@ async def _deliver_subscription_classic(
     # A paid order with no service yet: the buyer's next step is to ask support, so the message
     # carries that button (the main keyboard stays as it is).
     notice_markup = support_markup() if payload.get("needs_support") else reply_kb
-    notify_ok = await _try_send_html(bot, chat_id, text, reply_markup=notice_markup, send_kw=send_kw)
+    notify_ok = await _try_send_html(bot, chat_id, text, reply_markup=notice_markup)
     if not notify_ok:
         logger.error(
             "delivery notify failed order=%s payment=%s chat_id=%s",
@@ -885,8 +805,6 @@ async def _deliver_subscription_classic(
             getattr(payment, "id", None) if payment else None,
             chat_id,
         )
-    if detail_text and not await _try_send_html(bot, chat_id, detail_text, reply_markup=reply_kb):
-        logger.debug("delivery detail_text send failed", exc_info=True)
     qr_sent = False
     if sub_url and not skip_qr and not use_short:
         qr_sent = await send_subscription_qr_photo(bot, chat_id, sub_url, ui, info=sub_info)
@@ -948,7 +866,7 @@ async def _deliver_subscription_order(
         sub_url = classic.sub_url
         text = classic.text
     else:
-        text = _rich_delivery_summary(ui, order)
+        text = _rich_delivery_summary(ui, order, url=payload["sub_url"] or "")
     wg_username = classic.wg_username if classic else (sub_info or {}).get("username")
 
     if is_subscription and sub_url and not wholesale:
@@ -1049,7 +967,7 @@ async def send_subscription_qr_photo(
         import asyncio
 
         buf = await asyncio.to_thread(make_shop_qr, sub_url, ui)
-        caption, caption_kw = build_qr_caption(
+        caption, _ = build_qr_caption(
             sub_url=sub_url,
             ui=ui,
             info=info,
@@ -1057,18 +975,13 @@ async def send_subscription_qr_photo(
             expire=expire,
             username=username,
         )
-        caption = _compose_caption(caption_header, caption)
-        photo_kw: dict[str, Any] = {"parse_mode": "HTML", **caption_kw}
+        photo_kw: dict[str, Any] = {"parse_mode": "HTML"}
         if reply_markup is not None:
             photo_kw["reply_markup"] = reply_markup
-        # Entities from a custom qr_caption only cover that prefix — drop when we prepend.
-        if caption_header and photo_kw.get("entities"):
-            photo_kw.pop("entities", None)
-            photo_kw["parse_mode"] = "HTML"
         await bot.send_photo(
             chat_id,
             photo=BufferedInputFile(buf.read(), filename="subscription_qr.png"),
-            caption=caption[:1024],
+            caption=_compose_caption(caption_header, caption),
             **photo_kw,
         )
         return True

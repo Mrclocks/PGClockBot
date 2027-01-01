@@ -20,7 +20,6 @@ from aiogram.types import (
 from app.services.delivery_card import (
     GUIDES_FROM_DELIVERY_CALLBACK,
     LINK_HEADING_WITH_COPY,
-    RTL_MARK,
     SERVICE_NAME_LABEL,
     DeliveryCard,
     PurchaseRecord,
@@ -31,6 +30,7 @@ from app.services.delivery_card import (
     validity_text,
     volume_text,
 )
+from app.services.rich_markup import RTL_MARK
 from app.services.rich_report import COPY_TEXT_LIMIT
 from app.services.rich_report import LTR_ISOLATE, LTR_MARK, POP_ISOLATE, RTL_ISOLATE, Verbatim
 

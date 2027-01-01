@@ -5,7 +5,7 @@ title and the admin's success text (which names the order), the QR right under i
 everything about the service and the purchase, then the link with a copy button and the guides
 button. Code text in a rich message is not copied on tap on every app, so the link heading points
 at the copy button; a link too long for that button is not drawn rich, so the plain message with
-tap-to-copy code goes out instead. Rich blocks carry plain text, so nothing here is HTML-escaped.
+tap-to-copy code goes out instead. Rich blocks carry no HTML: the shop's own texts arrive as blocks.
 """
 
 from __future__ import annotations
@@ -39,7 +39,9 @@ from app.services.formatting import (
     is_on_hold_status,
     status_label_plain,
 )
+from app.services.message_variables import DOMAIN_QR, render_message_template
 from app.services.numbers import to_fa_digits
+from app.services.rich_markup import html_rich_blocks, right_to_left_lines
 from app.services.rich_report import (
     COPY_BUTTON_STYLE,
     TITLE_SIZE,
@@ -48,13 +50,13 @@ from app.services.rich_report import (
     edge_aligned_table,
     fits_copy_text,
 )
+from app.services.rich_text import rich_setting_html
+from app.services.users import DEFAULT_SETTINGS
 
 # The guides list opened from a delivery is sent as a new message; editing would replace the card.
 GUIDES_FROM_DELIVERY_CALLBACK = "guide:list:0:user:new"
 COPY_LINK_LABEL = "📋 کپی لینک اشتراک"
 GUIDES_LABEL_DEFAULT = "📘 آموزش اتصال"
-# Starts a line right to left: a line opening with «QR» or a Latin word was laid out left to right.
-RTL_MARK = "\u200f"
 SERVICE_NAME_LABEL = "🏷 نام اشتراک"
 ORDER_LABEL = "🛒 سفارش"
 PRICE_LABEL = "💳 قیمت خرید"
@@ -67,6 +69,7 @@ LINK_GAP = "\n\n"
 UNLIMITED = "نامحدود"
 QR_FILENAME = "subscription_qr.png"
 ACTIVE_STATUS = "active"
+QR_CAPTION_KEY = "qr_caption"
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,11 +85,16 @@ class PurchaseRecord:
 
 @dataclass(frozen=True, slots=True)
 class DeliveryCard:
-    """What the buyer sees once a single subscription is ready."""
+    """What the buyer sees once a single subscription is ready.
+
+    ``body`` is plain text, or the blocks of the shop's own formatted text; ``qr_caption`` is the shop's
+    own words under the QR.
+    """
 
     title: str
     sub_url: str
-    body: str = ""
+    body: str | list[Any] = ""
+    qr_caption: list[Any] = field(default_factory=list)
     rows: list[tuple[str, RichValue]] = field(default_factory=list)
     show_link: bool = True
     guides_label: str | None = None
@@ -156,11 +164,6 @@ def delivery_rows(
     return rows
 
 
-def right_to_left_lines(text: str) -> str:
-    """Start every line right to left: a line opening with «QR», a link or a Latin word was laid out left to right."""
-    return "\n".join(f"{RTL_MARK}{line}" if line.strip() else line for line in text.split("\n"))
-
-
 def mentions_number(text: str, number: int) -> bool:
     """True when ``text`` holds ``number`` as a whole number, in Latin or Persian digits."""
     forms = {str(int(number)), to_fa_digits(int(number))}
@@ -182,6 +185,25 @@ def copy_link_button(sub_url: str) -> RichMessageButton:
 
 def qr_photo_block(qr_png: bytes) -> InputRichBlockPhoto:
     return InputRichBlockPhoto(photo=InputMediaPhoto(media=BufferedInputFile(qr_png, filename=QR_FILENAME)))
+
+
+def qr_caption_blocks(ui: Mapping[str, str], sub_url: str) -> list[Any]:
+    """The shop's «کپشن عکس QR» as blocks for under the QR.
+
+    Empty while the shop keeps the built-in text: the card's own title and copy button already say it.
+    """
+    raw = ui.get(QR_CAPTION_KEY)
+    if not (raw or "").strip() or raw.strip() == DEFAULT_SETTINGS[QR_CAPTION_KEY].strip():
+        return []
+    template = rich_setting_html(raw)
+    return html_rich_blocks(render_message_template(template, domain=DOMAIN_QR, url=sub_url))
+
+
+def _body_blocks(body: str | list[Any]) -> list[Any]:
+    if not isinstance(body, str):
+        return body
+    text = body.strip()
+    return [InputRichBlockParagraph(text=right_to_left_lines(text))] if text else []
 
 
 def link_paragraph(sub_url: str) -> InputRichBlockParagraph:
@@ -213,9 +235,9 @@ def build_delivery_rich(card: DeliveryCard, qr_png: bytes) -> InputRichMessage:
     if card.show_link:
         require_copyable_link(card.sub_url)
     blocks: list[Any] = [InputRichBlockSectionHeading(text=card.title, size=TITLE_SIZE)]
-    if card.body.strip():
-        blocks.append(InputRichBlockParagraph(text=right_to_left_lines(card.body.strip())))
+    blocks.extend(_body_blocks(card.body))
     blocks.append(qr_photo_block(qr_png))
+    blocks.extend(card.qr_caption)
     if card.rows:
         blocks.append(edge_aligned_table(card.rows))
     if card.show_link:

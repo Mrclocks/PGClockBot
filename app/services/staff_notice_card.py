@@ -30,7 +30,7 @@ from aiogram.types import (
 )
 
 from app.db.models import BotUser
-from app.services.delivery_card import right_to_left_lines
+from app.services.rich_markup import right_to_left_lines
 from app.services.formatting import format_message, info_block, kv_line
 from app.services.rich_report import TITLE_SIZE, CopyItem, RichValue, Verbatim, copy_button_rows, edge_aligned_table
 from app.services.platform_identity import deliverable_telegram_id

@@ -1,9 +1,8 @@
-"""Rich Telegram text for settings (premium / custom emoji via entities).
+"""Rich Telegram text for settings: staff HTML, formatting applied in Telegram and premium emoji.
 
-Web edits store plain/HTML strings. Bot edits may pack text+entities as JSON so
-custom emoji survive round-trip when re-sent with ``entities=`` (no HTML parse_mode).
+Web edits store plain/HTML strings. Bot edits may pack text+entities as JSON. Both are sent as HTML:
+``rich_setting_html`` turns either form into the HTML Telegram accepts.
 
-Message bodies in ``MESSAGE_RICH_KEYS`` are packed and re-sent with entities.
 Button labels (``btn_*``) pack custom-emoji entities so keyboards can set Bot API
 ``icon_custom_emoji_id`` (premium icon before the button text).
 """
@@ -14,19 +13,21 @@ import html
 import json
 import logging
 import re
+from datetime import datetime
 from html.parser import HTMLParser
-from typing import Any, Callable, Mapping, Sequence
+from typing import Any, Sequence
 
-from aiogram.types import MessageEntity, RichTextCustomEmoji
+from aiogram.types import MessageEntity, RichTextCustomEmoji, User
 
 from app.services.bot_texts import BOT_TEXT_KEYS
 from app.services.customer_notice_texts import NOTICE_TEXT_KEYS
+from app.services.message_html import entities_html, formatting_entities, html_visible_text
+from app.services.telegram_html import normalize_telegram_html, sendable_html
 
 logger = logging.getLogger(__name__)
 
 _PACK_VERSION = 1
 _RICH_PREFIX = "\x1eRICH1:"  # unlikely in normal settings HTML
-_PLACEHOLDER_RE = re.compile(r"\{([a-zA-Z_][a-zA-Z0-9_]*)\}")
 
 
 def entities_to_json(entities: Sequence[MessageEntity] | None) -> list[dict[str, Any]]:
@@ -47,6 +48,9 @@ def entities_to_json(entities: Sequence[MessageEntity] | None) -> list[dict[str,
             row["language"] = e.language
         if e.custom_emoji_id:
             row["custom_emoji_id"] = str(e.custom_emoji_id)
+        if e.unix_time is not None:
+            row["unix_time"] = int(e.unix_time.timestamp() if isinstance(e.unix_time, datetime) else e.unix_time)
+            row["date_time_format"] = e.date_time_format
         out.append(row)
     return out
 
@@ -68,6 +72,11 @@ def json_to_entities(rows: list[dict[str, Any]] | None) -> list[MessageEntity]:
                 kwargs["language"] = str(row["language"])
             if row.get("custom_emoji_id"):
                 kwargs["custom_emoji_id"] = str(row["custom_emoji_id"])
+            if row.get("unix_time") is not None:
+                kwargs.update(unix_time=int(row["unix_time"]), date_time_format=row.get("date_time_format"))
+            if isinstance(row.get("user"), dict):
+                # Only the id is stored; the link to the person needs nothing else.
+                kwargs["user"] = User(id=int(row["user"]["id"]), is_bot=False, first_name="")
             out.append(MessageEntity(**kwargs))
         except Exception:
             logger.debug("skip bad entity row %r", row, exc_info=True)
@@ -111,27 +120,9 @@ def rich_plain_text(raw: str | None) -> str:
     return text
 
 
-class _VisibleText(HTMLParser):
-    """Collects the text a Telegram-HTML string shows; tags are dropped, <br> becomes a newline."""
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "br":
-            self.parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        self.parts.append(data)
-
-
 def visible_text(raw: str | None) -> str:
     """What a setting text looks like on screen, as plain text for non-Telegram clients."""
-    parser = _VisibleText()
-    parser.feed(rich_plain_text(raw))
-    parser.close()
-    return "".join(parser.parts).strip()
+    return html_visible_text(rich_plain_text(raw)).strip()
 
 
 class _RichPieces(HTMLParser):
@@ -216,60 +207,6 @@ def clone_entity(e: MessageEntity, *, offset: int | None = None) -> MessageEntit
     )
 
 
-def shift_entities(
-    entities: Sequence[MessageEntity] | None, delta_utf16: int
-) -> list[MessageEntity] | None:
-    if not entities:
-        return None if entities is None else []
-    if not delta_utf16:
-        return [clone_entity(e) for e in entities]
-    return [clone_entity(e, offset=int(e.offset) + int(delta_utf16)) for e in entities]
-
-
-def substitute_preserving_entities(
-    text: str,
-    entities: Sequence[MessageEntity] | None,
-    mapping: Mapping[str, Any] | None,
-) -> tuple[str, list[MessageEntity] | None]:
-    """Replace ``{key}`` placeholders and keep custom-emoji offsets coherent."""
-    body = text or ""
-    if not mapping:
-        return body, list(entities) if entities else None
-
-    shifts: list[tuple[int, int]] = []
-    for match in _PLACEHOLDER_RE.finditer(body):
-        key = match.group(1)
-        if key not in mapping:
-            continue
-        old = match.group(0)
-        new = "" if mapping[key] is None else str(mapping[key])
-        delta = utf16_len(new) - utf16_len(old)
-        if delta:
-            end_u16 = utf16_len(body[: match.end()])
-            shifts.append((end_u16, delta))
-
-    from app.services.safe_format import safe_format
-
-    rendered = safe_format(body, dict(mapping))
-    if not entities:
-        return rendered, None
-    if not shifts:
-        return rendered, [clone_entity(e) for e in entities]
-
-    out: list[MessageEntity] = []
-    for e in entities:
-        off = int(e.offset)
-        total = 0
-        for end_u16, delta in shifts:
-            if off >= end_u16:
-                total += delta
-        new_off = off + total
-        if new_off < 0:
-            continue
-        out.append(clone_entity(e, offset=new_off))
-    return rendered, out or None
-
-
 def _utf16_slice(text: str, start: int, end: int) -> str:
     """Slice ``text`` by UTF-16 code-unit offsets (Telegram entity space)."""
     if not text or start >= end:
@@ -290,23 +227,13 @@ def first_custom_emoji_id(entities: Sequence[MessageEntity] | None) -> str | Non
     return None
 
 
-def _escape_html_text(chunk: str) -> str:
-    return html.escape(chunk, quote=False)
-
-
-def _keep_text(chunk: str) -> str:
-    return chunk
-
-
-def _emoji_spans_as_html(
-    text: str,
-    entities: Sequence[MessageEntity] | None,
-    *,
-    start: int,
-    end: int | None,
-    render: Callable[[str], str],
+def custom_emoji_html(
+    text: str, entities: Sequence[MessageEntity] | None, *, start: int = 0, end: int | None = None
 ) -> str:
-    """``text`` between UTF-16 offsets with each premium emoji wrapped in ``<tg-emoji>``; ``render`` handles the rest."""
+    """HTML for ``text`` between UTF-16 offsets ``start`` and ``end``: escaped, premium emoji as ``<tg-emoji>``.
+
+    Only custom emoji are kept; other entities (bold, links, …) become plain text.
+    """
     body = text or ""
     total = utf16_len(body)
     end = total if end is None else max(start, min(end, total))
@@ -320,22 +247,12 @@ def _emoji_spans_as_html(
     for span_start, span_end, emoji_id in spans:
         if span_start < cursor or span_end > end:
             continue
-        parts.append(render(_utf16_slice(body, cursor, span_start)))
-        glyph = render(_utf16_slice(body, span_start, span_end))
+        parts.append(html.escape(_utf16_slice(body, cursor, span_start), quote=False))
+        glyph = html.escape(_utf16_slice(body, span_start, span_end), quote=False)
         parts.append(f'<tg-emoji emoji-id="{html.escape(emoji_id)}">{glyph}</tg-emoji>')
         cursor = span_end
-    parts.append(render(_utf16_slice(body, cursor, end)))
+    parts.append(html.escape(_utf16_slice(body, cursor, end), quote=False))
     return "".join(parts)
-
-
-def custom_emoji_html(
-    text: str, entities: Sequence[MessageEntity] | None, *, start: int = 0, end: int | None = None
-) -> str:
-    """HTML for ``text`` between UTF-16 offsets ``start`` and ``end``: escaped, premium emoji as ``<tg-emoji>``.
-
-    Only custom emoji are kept; other entities (bold, links, …) become plain text.
-    """
-    return _emoji_spans_as_html(text, entities, start=start, end=end, render=_escape_html_text)
 
 
 # A leading run of emoji/symbols stays outside <b>, as menu headings and invoice rows always rendered it.
@@ -362,38 +279,19 @@ def icon_heading_html(raw: str | None, *, suffix: str = "") -> str:
 
 
 def rich_setting_html(raw: str | None) -> str:
-    """A stored text that is sent as Telegram HTML, with its premium emoji as ``<tg-emoji>``.
+    """A stored text as HTML Telegram accepts: its formatting, premium emoji and typed tags included.
 
-    The text itself is kept as written: these settings are the staff's own HTML templates
-    (``<b>…</b>`` typed by hand), filled later by ``render_message_template``, which escapes values.
+    These settings are the staff's own HTML templates, filled later by ``render_message_template``, which
+    escapes values. Filling after the conversion keeps a value inside the formatting around its placeholder.
     """
     text, entities = unpack_rich_text(raw)
-    if not first_custom_emoji_id(entities):
-        return text
-    return _emoji_spans_as_html(text, entities, start=0, end=None, render=_keep_text)
+    return sendable_html(entities_html(text, entities))
 
 
-def append_rich_setting(
-    text: str, send_kw: Mapping[str, Any], raw: str | None, *, separator: str = "\n\n"
-) -> tuple[str, dict[str, Any]]:
-    """Append a stored text to an outbound message, keeping its premium emoji in either send mode.
-
-    ``send_kw`` is what ``outbound_setting_text`` returned: with ``entities`` the message is plain
-    text plus entities, otherwise Telegram HTML.
-    """
-    stored, extra_entities = unpack_rich_text(raw)
-    extra = stored.strip()
-    kwargs = dict(send_kw)
-    if not extra:
-        return text, kwargs
-    if "entities" not in kwargs:
-        return f"{text}{separator}{rich_setting_html(raw).strip()}", kwargs
-    head = f"{text}{separator}"
-    # Entity offsets count from the stored text, whose leading whitespace was stripped above.
-    stripped_lead = utf16_len(stored[: len(stored) - len(stored.lstrip())])
-    shifted = shift_entities(extra_entities, utf16_len(head) - stripped_lead) or []
-    kwargs["entities"] = [*(kwargs.get("entities") or []), *shifted]
-    return head + extra, kwargs
+def append_rich_setting(text: str, raw: str | None, *, separator: str = "\n\n") -> str:
+    """An outbound HTML message followed by a stored text; unchanged when that text is blank."""
+    extra = rich_setting_html(raw).strip()
+    return f"{text}{separator}{extra}" if extra else text
 
 
 def premium_text_from_message(
@@ -548,7 +446,7 @@ HTML_TEMPLATE_EMOJI_KEYS = frozenset(
     {"user_alert_time_text", "user_alert_traffic_text", "first_connect_text", *NOTICE_TEXT_KEYS}
 )
 
-# Message bodies packed/re-sent with entities. Button labels use icon_custom_emoji_id
+# Message bodies packed with their entities when edited in the bot. Button labels use icon_custom_emoji_id
 # separately (see is_button_label_key) — do not put btn_* here except legacy terms btns.
 MESSAGE_RICH_KEYS = frozenset(
     {
@@ -591,6 +489,50 @@ MESSAGE_RICH_KEYS = frozenset(
 )
 
 
+# Settings whose text is the staff's own Telegram HTML, sent as a message of its own: bold, links and
+# quotes work in them. Titles, button labels and the fixed bot texts stay plain words.
+HTML_TEXT_KEYS = frozenset(
+    {
+        *HTML_TEMPLATE_EMOJI_KEYS,
+        "welcome_text",
+        "guide_text",
+        "faq_text",
+        "empty_services_text",
+        "shop_empty_text",
+        "purchase_success_text",
+        "wallet_success_text",
+        "support_text",
+        "referral_text",
+        "referral_required_text",
+        "entry_approval_phone_text",
+        "entry_approval_pending_text",
+        "entry_approval_approved_text",
+        "entry_approval_rejected_text",
+        "force_join_msg",
+        "qr_caption",
+        "payment_reject_text",
+        "card_pay_text",
+        "gateway_pay_text",
+        "crypto_pay_text",
+        "psp_pay_text",
+        "bbc_pay_text",
+        "cardpay_pay_text",
+        "card_auto_hint_text",
+        "shop_maintenance_text",
+        "admin_daily_report_template",
+        "terms_entry_text",
+        "terms_buy_user_text",
+        "terms_buy_reseller_text",
+    }
+)
+
+
+def check_html_text(raw: str | None) -> None:
+    """Refuse a stored form whose tags Telegram would reject; ``ValueError`` says what to correct."""
+    text, entities = unpack_rich_text(raw)
+    normalize_telegram_html(entities_html(text, entities, strict=True))
+
+
 def is_message_rich_key(key: str | None) -> bool:
     return bool(key) and str(key) in MESSAGE_RICH_KEYS
 
@@ -601,13 +543,19 @@ def keeps_premium_emoji(key: str | None) -> bool:
 
 
 def pack_setting_from_message(key: str, message: Any) -> str:
-    """Pack bot-edited setting; preserve entities for message bodies + button icons."""
+    """The stored form of a setting edited in the bot; its formatting and premium emoji are kept.
+
+    ``ValueError`` carries the message to show when a message text holds tags Telegram would refuse.
+    """
     text = getattr(message, "text", None) or ""
     entities = getattr(message, "entities", None)
+    if key in HTML_TEMPLATE_EMOJI_KEYS:
+        return normalize_telegram_html(entities_html(text, entities, strict=True)).strip()
     if is_message_rich_key(key):
-        return pack_rich_text(text, entities)
-    if key in HTML_TEMPLATE_EMOJI_KEYS and first_custom_emoji_id(entities):
-        return custom_emoji_html(text, entities).strip()
+        packed = pack_rich_text(text, formatting_entities(entities))
+        if key in HTML_TEXT_KEYS:
+            check_html_text(packed)
+        return packed
     if is_button_label_key(key) and first_custom_emoji_id(entities):
         return pack_rich_text(text, entities)
     return (text or "").strip()
@@ -654,105 +602,32 @@ def merge_rich_settings_on_save(existing: dict, payload: dict) -> dict:
     return payload
 
 
-def _template_mapping(domain: str, kwargs: Mapping[str, Any]) -> dict[str, str]:
-    from app.services.message_variables import allowed_keys_for_domain, _VARS
-
-    allowed = allowed_keys_for_domain(domain)
-    merged: dict[str, Any] = dict(kwargs or {})
-    for v in _VARS:
-        if domain not in v.domains:
-            continue
-        if v.key in merged:
-            for alias in v.aliases:
-                if alias in allowed and alias not in merged:
-                    merged[alias] = merged[v.key]
-        for alias in v.aliases:
-            if alias in merged and v.key not in merged and v.key in allowed:
-                merged[v.key] = merged[alias]
-    out: dict[str, str] = {}
-    for key, val in merged.items():
-        if key not in allowed:
-            continue
-        out[key] = "" if val is None else str(val)
-    return out
-
-
 def outbound_setting_text(
     raw: str | None,
     *,
     title: str | None = None,
     title_raw: str | None = None,
-    title_prefix: str = "",
     domain: str | None = None,
     append: str | None = None,
     **template_kwargs: Any,
 ) -> tuple[str, dict[str, Any]]:
-    """Build outbound Telegram text + send kwargs for a stored setting value.
+    """The Telegram HTML of a stored text under its title, and the send arguments it needs.
 
-    When custom-emoji entities exist → plain text + ``entities`` + ``parse_mode=None``.
-    Otherwise → existing HTML ``format_message`` card (default bot parse_mode).
-
-    ``title_raw`` accepts a packed setting (e.g. ``shop_title``) so premium emoji
-    in the title survive; ``title_prefix`` is optional plain text before that title.
-    If the title already carries a custom/premium emoji, any prefix is omitted
-    so it is not duplicated beside the icon. Prefer putting icons inside
-    ``shop_title`` itself rather than hardcoding prefixes at call sites.
-    Plain ``title=`` still works for callers without rich titles.
+    ``title_raw`` is a stored title (e.g. ``shop_title``) whose premium emoji stay; ``title`` and ``append``
+    are HTML from the caller. Placeholder values are escaped. The text is always HTML, the parse mode every
+    bot of the project uses by default, so the arguments are empty.
     """
-    text, ents = unpack_rich_text(raw)
-    if domain:
-        mapping = _template_mapping(domain, template_kwargs)
-        if ents:
-            text, ents = substitute_preserving_entities(text, ents, mapping)
-        else:
-            from app.services.message_variables import render_message_template
-
-            text = render_message_template(
-                text,
-                domain=domain,
-                html=True,
-                **template_kwargs,
-            )
-
-    title_ents: list[MessageEntity] | None = None
-    if title_raw is not None:
-        t_text, title_ents = unpack_rich_text(title_raw)
-        # Premium titles already brand themselves — don't also prepend ✨/🛠.
-        prefix = ""
-        if title_prefix and not first_custom_emoji_id(title_ents):
-            prefix = title_prefix
-        title_s = f"{prefix}{(t_text or '').strip()}".strip()
-        if title_ents and prefix:
-            title_ents = shift_entities(title_ents, utf16_len(prefix))
-    else:
-        title_s = (title or "").strip()
-
-    body = (text or "").strip()
-    if title_ents and not ents:
-        # Only the title has premium emoji: stay in HTML so the body's own tags still render.
-        title_s = rich_setting_html(pack_rich_text(title_s, title_ents)).strip()
-        title_ents = None
-    if ents or title_ents:
-        merged: list[MessageEntity] = []
-        if title_s:
-            prefix = f"{title_s}\n━━━━━━━━━━━━\n"
-            if title_ents:
-                merged.extend(title_ents)
-            if ents:
-                merged.extend(shift_entities(ents, utf16_len(prefix)) or [])
-            body = prefix + body
-        elif ents:
-            merged.extend(ents)
-        if append:
-            body = body + (append if append.startswith("\n") else f"\n{append}")
-        return body, {"entities": merged, "parse_mode": None}
-
+    # Lazy imports: message_variables and formatting import this module's constants through users.
     from app.services.formatting import format_message
 
-    if title_s:
-        out = format_message(title_s, body)
-    else:
-        out = body
+    text = rich_setting_html(raw)
+    if domain:
+        from app.services.message_variables import render_message_template
+
+        text = render_message_template(text, domain=domain, html=True, **template_kwargs)
+    heading = rich_setting_html(title if title_raw is None else title_raw).strip()
+    body = text.strip()
+    out = format_message(heading, body) if heading else body
     if append:
-        out = out + (append if append.startswith("\n") else f"\n{append}")
+        out += append if append.startswith("\n") else f"\n{append}"
     return out, {}

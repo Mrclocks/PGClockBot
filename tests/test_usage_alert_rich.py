@@ -13,6 +13,7 @@ from aiogram.types import (
     InputRichBlockParagraph,
     InputRichBlockSectionHeading,
     InputRichBlockTable,
+    RichTextBold,
     RichTextCustomEmoji,
 )
 
@@ -119,10 +120,12 @@ class RichLayoutTests(unittest.TestCase):
         ui = {"user_alert_traffic_text": '<tg-emoji emoji-id="12">📉</tg-emoji> <b>{service_name}</b>: {traffic_left}'}
         rich = _rich(ui=ui, service_name="<b>x</b>&")
         (paragraph,) = _blocks(rich, InputRichBlockParagraph)
-        emoji, text = paragraph.text
+        _mark, emoji, _space, name, text = paragraph.text
         self.assertIsInstance(emoji, RichTextCustomEmoji)
         self.assertEqual(emoji.custom_emoji_id, "12")
-        self.assertEqual(text, " <b>x</b>&: ۱۰ گیگ")
+        self.assertIsInstance(name, RichTextBold)
+        self.assertEqual(name.text, "<b>x</b>&")
+        self.assertEqual(text, ": ۱۰ گیگ")
         self.assertFalse(rich.html)
 
     def test_short_auto_renewal_shows_the_shortfall_and_the_warning(self):

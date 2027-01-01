@@ -134,6 +134,15 @@ test("empty templates still show every supported variable", () => {
   assert.equal(ui.control.getAttribute("aria-invalid"), null);
 });
 
+test("an older variable name is accepted but never offered beside the current one", () => {
+  const specs = {welcome_text: {url: "لینک اشتراک", sub_link: ""}};
+  assert.deepEqual(panel({specs}).badges().map((badge) => badge.textContent), ["{url}"]);
+  const used = panel({specs, value: "{sub_link}"}).badges();
+  assert.deepEqual(used.map((badge) => badge.textContent), ["{sub_link}", "{url}"]);
+  assert.ok(used[0].classList.contains("is-valid"));
+  assert.doesNotMatch(used[0].title, /undefined/);
+});
+
 test("typing and deleting variables updates their state without duplicate feedback", () => {
   const ui = panel();
   const feedback = ui.control.nextElementSibling;

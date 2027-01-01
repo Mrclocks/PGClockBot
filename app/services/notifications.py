@@ -18,7 +18,9 @@ from app.config import get_settings
 from app.db.models import BotUser, Order, OrderStatus, Payment, ResellerApplication, ServiceEmergency, UserService
 from app.services.numbers import normalize_digits, to_fa_digits
 from app.services.delivery_recovery_policy import staff_follow_up_note
-from app.services.message_variables import DOMAIN_QR
+from app.services.broadcast_media import CAPTION_MAX
+from app.services.message_html import fit_html
+from app.services.message_variables import DOMAIN_QR, render_message_template
 from app.services.notice_cleanup import remember_for_cleanup, with_delete_button, withholding_delete_button
 from app.services.notice_links import notice_markup
 from app.services.notify_bot import ROUTABLE_KEYS, NoticeButtons, deliver_platform_notice
@@ -1808,24 +1810,14 @@ def build_qr_caption(
     Full QR caption: custom template (optional) + link + volume + expire.
     Telegram caption limit is 1024 chars.
 
-    Returns ``(caption, send_kw)`` — ``send_kw`` carries entities when the
-    custom caption was packed with premium emoji.
+    Returns ``(caption, send_kw)``: HTML, and the send arguments it needs (none).
     """
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
+    from app.services.rich_text import rich_setting_html
 
     ui = ui or {}
-    custom_raw = ui.get("qr_caption")
-    custom_plain = rich_plain_text(custom_raw).strip()
-    custom_text = ""
-    custom_kw: dict = {}
-    if custom_plain:
-        try:
-            custom_text, custom_kw = outbound_setting_text(
-                custom_raw, domain=DOMAIN_QR, url=sub_url
-            )
-        except Exception:
-            custom_text = custom_plain
-            custom_kw = {}
+    custom_text = render_message_template(
+        rich_setting_html(ui.get("qr_caption")).strip(), domain=DOMAIN_QR, url=sub_url
+    )
 
     used = None
     limit = data_limit
@@ -1840,7 +1832,6 @@ def build_qr_caption(
         if not uname:
             uname = info.get("username")
 
-    rich = bool(custom_kw.get("entities"))
     lines: list[str] = []
     if custom_text:
         lines.append(custom_text)
@@ -1852,28 +1843,26 @@ def build_qr_caption(
     if uname:
         from app.services.formatting import copyable
 
-        lines.append(f"👤 {uname}" if rich else f"👤 {copyable(uname)}")
+        lines.append(f"👤 {copyable(uname)}")
     if isinstance(info, dict) and info.get("status"):
         from app.services.formatting import status_label_plain
 
         label = status_label_plain(info["status"])
-        lines.append(f"📶 وضعیت: {label}" if rich else f"📶 وضعیت: <b>{label}</b>")
+        lines.append(f"📶 وضعیت: <b>{label}</b>")
     if used is not None or limit is not None:
         vol = (
             format_bytes_ratio(used, limit, joiner=" از ")
             if used is not None
             else format_bytes(limit)
         )
-        lines.append(f"📦 حجم: {vol}" if rich else f"📦 حجم: <b>{vol}</b>")
+        lines.append(f"📦 حجم: <b>{vol}</b>")
     if exp is not None or info is not None:
         from app.services.formatting import hold_duration_from_info
 
         status = info.get("status") if isinstance(info, dict) else None
         hold_dur = hold_duration_from_info(info) if isinstance(info, dict) else None
         exp_label = format_expire(exp, status=status, expire_duration=hold_dur)
-        lines.append(
-            f"⏱ زمان: {exp_label}" if rich else f"⏱ زمان: <b>{exp_label}</b>"
-        )
+        lines.append(f"⏱ زمان: <b>{exp_label}</b>")
     # Honor panel toggle «نمایش لینک در کپشن QR» (same as delivery text path)
     from app.services.formatting import copyable
     from app.services.users import on as _on
@@ -1881,15 +1870,8 @@ def build_qr_caption(
     if _on(ui.get("show_sub_link_in_text", "1")):
         lines.append("")
         lines.append("🔗 لینک اشتراک:")
-        lines.append(sub_url if rich else copyable(sub_url))
-    caption = "\n".join(lines).strip()[:1024]
-    if rich and custom_text and caption.startswith(custom_text):
-        # Entities already cover the custom prefix; trailing lines are plain.
-        return caption, custom_kw
-    if rich and custom_kw.get("entities") and not caption.startswith(custom_text or ""):
-        # Should not happen; drop entities rather than mis-offset.
-        return caption, {}
-    return caption, custom_kw if rich else {}
+        lines.append(copyable(sub_url))
+    return fit_html("\n".join(lines).strip(), CAPTION_MAX), {}
 
 
 # —— Account moderation notices (block / role / revoke / delete) ——

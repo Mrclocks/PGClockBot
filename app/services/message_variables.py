@@ -362,7 +362,7 @@ _VARS: tuple[MessageVar, ...] = (
     MessageVar(
         key="url",
         title_fa="لینک اشتراک",
-        description_fa="آدرس سابسکریپشن سرویس برای کپشن QR. معادل مفهومی {sub_link}.",
+        description_fa="لینک اشتراک سرویس. در خرید عمده، لینک همهٔ سرویس‌ها زیر هم می‌آید.",
         example="https://example.com/sub/…",
         domains=frozenset({DOMAIN_QR, DOMAIN_ORDER}),
         aliases=("sub_link",),
@@ -517,7 +517,11 @@ def allowed_keys_for_domain(domain: str) -> frozenset[str]:
 
 
 def template_variable_specs(actor: str = "owner") -> dict[str, dict[str, str]]:
-    """Panel field -> supported placeholder names and their Persian titles."""
+    """Panel field -> supported placeholder names and their Persian titles.
+
+    An older name of a variable (``sub_link`` for ``url``) keeps working in stored texts but has an empty
+    title, so an editor accepts it without offering two names for one value.
+    """
     specs: dict[str, dict[str, str]] = {}
     for setting, domain in SETTING_DOMAIN.items():
         context_keys = _SETTING_CONTEXT_KEYS.get(setting)
@@ -526,8 +530,9 @@ def template_variable_specs(actor: str = "owner") -> dict[str, dict[str, str]]:
         for var in vars_for_domain(domain, include_owner_only=include_owner_only):
             if context_keys is not None and var.key not in context_keys:
                 continue
-            for key in (var.key, *var.aliases):
-                names[key] = var.title_fa
+            names[var.key] = var.title_fa
+            for alias in var.aliases:
+                names.setdefault(alias, "")
         specs[setting] = names
     return specs
 

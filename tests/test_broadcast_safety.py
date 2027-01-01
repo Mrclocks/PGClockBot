@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import unittest
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import Message
+from aiogram.types import Message, MessageEntity
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -100,7 +99,6 @@ def owner_message(text: str, *, entities=None) -> MagicMock:
     message = MagicMock(spec=Message)
     message.text = text
     message.entities = entities
-    message.html_text = f"<b>{text}</b>" if entities else text
     # A plain text message: no photo, video or caption (spec mocks do not expose pydantic fields).
     message.photo = message.video = message.caption = None
     message.answer = AsyncMock()
@@ -142,7 +140,7 @@ class PreviewTests(DbCase):
         self.assertEqual(markup.inline_keyboard[0][0].callback_data, "nto:shop:list")
 
     async def test_telegram_formatting_is_kept(self) -> None:
-        message = owner_message("سلام", entities=[SimpleNamespace(type="bold")])
+        message = owner_message("سلام", entities=[MessageEntity(type="bold", offset=0, length=4)])
         async with self.Session() as session:
             await confirm.preview_broadcast(message, self.state, session, audience="all")
         self.assertEqual((await self.state.get_data())["bc_text"], "<b>سلام</b>")

@@ -31,7 +31,8 @@ from app.services.formatting import UNLIMITED_TRAFFIC_LABEL, format_bytes_left, 
 from app.services.message_variables import DOMAIN_USAGE_ALERT, render_message_template
 from app.services.numbers import to_fa_digits
 from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, key_value_table
-from app.services.rich_text import html_rich_pieces, rich_plain_text, rich_setting_html
+from app.services.rich_markup import html_rich_blocks
+from app.services.rich_text import rich_plain_text, rich_setting_html
 from app.services.service_period import period_usage
 from app.services.usage_alert_messages import (
     TIME_TEXT_KEY,
@@ -115,9 +116,7 @@ def usage_alert_rich(
     """Heading, the shop's text, the table of what is left and the renewal, the warning, then the next step."""
     title = TIME_TITLE if kind == ALERT_TIME else TRAFFIC_TITLE
     blocks: list[Any] = [InputRichBlockSectionHeading(text=title, size=TITLE_SIZE)]
-    shop_text = _shop_text_pieces(ui, kind, facts, now)
-    if shop_text:
-        blocks.append(InputRichBlockParagraph(text=shop_text))
+    blocks.extend(_shop_text_blocks(ui, kind, facts, now))
     renewal = extras.renewal_view(facts.service_id)
     blocks.append(key_value_table(_facts_rows(kind, facts, now) + list(renewal.rows)))
     if renewal.warning:
@@ -138,19 +137,14 @@ def _facts_rows(kind: str, facts: UsageFacts, now: datetime) -> list[tuple[str, 
     return rows
 
 
-def _shop_text_pieces(ui: dict, kind: str, facts: UsageFacts, now: datetime) -> list[Any]:
-    """The shop's own alert text with plain values filled in; empty when it kept the built-in text."""
+def _shop_text_blocks(ui: dict, kind: str, facts: UsageFacts, now: datetime) -> list[Any]:
+    """The shop's own alert text with its formatting and values; empty when it kept the built-in text."""
     key = TIME_TEXT_KEY if kind == ALERT_TIME else TRAFFIC_TEXT_KEY
-    template = rich_setting_html(ui.get(key)).strip()
-    if not template:
+    template = rich_setting_html(ui.get(key))
+    if not template.strip():
         return []
     values = _template_values(ui, facts, now)
-    return [
-        render_message_template(piece, domain=DOMAIN_USAGE_ALERT, html=False, **values)
-        if isinstance(piece, str)
-        else piece
-        for piece in html_rich_pieces(template)
-    ]
+    return html_rich_blocks(render_message_template(template, domain=DOMAIN_USAGE_ALERT, **values))
 
 
 def _template_values(ui: dict, facts: UsageFacts, now: datetime) -> dict[str, str]:

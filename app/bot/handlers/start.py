@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import html
-import re
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandObject, CommandStart
@@ -158,20 +156,13 @@ async def render_home(
     # every temporary message go, records (deliveries, receipts, configs) stay. A notice (a
     # cancel or an outcome) rides at the end of the welcome instead of being its own message.
     if notice:
-        text = f"{text}\n\n{_notice_for(notice, home_send_kw)}"
+        text = f"{text}\n\n{notice}"
     with fresh_keyboard():
         home = await message.answer(text, reply_markup=reply_kb, **home_send_kw)
     await replace_home(home, sweep=True)
     if offer_import:
         await send_import_prompt(message, ui, trial_available=offer_trial, has_services=has_services)
     _ = seed_reply_kb
-
-
-def _notice_for(notice: str, send_kw: dict) -> str:
-    """The notice as the welcome expects it: HTML, or plain text when the welcome uses entities."""
-    if send_kw.get("parse_mode", "HTML") is None:
-        return html.unescape(re.sub(r"<[^>]+>", "", notice))
-    return notice
 
 
 async def seed_main_reply_kb(message: Message, reply_kb, *, tip: str = "·") -> None:

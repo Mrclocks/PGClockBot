@@ -377,6 +377,11 @@ class TermsTests(OnboardingFixture):
         self.assertEqual(await self.count(TermsAcceptance, TermsAcceptance.bot_user_id == user.id), 1)
         self.assertEqual((await self.get(PROBE, self.init)).status_code, 200)
 
+    async def test_a_less_than_sign_in_the_terms_stays_a_sign(self) -> None:
+        await self.setting("terms_entry_text", "سن &lt; ۱۸ یا حجم 1 < 2 <b>نه</b>")
+        state = (await self.get("/api/mini/onboarding", self.init)).json()
+        self.assertEqual(state["text"], "سن < ۱۸ یا حجم 1 < 2 نه")
+
     async def test_channels_come_before_terms(self) -> None:
         await self.setting("force_join_enabled", "1")
         await self.setting("force_join_channel", json.dumps([{"id": PUBLIC_CHANNEL}]))

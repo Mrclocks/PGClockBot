@@ -9,6 +9,7 @@ from __future__ import annotations
 from aiogram.types import InlineKeyboardMarkup, Message
 
 from app.services.broadcast_media import KIND_PHOTO, KIND_VIDEO, BroadcastMedia, media_from_row
+from app.services.message_html import message_html
 from app.services.main_menu_button import suppress_main_menu
 
 MEDIA_DATA_KEY = "bc_media"
@@ -49,12 +50,8 @@ def has_content(message: Message) -> bool:
 
 
 def source_html(message: Message) -> str:
-    """The text or caption as HTML when Telegram formatting is used, else as typed."""
-    if message.text is not None:
-        return (message.html_text if message.entities else message.text) or ""
-    if message.caption is not None:
-        return (message.html_text if message.caption_entities else message.caption) or ""
-    return ""
+    """The text or caption as HTML: formatting applied in Telegram becomes tags, typed tags stay tags."""
+    return message_html(message, strict=True)
 
 
 def plain_source(message: Message) -> str:

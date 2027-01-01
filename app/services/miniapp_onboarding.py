@@ -7,6 +7,7 @@ same settings, the same membership check through the bot, and the same acceptanc
 
 from __future__ import annotations
 
+import re
 import time
 from collections import deque
 from typing import Any
@@ -43,6 +44,7 @@ REFERRAL_INVALID_TEXT = "کد معرف معتبر نیست. کد معتبر هم
 DEFAULT_JOIN_LABEL = "عضویت در کانال"
 DEFAULT_CHECK_LABEL = "عضو شدم"
 DEFAULT_TERMS_BUTTON = "موافقم"
+_UNKNOWN_TAG_RE = re.compile(r"</?[a-z][^<>]*>", re.IGNORECASE)
 
 
 class OnboardingThrottled(ValueError):
@@ -91,7 +93,8 @@ def throttle_referral_try(telegram_id: int) -> None:
 
 
 def _plain(raw: str | None, *, limit: int, default: str = "") -> str:
-    return (visible_text(raw).strip() or default)[:limit]
+    # The Mini App shows words only: a tag Telegram does not know is dropped here, not shown as typed.
+    return (_UNKNOWN_TAG_RE.sub("", visible_text(raw)).strip() or default)[:limit]
 
 
 def referral_step(exc: ReferralRequired) -> dict[str, Any]:
