@@ -1,6 +1,8 @@
 {% from "_ds.html" import ds_sec, ds_unlimited, ds_foot %}
 {#- Body of «ساخت نود» and «ویرایش نود» (pg_node_form_pages.py). The API key and certificate are never sent here. -#}
 {% set editing = node_id is not none %}
+{#- PasarGuard 6 and later: the certificate is optional and a fingerprint may take its place. -#}
+{% set has_fingerprint = values.certificate_sha256 is defined %}
 <form method="post" action="{{ '/pg/nodes/%d/edit' | format(node_id) if editing else '/pg/nodes' }}" class="form-stack ds-body" id="pg-node-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   {% call ds_sec('نشانی', extra_class='ds-sec-first') %}
@@ -71,9 +73,15 @@
       {% if editing %}<small class="muted">خالی: کلید فعلی می‌ماند</small>{% endif %}
     </label>
     <label class="form-field">گواهی سرور
-      <textarea name="server_ca" rows="4"{% if not editing %} required{% endif %} dir="ltr" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
-      {% if editing %}<small class="muted">خالی: گواهی فعلی می‌ماند</small>{% endif %}
+      <textarea name="server_ca" rows="4"{% if not editing and not has_fingerprint %} required{% endif %} dir="ltr" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+      {% if editing %}<small class="muted">خالی: گواهی فعلی می‌ماند</small>{% elif has_fingerprint %}<small class="muted">خالی: گواهی با مراجع معتبر سرور سنجیده می‌شود</small>{% endif %}
     </label>
+    {% if has_fingerprint %}
+    <label class="form-field">اثر انگشت گواهی
+      <input name="certificate_sha256" data-latin maxlength="95" autocomplete="off" dir="ltr" placeholder="SHA-256" value="{{ values.certificate_sha256 }}" />
+      <small class="muted">اگر پر باشد، به‌جای گواهی سرور بررسی می‌شود</small>
+    </label>
+    {% endif %}
   {% endcall %}
   {{ ds_foot('ذخیره' if editing else 'ساخت نود') }}
 </form>

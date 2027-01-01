@@ -35,6 +35,7 @@ class BotPanel(RoleAdminPanel):
         super().__init__(account_role)
         self.username = username
         self.silent: set[str] = set()
+        self.version = "5.6.0"
         self.owners = {7: "root", 8: "ali", 9: "shopadmin"}
         self.devices = [dict(DEVICE)]
 
@@ -74,6 +75,10 @@ class BotPanel(RoleAdminPanel):
     async def get_user_templates_simple(self, **_kwargs: Any) -> list[dict[str, Any]]:
         self._asked("get_templates")
         return [{"id": 4, "name": "ماهانه"}, {"id": 8, "name": "سالانه"}]
+
+    async def get_system_stats(self, **_kwargs: Any) -> dict[str, Any]:
+        self._asked("get_version")
+        return {"version": self.version}
 
     async def create_node(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self._write("create_node", payload)
