@@ -1178,6 +1178,7 @@ DEFAULT_SETTINGS = {
     "btn_res_st_notify": "🔔 اعلان‌ها",
     "btn_res_st_bot": "🤖 اتصال ربات",
     "btn_svc_wireguard": "🔐 فایل WireGuard",
+    "btn_svc_telegram_proxy": "✈️ پروکسی تلگرام",
     "btn_svc_auto": "🔂 تمدید خودکار",
     "btn_svc_cancel": "📝 درخواست لغو سرویس",
     "btn_svc_delete": "🗑 حذف سرویس",

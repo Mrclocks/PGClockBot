@@ -96,6 +96,7 @@ BUTTON_STYLE_CATALOG: list[dict[str, str]] = [
     {"id": "svc_link", "label": "لینک و QR", "group": "زیرمنوها", "default": ""},
     {"id": "svc_addon", "label": "حجم / زمان سرویس", "group": "زیرمنوها", "default": "primary"},
     {"id": "svc_wireguard", "label": "فایل WireGuard سرویس", "group": "زیرمنوها", "default": ""},
+    {"id": "svc_telegram_proxy", "label": "پروکسی تلگرام سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_auto", "label": "تمدید خودکار سرویس", "group": "زیرمنوها", "default": ""},
     {"id": "svc_link_reset", "label": "تغییر لینک اشتراک", "group": "زیرمنوها", "default": ""},
     {"id": "svc_reserve", "label": "رزرو پلن", "group": "زیرمنوها", "default": ""},

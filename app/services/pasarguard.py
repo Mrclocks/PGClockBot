@@ -1470,6 +1470,10 @@ class PasarGuardClient:
             headers={"Accept": "application/json"},
         )
 
+    async def subscription_page(self, token: str, *, subscription_url: str | None = None) -> dict:
+        """What the panel's own subscription page shows a customer, its links included; not a client's fetch."""
+        return await self._public_subscription_json(self._subscription_endpoint(token, "raw", subscription_url))
+
     async def subscription_usage(self, token: str, *, subscription_url: str | None = None) -> Any:
         return await self.request(
             "GET", self._subscription_endpoint(token, "usage", subscription_url),
