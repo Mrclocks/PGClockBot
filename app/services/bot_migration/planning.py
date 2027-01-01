@@ -84,6 +84,8 @@ class MigrationPlan:
     plans: list[PlannedPlan] = field(default_factory=list)
     # Source reference of every paid service -> position in ``plans``; None = the plan for moved services.
     service_plans: dict[str, int | None] = field(default_factory=dict)
+    # Source reference of an order -> the plan it names itself; the rest take the plan of their service.
+    order_plans: dict[str, int] = field(default_factory=dict)
     orders: list[SourceOrder] = field(default_factory=list)
     topups: list[SourceTopup] = field(default_factory=list)
     balances: dict[tuple[int, Shop], int] = field(default_factory=dict)
@@ -98,6 +100,11 @@ class MigrationPlan:
     def price_of(self, rep: SourceRepresentative) -> int:
         """The rate agreed in the old bot; the operator's rate for the ones without."""
         return rep.gb_price or self.gb_price
+
+    def plan_of(self, order: SourceOrder) -> int | None:
+        """Position of the plan an order bought; None = the plan for moved services."""
+        named = self.order_plans.get(order.ref)
+        return named if named is not None else self.service_plans.get(order.service_ref or "")
 
     @property
     def blockers(self) -> list[str]:
@@ -332,6 +339,9 @@ def _plans_of_services(plan: MigrationPlan) -> None:
     # Removed services count too: their old purchases still name a plan.
     plan.service_plans = {
         service.ref: matcher.find(service) for service in plan.data.services if not service.is_trial
+    }
+    plan.order_plans = {
+        order.ref: position for order in plan.orders if (position := matcher.by_code(order.plan_code)) is not None
     }
     linked = [link.source for link in plan.services if not link.source.is_trial]
     without = sum(1 for service in linked if plan.service_plans[service.ref] is None)

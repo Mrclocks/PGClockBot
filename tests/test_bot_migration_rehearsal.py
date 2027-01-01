@@ -65,6 +65,9 @@ class RehearsalTests(PostgresTestCase):
     async def test_every_person_of_pasarguardbot_arrives_with_what_is_theirs(self) -> None:
         await self.check("pasarguardbot")
 
+    async def test_every_person_of_ddbot_arrives_with_what_is_theirs(self) -> None:
+        await self.check("ddbot")
+
     async def test_two_services_that_swapped_owners_stop_the_import(self) -> None:
         plan = await plan_of(mirza_bot(60))
         write_services = _Writer.services

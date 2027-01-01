@@ -1145,6 +1145,7 @@ tests/test_hand_sale_pages.py
 tests/test_hand_sale_bot.py
 tests/test_bot_migration_readers.py
 tests/test_bot_migration_import.py
+tests/test_bot_migration_ddbot.py
 tests/test_bot_migration_rehearsal.py
 tests/test_bot_migration_handover.py
 tests/test_bot_migration_wizard.py

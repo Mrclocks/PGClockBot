@@ -28,11 +28,11 @@ from app.services.bot_migration.source_data import (
     paid_amount,
     past_moment,
     pick,
+    plan_title,
     telegram_id,
     toman,
     whole,
 )
-from app.services.numbers import to_fa_digits
 
 PASARGUARDBOT = "pasarguardbot"
 
@@ -159,11 +159,7 @@ def _services(rows: list[Row], data: SourceData) -> None:
 
 
 def _plan_name(row: Row, gigabytes: float | None, days: int) -> str:
-    label = clean(row.get("display_button_text"), limit=128)
-    if label:
-        return label
-    volume = f"{to_fa_digits(f'{gigabytes:g}')} گیگ" if gigabytes else "نامحدود"
-    return f"{volume} {to_fa_digits(days)} روزه" if days else volume
+    return clean(row.get("display_button_text"), limit=128) or plan_title(gigabytes, days)
 
 
 def _plans(rows: list[Row], data: SourceData) -> None:

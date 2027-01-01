@@ -44,15 +44,22 @@ class PlanMatcher:
         self._by_name: defaultdict[str, list[int]] = defaultdict(list)
         for index, plan in enumerate(self._plans):
             self._by_name[plan.name].append(index)
+        self._by_code = {plan.code: index for index, plan in enumerate(self._plans)}
         self._known: dict[tuple[str, str, _Terms | None, int | None], int | None] = {}
 
     def find(self, service: SourceService) -> int | None:
         """The position of the service's plan, or None."""
+        if (named := self.by_code(service.plan_code)) is not None:
+            return named
         terms = _terms(service.volume_gb, service.duration_days)
         key = (service.panel_code, service.product_name[:_NAME_LIMIT], terms, service.price)
         if key not in self._known:
             self._known[key] = self._find(*key)
         return self._known[key]
+
+    def by_code(self, code: str) -> int | None:
+        """The position of the plan with this code; None when there is none."""
+        return self._by_code.get(code) if code else None
 
     def _find(self, panel_code: str, name: str, terms: _Terms | None, price: int | None) -> int | None:
         named = [index for index in self._by_name.get(name, ()) if is_sold_on(self._plans[index], panel_code)]

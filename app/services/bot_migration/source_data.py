@@ -8,7 +8,7 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 from typing import Any
 
 from app.services.jalali_date import DISPLAY_ZONE
@@ -27,6 +27,7 @@ _EMPTY = frozenset({"", "none", "null", "0"})
 class SourceUser:
     telegram_id: int
     username: str | None = None
+    full_name: str | None = None
     phone: str | None = None
     balance: int = 0
     is_blocked: bool = False
@@ -46,6 +47,8 @@ class SourceService:
     panel_code: str
     panel_user_id: int | None = None
     product_name: str = ""
+    # The plan's own code, when the old bot keeps it; "" = the plan is found by name and terms.
+    plan_code: str = ""
     # What was sold, to tell plans of one name apart; None = the old bot does not say, 0 = unlimited.
     volume_gb: float | None = None
     duration_days: int | None = None
@@ -68,6 +71,8 @@ class SourceOrder:
     at: datetime | None
     service_ref: str | None = None
     product_name: str = ""
+    # The plan this very order bought; "" = the plan of its service.
+    plan_code: str = ""
     shop_owner_id: int | None = None
     is_refunded: bool = False
 
@@ -244,12 +249,18 @@ def toman(amount: int) -> str:
     return f"\u2066{to_fa_digits(f'{amount:,}')}\u2069 تومان"
 
 
-def moment(raw: object) -> datetime | None:
-    """A unix time or a «Y/m/d H:i:s» text in Tehran time, as UTC; None when missing or implausible."""
+def plan_title(gigabytes: float | None, days: int) -> str:
+    """A name for a plan the old bot kept without one."""
+    volume = f"{to_fa_digits(f'{gigabytes:g}')} گیگ" if gigabytes else "نامحدود"
+    return f"{volume} {to_fa_digits(days)} روزه" if days else volume
+
+
+def moment(raw: object, *, zone: tzinfo = DISPLAY_ZONE) -> datetime | None:
+    """A unix time or a «Y/m/d H:i:s» text in ``zone`` as UTC; None when missing or implausible."""
     text = clean(raw)
     if text.lower() in _EMPTY:
         return None
-    parsed = _date_text(text)
+    parsed = _date_text(text, zone)
     if parsed is None:
         stamp = number(text)
         if stamp is None:
@@ -261,17 +272,17 @@ def moment(raw: object) -> datetime | None:
     return parsed if _FIRST_PLAUSIBLE_YEAR <= parsed.year <= datetime.now(timezone.utc).year + 20 else None
 
 
-def past_moment(raw: object) -> datetime | None:
-    parsed = moment(raw)
+def past_moment(raw: object, *, zone: tzinfo = DISPLAY_ZONE) -> datetime | None:
+    parsed = moment(raw, zone=zone)
     return parsed if parsed is not None and parsed <= datetime.now(timezone.utc) else None
 
 
-def _date_text(text: str) -> datetime | None:
+def _date_text(text: str, zone: tzinfo) -> datetime | None:
     found = _DATE.match(text)
     if found is None:
         return None
     try:
-        return datetime(*(int(part or 0) for part in found.groups()), tzinfo=DISPLAY_ZONE).astimezone(timezone.utc)
+        return datetime(*(int(part or 0) for part in found.groups()), tzinfo=zone).astimezone(timezone.utc)
     except ValueError:
         return None
 
@@ -282,7 +293,7 @@ def json_value(raw: object) -> Any:
         return raw
     try:
         return json.loads(str(raw or ""))
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
