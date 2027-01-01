@@ -24,7 +24,7 @@ class BroadcastHistoryBotTests(unittest.IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         self.session = async_sessionmaker(self.engine, expire_on_commit=False)()
         self.session.add_all([
-            BroadcastLog(id=1, audience="all", text="<b>hello</b>", total=10, ok_count=4, status="running"),
+            BroadcastLog(id=1, audience="all", text="<b>hello</b> 1 &lt; 2", total=10, ok_count=4, status="running"),
             BroadcastLog(id=2, audience="all", text="old", total=3, ok_count=3, status="done"),
         ])
         await self.session.commit()
@@ -58,13 +58,14 @@ class BroadcastHistoryBotTests(unittest.IsolatedAsyncioTestCase):
         _, edit = await self.press("bch:l")
         self.assertIn("bch:v:1", callbacks(edit.await_args.kwargs["reply_markup"]))
         _, edit = await self.press("bch:v:1")
-        self.assertIn("&lt;b&gt;hello&lt;/b&gt;", edit.await_args.args[1])
+        self.assertIn("hello 1 &lt; 2", edit.await_args.args[1])
         self.assertIn("bch:c:1", callbacks(edit.await_args.kwargs["reply_markup"]))
 
-    async def test_the_card_is_a_rich_message_with_the_text_kept_plain(self) -> None:
+    async def test_the_card_is_a_rich_message_with_the_text_as_customers_read_it(self) -> None:
         _, edit = await self.press("bch:v:1")
         rich = edit.await_args.kwargs["rich_message"].model_dump(mode="json", exclude_none=True)
-        self.assertIn("<b>hello</b>", str(rich))
+        self.assertIn("hello 1 < 2", str(rich))
+        self.assertNotIn("<b>", str(rich))
         self.assertIn("📜 وضعیت ارسال", str(rich))
 
     async def test_finished_broadcast_offers_no_stop(self) -> None:

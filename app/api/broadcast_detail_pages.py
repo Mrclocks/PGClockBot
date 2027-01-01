@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.broadcast_pages import BroadcastPage, history_labels, redirect, schedule_labels, staff_actor
+from app.api.broadcast_pages import BroadcastPage, history_labels, message_texts, redirect, schedule_labels, staff_actor
 from app.services.broadcast_failures import FAILURE_KINDS, KIND_UNKNOWN, broadcast_report
 from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS
 from app.services.broadcast_retry import queue_retry, retry_offer
@@ -44,6 +44,7 @@ def register_broadcast_detail_routes(
                 "page_path": page.path,
                 "report": report,
                 "audience_label": history_labels([report.log])[int(report.log.id)],
+                "message_text": message_texts([report.log])[int(report.log.id)],
                 "status_labels": STATUS_LABELS,
                 "is_sending": report.log.status in ACTIVE_STATUSES,
                 "unknown_kind": FAILURE_KINDS[KIND_UNKNOWN],

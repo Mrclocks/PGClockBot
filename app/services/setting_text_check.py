@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from functools import lru_cache
 
-from app.services.rich_text import HTML_TEXT_KEYS, check_html_text, rich_plain_text
+from app.services.rich_text import HTML_TEXT_KEYS, check_html_text, is_same_web_text
 from app.services.users import SETTING_GROUPS
 
 
@@ -23,7 +23,7 @@ def check_changed_texts(existing: Mapping[str, str | None], payload: Mapping[str
     """Refuse a changed message text with broken tags; ``ValueError`` names the field."""
     for key in HTML_TEXT_KEYS & payload.keys():
         value = payload[key] or ""
-        if value == rich_plain_text(existing.get(key)):
+        if is_same_web_text(key, existing.get(key), value):
             continue
         try:
             check_html_text(value)

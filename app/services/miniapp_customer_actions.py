@@ -16,6 +16,7 @@ from app.services.action_reasons import clean_reason, log_reasoned_action
 from app.services.bot_user_admin import admin_adjust_user_wallet, admin_create_bot_user, parse_admin_wallet_amount
 from app.services.loyalty import admin_adjust_points
 from app.services.manual_adjust_notices import schedule_points_notice, schedule_wallet_notice
+from app.services.message_buttons import shop_may_link
 from app.services.miniapp_customers import scoped_customer
 from app.services.miniapp_staff import MiniStaff
 from app.services.miniapp_staff_actor import desk_staff
@@ -28,7 +29,7 @@ from app.services.shop_wallet_adjust import adjust_shop_wallet, parse_request
 from app.services.staff_action_claims import ClaimedAction, run_once
 from app.services.staff_audit import actor_from_staff
 from app.services.user_card import USER_CARD_PERMISSION
-from app.services.users_quick import normalize_staff_message, send_staff_dm
+from app.services.users_quick import send_staff_dm, staff_message_text
 
 DIRECTIONS = frozenset({"credit", "debit"})
 BAD_DIRECTION = "نوع تغییر نامعتبر است"
@@ -137,12 +138,13 @@ async def change_hold(session: AsyncSession, who: MiniStaff, customer_id: int, *
 async def message_customer(session: AsyncSession, who: MiniStaff, customer_id: int, *, text: str, request_key: str) -> bool:
     """Send one message through this shop's bot as a ticket; False when the same window already sent it."""
     staff, user = await _loaded(session, who, customer_id)
-    body = normalize_staff_message(text)
+    # Checked before the claim, so a text that is refused can be corrected and sent from the same window.
+    staff_message_text(text, allow_links=await shop_may_link(session, who.shop_id))
 
     async def send() -> None:
         try:
             await send_staff_dm(
-                session, user, body, shop_id=who.shop_id, actor=actor_label_from_staff(staff),
+                session, user, text, shop_id=who.shop_id, actor=actor_label_from_staff(staff),
                 sender_tg=int(who.user.telegram_id or 0),
             )
         except (TelegramForbiddenError, TelegramBadRequest):

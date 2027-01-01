@@ -8,7 +8,6 @@ the outcome as unknown and moves past the user, so nobody is messaged twice. Pla
 from __future__ import annotations
 
 import asyncio
-import html
 import logging
 import re
 import secrets
@@ -53,6 +52,7 @@ from app.services.broadcast_media import (
 )
 from app.services.broadcast_schedule import checked_send_after
 from app.services.campaigns import RECIPIENT_LIMIT
+from app.services.group_message_text import outgoing_html
 from app.services.main_menu_button import suppress_main_menu
 from app.services.message_buttons import stored_keyboard
 from app.services.numbers import to_fa_digits
@@ -211,6 +211,7 @@ async def queue_broadcast(
         audience=spec.segment,
         audience_spec=spec.to_json(),
         text=body,
+        is_html=True,
         total=total,
         created_by=(created_by or "")[:128] or None,
         status=STATUS_QUEUED,
@@ -474,7 +475,7 @@ class _Job:
 
     spec: AudienceSpec
     tenant: int | None
-    text: str
+    body: str
     buttons: str | None
     cursor: int
     total: int
@@ -508,7 +509,7 @@ async def _load_job(session: AsyncSession, log_id: int, token: str) -> _Job | No
                 BroadcastLog.shop_id, BroadcastLog.total, BroadcastLog.ok_count, BroadcastLog.fail_count,
                 BroadcastLog.review_count, BroadcastLog.buttons, BroadcastLog.retry_of_id, BroadcastLog.retry_unknown,
                 BroadcastLog.send_after, BroadcastLog.media_kind, BroadcastLog.media_file_id, BroadcastLog.media_file,
-                BroadcastLog.share_buttons,
+                BroadcastLog.share_buttons, BroadcastLog.is_html,
             ).where(BroadcastLog.id == log_id)
         )
     ).one()
@@ -521,7 +522,7 @@ async def _load_job(session: AsyncSession, log_id: int, token: str) -> _Job | No
         await mark_broadcast_failed(session, log_id, shop_id=tenant)
         return None
     job = _Job(
-        spec=spec, tenant=tenant, text=row.text, buttons=row.buttons, cursor=int(row.cursor_id), total=int(row.total),
+        spec=spec, tenant=tenant, body=outgoing_html(row), buttons=row.buttons, cursor=int(row.cursor_id), total=int(row.total),
         progress=int(row.ok_count) + int(row.fail_count) + int(row.review_count),
         retry=RetrySource(row.retry_of_id, bool(row.retry_unknown)),
         media=media_from_row(row.media_kind, row.media_file_id, row.media_file),
@@ -609,8 +610,6 @@ async def broadcast_keyboard(
 
 async def _outgoing(session: AsyncSession, job: _Job, bot: Bot) -> OutgoingMessage | None:
     """The message of one broadcast; ``None`` when its media can be neither reused nor uploaded."""
-    # Shop messages are sent as typed, so their text is escaped here; platform text is already Telegram HTML.
-    body = html.escape(job.text, quote=False) if job.tenant is not None else job.text
     keyboard = await broadcast_keyboard(session, bot, job.buttons, shop_id=job.tenant, share=job.share_buttons)
     markup = InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None
     upload = None
@@ -618,7 +617,7 @@ async def _outgoing(session: AsyncSession, job: _Job, bot: Bot) -> OutgoingMessa
         upload = await asyncio.to_thread(stored_path, job.media.file_name, shop_id=job.tenant)
         if upload is None:
             return None
-    return OutgoingMessage(body=body, markup=markup, media=job.media, upload=upload)
+    return OutgoingMessage(body=job.body, markup=markup, media=job.media, upload=upload)
 
 
 async def run_broadcast_worker(session_factory, bot: Bot, *, budget_seconds: float = TICK_BUDGET_SECONDS) -> None:

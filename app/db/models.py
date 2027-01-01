@@ -1524,6 +1524,8 @@ class BroadcastLog(Base):
     # filters existed, which keep their ``audience`` key.
     audience_spec: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     text: Mapped[str] = mapped_column(Text)
+    # ``text`` is Telegram HTML; off on a shop's rows written before shops could use tags (sent as typed).
+    is_html: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Buttons under the message, as message_buttons.dump_buttons wrote them; validated again before sending.
     buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     total: Mapped[int] = mapped_column(Integer, default=0)
@@ -3712,6 +3714,8 @@ class TargetedCampaign(Base):
     audience: Mapped[str] = mapped_column(String(24))
     days: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
+    # ``text`` is Telegram HTML; off for texts sent exactly as written.
+    is_html: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
     created_by: Mapped[str] = mapped_column(String(128))
     # Set by callers that can be repeated (a confirmation tap); one campaign per key.

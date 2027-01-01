@@ -47,6 +47,7 @@ from app.services.staff_cards import (
     format_adjust_prompt,
     StaffCustomerFacts,
 )
+from app.services.message_html import message_html
 from app.services.orders import (
     approve_payment,
     fulfill_paid_order,
@@ -1081,7 +1082,7 @@ async def adm_users_message_send(
         await state.set_state(None)
         await _outcome_back_to_users(message, state, session, deny or feedback.NOT_FOUND)
         return
-    await state.update_data(msg_text=message.text or "")
+    await state.update_data(msg_text=message_html(message))
     await ask_for_buttons(message, state, flow=ADMIN_DM_FLOW, shop_id=None, renew=True)
 
 

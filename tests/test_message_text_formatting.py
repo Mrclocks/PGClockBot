@@ -31,6 +31,8 @@ from app.services.rich_text import (
     outbound_setting_text,
     pack_rich_text,
     pack_setting_from_message,
+    prepare_settings_values_for_web,
+    rich_setting_html,
     utf16_len,
 )
 from app.services.setting_text_check import check_changed_texts
@@ -137,9 +139,19 @@ class SavingATextTests(unittest.TestCase):
         self.assertEqual(stored, "سرویس <b>{service_name}</b> رو به پایان است")
 
     def test_an_unchanged_packed_text_passes_and_stays_packed(self) -> None:
-        raw = pack_rich_text("Hi", [MessageEntity(type="bold", offset=0, length=2)])
-        check_changed_texts({"welcome_text": raw}, {"welcome_text": "Hi"})
-        self.assertEqual(merge_rich_settings_on_save({"welcome_text": raw}, {"welcome_text": "Hi"}), {"welcome_text": raw})
+        raw = pack_rich_text("Hi\n2", [MessageEntity(type="bold", offset=0, length=2)])
+        shown = prepare_settings_values_for_web({"welcome_text": raw})
+        self.assertEqual(shown, {"welcome_text": "<b>Hi</b>\n2"})
+        sent = {"welcome_text": "<b>Hi</b>\r\n2"}
+        check_changed_texts({"welcome_text": raw}, sent)
+        self.assertEqual(merge_rich_settings_on_save({"welcome_text": raw}, sent), {"welcome_text": raw})
+
+    def test_a_web_edit_keeps_the_formatting_around_the_changed_word(self) -> None:
+        raw = pack_rich_text("Hi a", [MessageEntity(type="bold", offset=0, length=2)])
+        saved = merge_rich_settings_on_save({"welcome_text": raw}, {"welcome_text": "<b>Hi</b> b"})
+        self.assertEqual(rich_setting_html(saved["welcome_text"]), "<b>Hi</b> b")
+        # Taking the tags out in the form takes the formatting out of the message.
+        self.assertEqual(merge_rich_settings_on_save({"welcome_text": raw}, {"welcome_text": "Hi a"}), {"welcome_text": "Hi a"})
 
 
 class TermsPromptTests(unittest.TestCase):

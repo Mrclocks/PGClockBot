@@ -88,7 +88,7 @@ from app.services.orders import (
 from app.services.users import get_all_settings, on
 from app.services.shop_maintenance import maintenance_message
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
-from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html
+from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html, visible_text
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 from app.services.staff_notice_buttons import reseller_card_markup
@@ -196,7 +196,7 @@ async def _answer_shop_maintenance(callback: CallbackQuery, session: AsyncSessio
     msg = await shop_under_maintenance(session, ui)
     if not msg:
         return False
-    await callback.answer(rich_plain_text(msg)[:180], show_alert=True)
+    await callback.answer(visible_text(msg)[:180], show_alert=True)
     if callback.message:
         try:
             text, send_kw = outbound_setting_text(msg, title="🛠 فروشگاه")

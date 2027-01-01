@@ -54,11 +54,6 @@ def source_html(message: Message) -> str:
     return message_html(message, strict=True)
 
 
-def plain_source(message: Message) -> str:
-    """The text or caption as typed (shop messages are sent exactly as written)."""
-    return message.text or message.caption or ""
-
-
 def media_data(media: BroadcastMedia | None) -> dict[str, str] | None:
     """FSM-storable form of ``media``."""
     return {"kind": media.kind, "file_id": media.file_id or ""} if media is not None else None

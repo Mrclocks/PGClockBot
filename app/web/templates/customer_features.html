@@ -2,6 +2,7 @@
 {% from "macros.html" import page_header, act_label, empty_state %}
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_toggle_sec, ds_modal, ds_foot, item_row, item_table %}
+{% from "_message_text.html" import tags_hint %}
 {% block title %}کمپین‌ها{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
@@ -27,7 +28,7 @@
 <form method="post" action="/campaigns/{{ row.id }}/{{ 'pause' if running else 'start' }}" class="form-stack ds-body"{% if not running %} data-confirm="ارسال این پیام شروع شود؟"{% endif %}>
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="ds-card">
-    <p class="text-pre-wrap text-flush" dir="auto">{{ row.text }}</p>
+    <p class="text-pre-wrap text-flush" dir="auto">{{ campaign_texts[row.id] }}</p>
   </div>
   <p class="muted text-flush">{{ campaign_labels[row.status] }}{% if progress %} · {{ campaign_progress(progress) }}{% endif %}</p>
   {% if progress.get('review') %}<p class="muted text-flush">پیام‌های نامشخص دوباره فرستاده نمی‌شوند.</p>{% endif %}
@@ -58,7 +59,7 @@
   <label class="form-field">برای چه کسانی<select name="audience">{% for key, label in audiences.items() %}<option value="{{ key }}"{% if key == audience %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <label class="form-field">بازه<span class="ds-unit"><input name="days" type="number" value="{{ days }}" min="1" max="365" required inputmode="numeric" dir="ltr"><span class="ds-unit-label">روز</span></span></label>
   <p class="muted text-flush"><b data-campaign-count>{{ count | fa }}</b> نفر پیام می‌گیرند · هر کمپین تا {{ limit | fa }} نفر</p>
-  <label class="form-field">متن پیام<textarea name="text" rows="6" required maxlength="3500"></textarea><small class="muted">اول پیش‌نویس می‌شود؛ ارسال را خودتان شروع می‌کنید.</small></label>
+  <label class="form-field">متن پیام<textarea name="text" rows="6" required maxlength="3500"></textarea>{{ tags_hint() }}<small class="muted">اول پیش‌نویس می‌شود؛ ارسال را خودتان شروع می‌کنید.</small></label>
   </div>
   {{ ds_foot('ساخت پیش‌نویس') }}
 </form>

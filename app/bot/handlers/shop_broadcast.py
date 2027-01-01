@@ -17,10 +17,10 @@ from app.bot.broadcast_media_input import (
     answer_preview,
     has_content,
     refusal_text,
+    source_html,
     media_data,
     media_from_data,
     media_from_message,
-    plain_source,
 )
 from app.bot.channel_access import channel_tenant
 from app.bot.hub_entries import SHOP_CHANNELS
@@ -35,7 +35,16 @@ from app.services.broadcast import clear_broadcast_history, delete_broadcast_log
 from app.services.broadcast_audience import describe, make_spec
 from app.services.broadcast_queue import STATUS_LABELS, cancel_broadcast
 from app.bot.message_button_picker import ask_for_buttons, register_flow
-from app.services.message_buttons import ButtonInput, broadcast_buttons, preview_keyboard, sender_miniapp_url, sender_screen_labels
+from app.services.group_message_text import readable_text
+from app.services.message_buttons import (
+    ButtonInput,
+    broadcast_buttons,
+    preview_keyboard,
+    sender_miniapp_url,
+    sender_screen_labels,
+    shop_may_link,
+)
+from app.services.message_html import fit_html
 from app.services.redact import user_safe_error
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
 from app.services.shop_broadcast import (
@@ -59,6 +68,7 @@ CB_DELETE_PREFIX = "shp:bc:d:"
 CB_CLEAR = "shp:bc:clr"
 FLOW = "shop_broadcast"
 HISTORY_LIMIT = 8
+CONFIRM_PREVIEW_CHARS = 500
 
 
 class ShopBroadcastStates(StatesGroup):
@@ -170,7 +180,7 @@ def _history_text(rows) -> str:
     lines = []
     for row in rows:
         status = STATUS_LABELS.get(row.status, row.status)
-        snippet = shop_broadcast_html_snippet(row.text, limit=40)
+        snippet = shop_broadcast_html_snippet(readable_text(row), limit=40)
         lines.append(f"#{row.id} · {status} · {row.ok_count}/{row.total}\n<code>{snippet}</code>")
     return "تاریخچه پیام گروهی:\n\n" + "\n\n".join(lines)
 
@@ -353,7 +363,9 @@ async def on_text(
         return
     media = media_from_message(message)
     try:
-        body = clean_shop_broadcast_text(plain_source(message), with_media=media is not None)
+        body = clean_shop_broadcast_text(
+            source_html(message), with_media=media is not None, allow_links=await shop_may_link(session, shop_id)
+        )
     except ValueError as exc:
         await message.answer(f"⚠️ {html.escape(user_safe_error(exc))}")
         return
@@ -388,7 +400,7 @@ async def _confirm_with_buttons(
     await state.update_data(shop_broadcast_buttons=stored, shop_broadcast_share=False)
     await state.set_state(ShopBroadcastStates.confirm)
     ui = await get_all_settings(session)
-    preview = shop_broadcast_html_snippet(body, limit=500) + ("…" if len(body) > 500 else "")
+    preview = fit_html(body, CONFIRM_PREVIEW_CHARS)
     rows = preview_keyboard(
         stored, await sender_screen_labels(session, shop_id), miniapp_url=await sender_miniapp_url(session, shop_id)
     )
@@ -396,7 +408,7 @@ async def _confirm_with_buttons(
     if rows or media is not None:
         # The message, its media and buttons exactly as customers will get them.
         markup = InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
-        shown = await answer_preview(message, shop_broadcast_html_snippet(body, limit=len(body)), media, markup=markup)
+        shown = await answer_preview(message, body, media, markup=markup)
         await state.update_data(shop_broadcast_preview=shown.message_id)
     segment = str(data.get("shop_broadcast_audience") or "all")
     hint = f"\n\n{SHARE_HINT}" if stored else ""
