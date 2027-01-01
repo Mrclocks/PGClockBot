@@ -17,6 +17,7 @@ from app.services import bot_feedback_texts as feedback
 from app.services.broadcast_audience import stored_label
 from app.services.broadcast_queue import ACTIVE_STATUSES, STATUS_LABELS, cancel_broadcast
 from app.services.formatting import format_message, format_number, info_block, kv_line
+from app.services.group_message_text import readable_text
 from app.services.report_rich_screens import BROADCAST_TITLE, BroadcastCard, broadcast_card_rich
 from app.services.users import get_all_settings
 
@@ -64,7 +65,7 @@ async def _render_card(callback: CallbackQuery, session: AsyncSession, log: Broa
         fail_count=int(log.fail_count or 0),
         review_count=int(log.review_count or 0),
         total=int(log.total or 0),
-        text=(log.text or "")[:TEXT_PREVIEW],
+        text=readable_text(log)[:TEXT_PREVIEW],
     )
     lines = [
         kv_line("🔢", "شناسه", f"#{log.id}"),
@@ -75,7 +76,7 @@ async def _render_card(callback: CallbackQuery, session: AsyncSession, log: Broa
         kv_line("❓", "نتیجهٔ نامعلوم", format_number(log.review_count)),
         kv_line("👥", "کل", format_number(log.total)),
     ]
-    body = f"{info_block(lines)}\n\n💬 <b>متن:</b>\n{html.escape((log.text or '')[:TEXT_PREVIEW])}"
+    body = f"{info_block(lines)}\n\n💬 <b>متن:</b>\n{html.escape(readable_text(log)[:TEXT_PREVIEW])}"
     rows = []
     if log.status in ACTIVE_STATUSES:
         rows.append([InlineKeyboardButton(text="⛔ توقف ارسال", callback_data=f"bch:c:{log.id}")])
@@ -135,7 +136,7 @@ async def run_cancel(callback: CallbackQuery, session: AsyncSession, db_user: Bo
     if not await cancel_broadcast(session, log_id):
         await callback.answer("این ارسال دیگر فعال نیست", show_alert=True)
         return
-    await callback.answer("ارسال متوقف شد؛ پیام‌های فرستاده‌شده برنمی‌گردند", show_alert=True)
+    await callback.answer("ارسال متوقف شد. پیام‌های فرستاده‌شده را از صفحهٔ همان پیام در پنل وب پاک کنید", show_alert=True)
     log = await session.get(BroadcastLog, log_id)
     await session.refresh(log)
     await _render_card(callback, session, log)

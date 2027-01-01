@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, TermsAcceptance
-from app.services.rich_text import content_fingerprint, unpack_rich_text
+from app.services.rich_text import content_fingerprint, rich_setting_html, unpack_rich_text
 from app.services.users import on
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,6 @@ def shop_scope_id(*, reseller_owner_id: int | None = None) -> int:
 class TermsPrompt:
     gate: GateId
     text: str
-    entities: list | None
     btn_label: str
     style_id: str
 
@@ -72,9 +71,7 @@ def build_prompt(ui: dict, gate: GateId) -> TermsPrompt | None:
     if not gate_enabled(ui, gate):
         return None
     meta = GATE_META[gate]
-    raw = ui.get(meta["text"]) or ""
-    text, entities = unpack_rich_text(raw)
-    text = (text or "").strip()
+    text = rich_setting_html(ui.get(meta["text"])).strip()
     if not text:
         return None
     btn_raw = ui.get(meta["btn"]) or "موافقم"
@@ -83,7 +80,6 @@ def build_prompt(ui: dict, gate: GateId) -> TermsPrompt | None:
     return TermsPrompt(
         gate=gate,
         text=text,
-        entities=entities,
         btn_label=btn_label[:64],
         style_id=meta["style"],
     )

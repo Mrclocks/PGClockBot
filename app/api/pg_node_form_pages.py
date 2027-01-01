@@ -15,7 +15,7 @@ from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_core_choices import core_choices
 from app.services.pg_form_numbers import RESET_STRATEGIES
 from app.services.pg_node_form import new_node_values, node_form_values
-from app.services.pg_object_edit import edit_node, load_node, require_pg_action
+from app.services.pg_object_edit import edit_node, load_node, node_certificate_optional, require_pg_action
 
 NODES_PATH = "/pg/nodes"
 
@@ -39,7 +39,8 @@ def register_pg_node_form_pages(app: FastAPI, *, render: Callable, require_pg_pe
             client = await pg_page_common.staff_pg_client(session, staff)
         except PANEL_FAILURES as exc:
             return fragment_error(panel_error_text(exc))
-        return await node_form(request, client, staff, None, new_node_values())
+        values = new_node_values(certificate_optional=await node_certificate_optional(client))
+        return await node_form(request, client, staff, None, values)
 
     @app.get("/pg/nodes/{node_id}/edit", response_class=HTMLResponse)
     async def pg_node_edit_form(

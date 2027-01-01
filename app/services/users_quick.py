@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
-import re
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -14,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan, UserService
 from app.services.chat_records import keeps_sent
+from app.services.group_message_text import checked_message_html
 from app.services.message_buttons import (
     ButtonInput,
     ButtonRules,
@@ -22,8 +22,13 @@ from app.services.message_buttons import (
     sender_screen_labels,
     shop_may_link,
 )
+from app.services.message_html import html_visible_text
 from app.services.numbers import to_fa_digits
+from app.services.personal_texts import personal_bodies
+from app.services.rich_text import utf16_len
 from app.services.service_scope import list_customer_services
+from app.services.staff_dm_photo import CAPTION_TEXT_MAX, TEXT_TOO_LONG, send_photo_message
+from app.services.ticket_answer_message import AnswerUpload
 from app.services.users_ops import (
     approx_expire_at,
     load_services_by_user_ids,
@@ -33,24 +38,45 @@ logger = logging.getLogger(__name__)
 
 MAX_STAFF_MESSAGE_LEN = 2000
 MAX_BULK_RECIPIENTS = 40
+# Filled variables may lengthen the text; the header still fits Telegram's limit beside it.
+FILLED_MESSAGE_LEN = 3900
 _BULK_SEND_DELAY = 0.05
 
-_TAG_RE = re.compile(r"<[^>]+>")
+@dataclass(frozen=True, slots=True)
+class StaffMessageText:
+    """A checked staff message: as sent, and as the customer reads it (kept as the ticket's text)."""
+
+    body_html: str
+    plain: str
 
 
-def normalize_staff_message(raw: str) -> str:
-    """Validate staff text and strip pasted tags (plain text, not HTML-escaped)."""
-    text = (raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    if not text:
+def staff_message_text(raw: str, *, allow_links: bool, with_photo: bool = False) -> StaffMessageText:
+    """Staff text with the tags Telegram supports; ``ValueError`` when empty, too long or with broken tags.
+
+    With a photo it is the photo's caption: shorter, and it may not be left empty either.
+    """
+    text = (raw or "").replace("\r\n", "\n").replace("\r", "\n")
+    body = checked_message_html(text, allow_links=allow_links)
+    plain = html_visible_text(body).strip()
+    if not plain:
         raise ValueError("متن پیام خالی است")
-    if len(text) > MAX_STAFF_MESSAGE_LEN:
+    if len(plain) > MAX_STAFF_MESSAGE_LEN:
         raise ValueError(f"متن پیام حداکثر {to_fa_digits(MAX_STAFF_MESSAGE_LEN)} کاراکتر باشد")
-    return _TAG_RE.sub("", text)
+    # Telegram counts an emoji as two, and refuses the photo when its caption is over the limit.
+    if with_photo and utf16_len(plain) > CAPTION_TEXT_MAX:
+        raise ValueError(TEXT_TOO_LONG)
+    return StaffMessageText(body, plain)
 
 
-def sanitize_staff_message(raw: str) -> str:
-    """Plain staff text → safe Telegram HTML (escaped, newlines preserved)."""
-    return html.escape(normalize_staff_message(raw))
+async def _personal_messages(
+    session: AsyncSession, message: StaffMessageText, users: list[BotUser], *, shop_id: int | None,
+    limit: int = FILLED_MESSAGE_LEN,
+) -> dict[int, StaffMessageText]:
+    """The message as each of these people gets it, with its variables filled."""
+    bodies = await personal_bodies(
+        session, message.body_html, [int(user.id) for user in users], shop_id=shop_id, limit=limit
+    )
+    return {user_id: StaffMessageText(body, html_visible_text(body).strip()) for user_id, body in bodies.items()}
 
 
 def wrap_staff_dm(body_html: str, *, actor: str | None = None) -> str:
@@ -71,20 +97,25 @@ async def send_staff_dm(
     actor: str | None = None,
     sender_tg: int | None = None,
     buttons: list[ButtonInput] | None = None,
+    photo: AnswerUpload | None = None,
 ) -> None:
     """Send a scoped staff DM through the acting shop's bot (None = platform bot).
 
     Opens a ticket so the delivered message carries پاسخ / بستن like ticket notices. ``buttons`` (one
     to four, see ``message_buttons``) go above those two; they are checked before anything is stored,
     so a refused button leaves no ticket behind. «تمدید» renews the customer's most urgent service.
+    With ``photo`` the message goes as its caption.
     """
     if user.is_blocked:
         raise ValueError("کاربر مسدود است — ابتدا مسدودی را بردارید")
     if not user.telegram_id:
         raise ValueError("شناسه تلگرام کاربر مشخص نیست")
-    plain = normalize_staff_message(text)
-    payload = wrap_staff_dm(html.escape(plain), actor=actor)
+    checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id), with_photo=photo is not None)
     extra_rows = await _dm_button_rows(session, user, shop_id, buttons)
+    checked = (await _personal_messages(
+        session, checked, [user], shop_id=shop_id, limit=CAPTION_TEXT_MAX if photo is not None else FILLED_MESSAGE_LEN
+    ))[int(user.id)]
+    payload = wrap_staff_dm(checked.body_html, actor=actor)
 
     from app.services.notifications import ticket_action_markup
     from app.services.reseller_bots import open_notify_bot_for_user
@@ -93,7 +124,8 @@ async def send_staff_dm(
     ticket = await create_staff_outbound_ticket(
         session,
         user_id=int(user.id),
-        body=plain,
+        body=checked.plain,
+        body_html=checked.body_html,
         sender_tg=int(sender_tg or 0),
         reseller_id=shop_id,
     )
@@ -102,13 +134,14 @@ async def send_staff_dm(
         markup = InlineKeyboardMarkup(inline_keyboard=[*extra_rows, *markup.inline_keyboard])
 
     bot, should_close = await open_notify_bot_for_user(session, user, shop_id=shop_id)
+    chat_id = int(user.telegram_id)
     try:
-        await bot.send_message(
-            int(user.telegram_id),
-            payload,
-            parse_mode="HTML",
-            reply_markup=markup,
-        )
+        if photo is None:
+            await bot.send_message(chat_id, payload, parse_mode="HTML", reply_markup=markup)
+        else:
+            await send_photo_message(
+                bot, session, chat_id, caption=payload, photo=photo, markup=markup, ticket_id=int(ticket.id)
+            )
     finally:
         if should_close:
             await bot.session.close()
@@ -241,8 +274,8 @@ async def bulk_staff_dm(
     if len(targets) > MAX_BULK_RECIPIENTS:
         raise ValueError(f"حداکثر {to_fa_digits(MAX_BULK_RECIPIENTS)} گیرنده در هر ارسال")
 
-    plain = normalize_staff_message(text)
-    payload = wrap_staff_dm(html.escape(plain), actor=actor)
+    checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id))
+    messages = await _personal_messages(session, checked, targets, shop_id=shop_id)
     from app.services.notifications import ticket_action_markup
     from app.services.reseller_bots import open_notify_bot_for_user
     from app.services.tickets import create_staff_outbound_ticket
@@ -250,11 +283,13 @@ async def bulk_staff_dm(
     ok = 0
     fail = 0
     for u in targets:
+        message = messages[int(u.id)]
         try:
             ticket = await create_staff_outbound_ticket(
                 session,
                 user_id=int(u.id),
-                body=plain,
+                body=message.plain,
+                body_html=message.body_html,
                 sender_tg=int(sender_tg or 0),
                 reseller_id=shop_id,
             )
@@ -263,7 +298,7 @@ async def bulk_staff_dm(
             try:
                 await bot.send_message(
                     int(u.telegram_id),
-                    payload,
+                    wrap_staff_dm(message.body_html, actor=actor),
                     parse_mode="HTML",
                     reply_markup=markup,
                 )

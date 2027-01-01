@@ -1,10 +1,7 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { fill, rowsOf } = require("../app/web/static/bot-view.js");
+const { rowsOf } = require("../app/web/static/bot-view.js");
 
-assert.equal(fill("سلام {name}، به {shop_title} {other}", { name: "علی", shop_title: "کلاک" }), "سلام علی، به کلاک {other}");
-assert.equal(fill("{toString}", {}), "{toString}", "only the page's own variables are filled");
-assert.equal(fill(null, {}), "");
 
 const keys = ["shop", "services", "wallet", "support", "loyalty"];
 assert.deepEqual(rowsOf(keys, 2, null), [["shop", "services"], ["wallet", "support"], ["loyalty"]]);

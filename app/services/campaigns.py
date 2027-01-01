@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     BotUser,
@@ -22,6 +23,11 @@ from app.db.models import (
 )
 from app.services.campaign_optout_button import optout_markup
 from app.services.daily_cap import claim_daily_cap
+from app.services.group_message_text import checked_message_html, outgoing_html
+from app.services.message_buttons import shop_may_link
+from app.services.message_html import html_visible_text
+from app.services.personal_texts import personal_bodies
+from app.services.staff_cards import TELEGRAM_TEXT_LIMIT
 from app.services.users import get_all_settings
 from app.services.main_menu_button import suppress_main_menu
 from app.services.numbers import to_fa_digits
@@ -50,6 +56,7 @@ TARGETED_LIMIT_MESSAGE = (
 )
 RECIPIENT_LIMIT = 5000
 CAMPAIGN_LIST_LIMIT = 5
+CAMPAIGN_TEXT_MAX = 3500
 
 
 def _member_clause(shop_id):
@@ -104,14 +111,12 @@ async def audience_count(session, **kwargs):
     return int(await session.scalar(select(func.count()).select_from(audience_query(**kwargs).subquery())) or 0)
 
 
-def clean_campaign_text(raw) -> str:
-    """Plain Telegram text of a campaign (sent with parse_mode=None), or ValueError."""
-    text = str(raw or "").replace("\x00", "").strip()
-    if not text or len(text) > 3500:
-        raise ValueError("متن پیام باید بین ۱ تا ۳۵۰۰ نویسه باشد")
-    # Reject HTML-ish payloads that would confuse operators if ever shown elsewhere
-    # with richer rendering.
-    if "<script" in text.lower() or "javascript:" in text.lower():
+def clean_campaign_text(raw: object, *, allow_links: bool = False) -> str:
+    """A campaign's text as the HTML Telegram accepts, or ValueError."""
+    text = checked_message_html(raw, allow_links=allow_links)
+    if not html_visible_text(text).strip() or len(text) > CAMPAIGN_TEXT_MAX:
+        raise ValueError(f"متن پیام باید بین ۱ تا {to_fa_digits(CAMPAIGN_TEXT_MAX)} نویسه باشد")
+    if "<script" in html_visible_text(text).lower() or "javascript:" in text.lower():
         raise ValueError("متن پیام نامعتبر است")
     return text
 
@@ -132,14 +137,22 @@ async def claim_shop_message_slot(
         raise ValueError(message)
 
 
+async def _campaign_bodies(session: AsyncSession, campaign: TargetedCampaign, user_ids: list[int]) -> dict[int, str]:
+    """The campaign's text for each of these people; one written before tags and variables goes out as typed."""
+    body, shop_id = outgoing_html(campaign), campaign.reseller_id
+    if not campaign.is_html:
+        return dict.fromkeys(user_ids, body)
+    return await personal_bodies(session, body, user_ids, shop_id=shop_id, limit=TELEGRAM_TEXT_LIMIT)
+
+
 async def create_campaign(session, *, shop_id, audience, days, text, actor):
-    text = clean_campaign_text(text)
+    text = clean_campaign_text(text, allow_links=await shop_may_link(session, shop_id))
     ids = list((await session.scalars(audience_query(shop_id=shop_id, audience=audience, days=days).limit(RECIPIENT_LIMIT))).all())
     if not ids:
         raise ValueError("مخاطبی در این گروه موجود نیست")
     if shop_id:
         await claim_shop_message_slot(session, shop_id=int(shop_id), broad=audience in BROAD_AUDIENCES)
-    row = TargetedCampaign(reseller_id=shop_id, audience=audience, days=days, text=text, created_by=actor)
+    row = TargetedCampaign(reseller_id=shop_id, audience=audience, days=days, text=text, is_html=True, created_by=actor)
     session.add(row)
     await session.flush()
     session.add_all([CampaignRecipient(campaign_id=row.id, user_id=uid) for uid in ids])
@@ -224,7 +237,7 @@ async def process_campaign(session, campaign_id, bot, *, batch_size=20, delay=0.
         return
     campaign = await session.get(TargetedCampaign, campaign_id)
     await session.refresh(campaign)
-    shop_id, text = campaign.reseller_id, campaign.text
+    shop_id = campaign.reseller_id
     delay = campaign_send_delay(campaign.audience, requested=delay)
     markup = optout_markup(await get_all_settings(session, reseller_id=int(shop_id) if shop_id else 0))
     # A send interrupted by process death has unknown delivery; never auto-send it twice.
@@ -236,6 +249,7 @@ async def process_campaign(session, campaign_id, bot, *, batch_size=20, delay=0.
         recipients = list((await session.scalars(select(CampaignRecipient).where(
             CampaignRecipient.campaign_id == campaign_id, CampaignRecipient.status == "pending",
         ).order_by(CampaignRecipient.id).limit(min(100, max(1, batch_size))))).all())
+        bodies = await _campaign_bodies(session, campaign, [int(recipient.user_id) for recipient in recipients])
         for recipient in recipients:
             running = await session.scalar(select(TargetedCampaign.id).where(
                 TargetedCampaign.id == campaign_id, TargetedCampaign.status == "running", TargetedCampaign.lock_token == token))
@@ -267,7 +281,7 @@ async def process_campaign(session, campaign_id, bot, *, batch_size=20, delay=0.
             await session.refresh(recipient, attribute_names=["status", "attempted_at"])
             try:
                 with suppress_main_menu():
-                    message = await bot.send_message(user.telegram_id, text, parse_mode=None, reply_markup=markup)
+                    message = await bot.send_message(user.telegram_id, bodies[int(user.id)], parse_mode="HTML", reply_markup=markup)
                 recipient.status, recipient.message_id = "sent", message.message_id
             except TelegramRetryAfter as exc:
                 recipient.status = "pending"

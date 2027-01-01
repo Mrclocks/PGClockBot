@@ -16,7 +16,9 @@ from app.services.campaigns import (
     create_campaign,
 )
 from app.services.campaign_optout_button import LABEL_LIMIT, optout_button
+from app.services.group_message_text import readable_text
 from app.services.marketing_nav import group_message_page
+from app.services.redact import user_safe_error
 from app.services.users import get_all_settings
 from app.services.panel_sidebar_cache import invalidate_sidebar_counts, sidebar_cache_key
 from app.services.service_cancellations import approve_cancellation, reject_cancellation
@@ -142,6 +144,7 @@ def register_customer_features(app, *, render, require_staff, get_db):
                 "count": count,
                 "limit": RECIPIENT_LIMIT,
                 "campaigns": history,
+                "campaign_texts": {row.id: readable_text(row) for row in rows},
                 "optout_label_limit": LABEL_LIMIT,
                 "optout": optout_button(await get_all_settings(session, reseller_id=scope or 0)),
             },
@@ -153,12 +156,15 @@ def register_customer_features(app, *, render, require_staff, get_db):
     ):
         scope = feature_scope(staff, "campaigns")
         form = await request.form()
+        days = str(form.get("days", "7")).strip()
+        if not days.isdecimal():
+            return redirect("/campaigns", "بازهٔ روز نامعتبر است")
         try:
             row = await create_campaign(
                 session,
                 shop_id=scope,
                 audience=str(form.get("audience", "")),
-                days=int(str(form.get("days", "7"))),
+                days=int(days),
                 text=str(form.get("text", "")),
                 actor=str(staff.get("username") or staff.get("bot_user_id") or "operator")[
                     :128
@@ -166,9 +172,7 @@ def register_customer_features(app, *, render, require_staff, get_db):
             )
         except ValueError as exc:
             await session.rollback()
-            msg = str(exc)
-            safe = msg if msg.startswith(("متن", "گروه", "مخاطب")) else "بازهٔ روز نامعتبر است"
-            return redirect("/campaigns", safe)
+            return redirect("/campaigns", user_safe_error(exc))
         return redirect(f"/campaigns#campaign-{row.id}")
 
     @app.post("/campaigns/{campaign_id}/{action}")

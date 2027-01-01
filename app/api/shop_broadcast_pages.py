@@ -58,5 +58,5 @@ def register_shop_broadcast_pages(
     ) -> Response:
         page = shop_page(staff)
         if await cancel_broadcast(session, log_id, shop_id=page.shop_id):
-            return redirect(page, ok="ارسال متوقف شد؛ پیام‌های فرستاده‌شده برنمی‌گردند")
+            return redirect(page, ok="ارسال متوقف شد. پیام‌های فرستاده‌شده را از صفحهٔ همان پیام پاک کنید")
         return redirect(page, err="این ارسال دیگر فعال نیست")

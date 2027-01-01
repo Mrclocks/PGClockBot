@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import html
 import re
+from collections.abc import Iterator
 
 # Tags Telegram's HTML mode accepts (https://core.telegram.org/bots/api#html-style).
 ALLOWED_TAGS = frozenset(
     {
         "b", "strong", "i", "em", "u", "ins", "s", "strike", "del",
-        "span", "tg-spoiler", "a", "tg-emoji", "code", "pre", "blockquote",
+        "span", "tg-spoiler", "a", "tg-emoji", "tg-time", "code", "pre", "blockquote",
     }
 )
 # Entities Telegram understands; any other ``&`` is plain text.
@@ -28,9 +29,11 @@ _REQUIRED_ATTRIBUTE = {
     "a": re.compile(r"""\shref\s*=\s*(?:"[^"]+"|'[^']+')""", re.IGNORECASE),
     "span": re.compile(r"""\sclass\s*=\s*["']tg-spoiler["']""", re.IGNORECASE),
     "tg-emoji": re.compile(r"""\semoji-id\s*=\s*["']\d+["']""", re.IGNORECASE),
+    "tg-time": re.compile(r"""\sunix\s*=\s*["']\d+["']""", re.IGNORECASE),
 }
-INVALID_TAG_MESSAGE = "برچسب <{tag}> ویژگی لازم را ندارد (مثلاً href برای لینک). متن را درست کنید."
-UNBALANCED_MESSAGE = "برچسب‌های HTML متن کامل نیستند (مثلاً <b> باز شده ولی بسته نشده). متن را درست کنید."
+# No angle brackets here: these are also shown in Telegram, where they would be read as tags.
+INVALID_TAG_MESSAGE = "برچسب {tag} ویژگی لازم را ندارد (مثلاً href برای لینک). متن را درست کنید."
+UNBALANCED_MESSAGE = "برچسب‌های HTML متن کامل نیستند (مثلاً برچسب b باز شده ولی بسته نشده). متن را درست کنید."
 
 
 def _escape_text(chunk: str) -> str:
@@ -52,10 +55,8 @@ def normalize_telegram_html(text: str) -> str:
     out: list[str] = []
     open_tags: list[str] = []
     pos = 0
-    for match in _TAG_RE.finditer(text or ""):
+    for match in _supported_tags(text or ""):
         closing, name = match.group(1) == "/", match.group(2).lower()
-        if name not in ALLOWED_TAGS:
-            continue
         out.append(_escape_text(text[pos:match.start()]))
         if closing:
             if not open_tags or open_tags[-1] != name:
@@ -72,3 +73,43 @@ def normalize_telegram_html(text: str) -> str:
         raise ValueError(UNBALANCED_MESSAGE)
     out.append(_escape_text((text or "")[pos:]))
     return "".join(out)
+
+
+def escape_unsupported(text: str) -> str:
+    """``text`` with supported tags kept and everything else escaped, without checking that tags are balanced."""
+    out: list[str] = []
+    pos = 0
+    for match in _supported_tags(text):
+        out.append(_escape_text(text[pos:match.start()]))
+        out.append(match.group(0))
+        pos = match.end()
+    out.append(_escape_text(text[pos:]))
+    return "".join(out)
+
+
+def without_tags(text: str) -> str:
+    """``text`` as escaped HTML with its supported tags removed: what is left when they are unbalanced."""
+    out: list[str] = []
+    pos = 0
+    for match in _supported_tags(text):
+        out.append(_escape_text(text[pos:match.start()]))
+        pos = match.end()
+    out.append(_escape_text(text[pos:]))
+    return "".join(out)
+
+
+def sendable_html(text: str | None) -> str:
+    """``text`` as HTML Telegram accepts, whatever was stored: broken tags are dropped, never sent.
+
+    A stored text was not always checked when it was saved, and Telegram refuses the whole message for
+    one open tag, which left customers without an answer to /start.
+    """
+    raw = text or ""
+    try:
+        return normalize_telegram_html(raw)
+    except ValueError:
+        return without_tags(raw)
+
+
+def _supported_tags(text: str) -> Iterator[re.Match[str]]:
+    return (match for match in _TAG_RE.finditer(text) if match.group(2).lower() in ALLOWED_TAGS)

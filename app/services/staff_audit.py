@@ -100,6 +100,7 @@ ACTION_LABELS = {
     "discount_stop": "توقف تخفیف",
     "broadcast_send": "فرستادن پیام گروهی",
     "broadcast_cancel": "توقف پیام گروهی",
+    "broadcast_take_back": "پاک کردن پیام گروهی از چت‌ها",
     "node_reconnect": "اتصال دوبارهٔ نود",
     "job_rerun": "اجرای دوبارهٔ کار پس‌زمینه",
     "maintenance_run": "ابزار نگهداری",

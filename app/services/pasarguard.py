@@ -1379,6 +1379,16 @@ class PasarGuardClient:
             404,
         )
 
+    async def delete_admin_moving_users(self, username: str, target_id: int) -> None:
+        """Delete an admin and give its users to another one in one transaction (PasarGuard 6 and later).
+
+        An older panel ignores the parameters and only deletes the admin, so the caller checks the version first.
+        """
+        await self.request(
+            "DELETE", f"/api/admin/by-username/{quote(username, safe='')}",
+            params={"users_action": "transfer", "transfer_to": int(target_id)},
+        )
+
     async def get_system_probe(self, *, timeout: httpx.Timeout) -> httpx.Response:
         """Authenticated GET /api/system for a manual reconnect health probe."""
         await self._ensure_safe_target(protected=True)
@@ -1454,12 +1464,15 @@ class PasarGuardClient:
     async def subscription_info(self, token: str, *, subscription_url: str | None = None) -> dict:
         # Public route is independent of a dashboard/API base path. Fresh reads
         # also make the user's refresh action bypass the short PG GET cache.
-        endpoint = self._subscription_endpoint(token, "info", subscription_url)
+        return await self._read_public_subscription(token, "info", subscription_url)
+
+    async def _read_public_subscription(self, token: str, suffix: str, subscription_url: str | None) -> dict:
+        endpoint = self._subscription_endpoint(token, suffix, subscription_url)
         try:
             return await self._public_subscription_json(endpoint)
         except PasarGuardError as exc:
             # A public domain with its own path (a proxy strips it) is not a path of the panel itself.
-            configured = self._subscription_endpoint(token, "info", None)
+            configured = self._subscription_endpoint(token, suffix, None)
             if exc.status_code != 404 or configured == endpoint:
                 raise
         return await self._public_subscription_json(configured)
@@ -1469,6 +1482,10 @@ class PasarGuardClient:
             "GET", endpoint, auth=False, use_cache=False, resolve_api_base=False,
             headers={"Accept": "application/json"},
         )
+
+    async def subscription_page(self, token: str, *, subscription_url: str | None = None) -> dict:
+        """What the panel's own subscription page shows a customer, its links included; not a client's fetch."""
+        return await self._read_public_subscription(token, "raw", subscription_url)
 
     async def subscription_usage(self, token: str, *, subscription_url: str | None = None) -> Any:
         return await self.request(

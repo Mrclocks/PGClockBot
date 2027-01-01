@@ -70,6 +70,7 @@ STAYS_WITH_SHOP = frozenset({
     "credit_statements", "customer_trust_events", "discount_budgets", "discount_rules", "entry_approvals",
     "faq_items", "funnel_events", "loyalty_discount_entitlements", "loyalty_rewards", "lucky_wheel_prizes",
     "lucky_wheel_spins", "lucky_wheel_user_state", "marketing_preferences", "message_button_presets",
+    "message_text_presets",
     "order_discounts", "outage_incidents", "outage_reports", "owner_telegram_links", "package_changes", "panel_tickets",
     "payg_panel_snapshots", "payment_settlements", "pg_bulk_jobs", "plan_categories", "points_rules",
     "points_transactions", "purchase_contacts", "random_discount_draws", "random_discount_reservations",

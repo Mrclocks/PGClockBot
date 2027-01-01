@@ -9,7 +9,6 @@ memory with the text as its caption; it is not stored.
 
 from __future__ import annotations
 
-import html
 import logging
 from collections.abc import AsyncIterator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
@@ -27,7 +26,8 @@ from app.services.broadcast_failures import KIND_BAD_MESSAGE, failure_kind
 from app.services.broadcast_media import KIND_PHOTO, check_media_upload
 from app.services.broadcast_queue import broadcast_keyboard, clean_platform_text
 from app.services.main_menu_button import suppress_main_menu
-from app.services.message_buttons import stored_keyboard
+from app.services.message_buttons import shop_may_link, stored_keyboard
+from app.services.personal_texts import sample_body
 from app.services.shop_broadcast import SHOP_NO_BOT_MESSAGE, clean_shop_broadcast_text
 
 logger = logging.getLogger(__name__)
@@ -94,14 +94,14 @@ async def test_recipients(session: AsyncSession, *, shop_id: int | None) -> list
 async def build_test_message(
     session: AsyncSession, *, shop_id: int | None, text: object, buttons: str | None, media: TestMedia | None = None
 ) -> TestMessage:
-    """The body, buttons and media exactly as the worker would send them for this tenant."""
+    """The body (variables with sample values), buttons and media as the worker would send them for this tenant."""
     with_media = media is not None
     if shop_id is None:
         body = clean_platform_text(str(text or ""), with_media=with_media)
     else:
-        body = html.escape(clean_shop_broadcast_text(text, with_media=with_media), quote=False)
+        body = clean_shop_broadcast_text(text, with_media=with_media, allow_links=await shop_may_link(session, shop_id))
     keyboard = await stored_keyboard(session, buttons, shop_id=shop_id)
-    return TestMessage(body, InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None, media)
+    return TestMessage(sample_body(body), InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None, media)
 
 
 def _refusal(exc: TelegramBadRequest | TelegramForbiddenError) -> str:
@@ -153,15 +153,35 @@ async def send_test_broadcast(
     Raises ``ValueError`` with a safe message when the text is invalid or nobody could get it.
     """
     message = await build_test_message(session, shop_id=shop_id, text=text, buttons=buttons, media=media)
+    return await _send_to_sender(
+        session, message, shop_id=shop_id, open_bot=open_bot, share=buttons if share_buttons else None
+    )
+
+
+async def send_test_text(
+    session: AsyncSession, *, shop_id: int | None, body: str, open_bot: BotOpener | None = None
+) -> int:
+    """Send one ready HTML text to the sender's own account(s); returns how many got it."""
+    return await _send_to_sender(session, TestMessage(body, None), shop_id=shop_id, open_bot=open_bot)
+
+
+async def _send_to_sender(
+    session: AsyncSession,
+    message: TestMessage,
+    *,
+    shop_id: int | None,
+    open_bot: BotOpener | None,
+    share: str | None = None,
+) -> int:
     recipients = await test_recipients(session, shop_id=shop_id)
     if not recipients:
         raise ValueError(NO_RECIPIENT)
     async with (open_bot or tenant_bot)(session, shop_id) as bot:
         if bot is None:
             raise ValueError(SHOP_NO_BOT_MESSAGE)
-        if share_buttons:
+        if share:
             # The links name the bot, so the shareable buttons are built once it is known.
-            keyboard = await broadcast_keyboard(session, bot, buttons, shop_id=shop_id, share=True)
+            keyboard = await broadcast_keyboard(session, bot, share, shop_id=shop_id, share=True)
             message = replace(message, markup=InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None)
         # Only reads happened; end the transaction so no database work waits on Telegram.
         await session.commit()

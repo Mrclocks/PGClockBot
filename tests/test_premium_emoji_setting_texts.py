@@ -16,7 +16,7 @@ from app.bot.bbc_checkout_view import checkout_text
 from app.bot.connection_status_ui import monitor_text
 from app.services.bbc_settlement import BbcCheckout
 from app.services.customer_action_notices import custom_notice_text
-from app.services.delivery import _pending_order_payload, _subscription_success_outbound
+from app.services.delivery import _delivery_qr_header, _pending_order_payload
 from app.services.rich_text import (
     append_rich_setting,
     is_message_rich_key,
@@ -63,8 +63,8 @@ class SavingInTheBotKeepsPremiumEmojiTests(unittest.TestCase):
 
 
 class RichSettingHtmlTests(unittest.TestCase):
-    def test_plain_text_is_returned_as_written(self):
-        self.assertEqual(rich_setting_html("<b>{service_name}</b> < 3"), "<b>{service_name}</b> < 3")
+    def test_tags_and_placeholders_stay_and_a_lone_sign_is_escaped(self):
+        self.assertEqual(rich_setting_html("<b>{service_name}</b> < 3"), "<b>{service_name}</b> &lt; 3")
 
     def test_premium_emoji_become_tg_emoji_and_typed_tags_stay(self):
         raw = premium("🔥 <b>{service_name}</b>", "🔥", "77")
@@ -125,30 +125,18 @@ class PaymentGuideTextTests(unittest.TestCase):
         self.assertNotIn(PACK_MARKER, text)
 
     def test_auto_card_hint_keeps_premium_emoji_in_an_html_message(self):
-        text, kw = append_rich_setting("<b>کارت</b>", {}, premium("⚡ خودکار", "⚡", "41"))
+        text = append_rich_setting("<b>کارت</b>", premium("⚡ خودکار", "⚡", "41"))
         self.assertEqual(text, '<b>کارت</b>\n\n<tg-emoji emoji-id="41">⚡</tg-emoji> خودکار')
-        self.assertEqual(kw, {})
-
-    def test_auto_card_hint_keeps_premium_emoji_in_an_entity_message(self):
-        first = MessageEntity(type="custom_emoji", offset=0, length=2, custom_emoji_id="40")
-        hint = premium("  ⚡ خودکار", "⚡", "41")
-        text, kw = append_rich_setting("😀 کارت", {"entities": [first], "parse_mode": None}, hint)
-        self.assertEqual(text, "😀 کارت\n\n⚡ خودکار")
-        added = kw["entities"][-1]
-        self.assertEqual(added.custom_emoji_id, "41")
-        self.assertEqual(added.offset, utf16_len("😀 کارت\n\n"))
-        self.assertIsNone(kw["parse_mode"])
 
     def test_blank_hint_changes_nothing(self):
-        self.assertEqual(append_rich_setting("متن", {}, None), ("متن", {}))
+        self.assertEqual(append_rich_setting("متن", None), "متن")
 
 
 class DeliveryTitleTests(unittest.TestCase):
     def test_premium_delivery_title_is_sent_with_an_html_body(self):
-        order = SimpleNamespace(id=5, note="", subscription_url="https://sub.example/x")
+        order = SimpleNamespace(id=5, note="")
         ui = {"delivery_title": premium("🎉 آماده شد", "🎉", "51"), "purchase_success_text": "<b>سفارش {order_id}</b>"}
-        text, kw = _subscription_success_outbound(ui, order)
-        self.assertEqual(kw, {})
+        text = _delivery_qr_header(ui, order, url="https://sub.example/x")
         self.assertIn('<tg-emoji emoji-id="51">🎉</tg-emoji> آماده شد', text)
         self.assertIn("<b>سفارش 5</b>", text)
 
@@ -159,8 +147,7 @@ class DeliveryTitleTests(unittest.TestCase):
         self.assertIn('<tg-emoji emoji-id="52">💸</tg-emoji> دریافت شد', payload["text"])
 
     def test_blank_delivery_title_uses_the_default(self):
-        order = SimpleNamespace(id=5, note="", subscription_url="")
-        text, _kw = _subscription_success_outbound({"purchase_success_text": "ok"}, order)
+        text = _delivery_qr_header({"purchase_success_text": "ok"}, SimpleNamespace(id=5, note=""), url="")
         self.assertIn("✅ سرویس آماده است", text)
 
 

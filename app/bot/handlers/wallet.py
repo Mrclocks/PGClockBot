@@ -718,7 +718,7 @@ async def wtop_choose_method(
         session, payment, method, ui=ui, card=card, gateway=gateway, wallet=wallet, quote=quote
     )
     if key == "card" and on(ui.get("pay_card_auto_enabled")):
-        text, send_kw = append_rich_setting(text, send_kw, ui.get("card_auto_hint_text"))
+        text = append_rich_setting(text, ui.get("card_auto_hint_text"))
     await state.set_state(WalletStates.waiting_receipt)
     await state.update_data(payment_id=payment.id, topup_amount=None)
     if callback.message:

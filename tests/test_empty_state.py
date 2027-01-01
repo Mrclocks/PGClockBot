@@ -7,6 +7,7 @@ import unittest
 from types import SimpleNamespace
 
 from app.api.app import render as app_render
+from app.services.broadcast_changes import ChangeView
 from app.services.trial_offer import PLACEMENT_LABELS as TRIAL_PLACEMENT_LABELS
 from tests.test_marketing_nav import OWNER, _page, _request
 from tests.test_page_header import ENV
@@ -96,7 +97,7 @@ class BroadcastResultTests(unittest.TestCase):
                               created_at=None, created_by="", text="سلام")
         return _page("broadcast_detail.html", "/broadcast/history/1", OWNER, page_path="/broadcast", audience_label="همه", status_labels={},
                      report=SimpleNamespace(log=log, reasons=[], unrecorded=0), is_sending=is_sending, unknown_kind=None, retry=None,
-                     scheduled_for="")
+                     scheduled_for="", change=ChangeView(reachable=0, last=None), change_labels={})
 
     def test_a_queued_message_has_not_reached_everybody(self) -> None:
         self.assertIn("ارسال هنوز تمام نشده", self.page(is_sending=True, ok_count=0))

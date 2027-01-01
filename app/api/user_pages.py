@@ -659,14 +659,18 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
         staff: dict = Depends(require_ops),
         session: AsyncSession = Depends(get_db),
     ):
+        from app.api.message_photo_form import form_size_ok, photo_of
         from app.services.notifications import actor_label_from_staff
         from app.services.message_buttons import form_inputs
+        from app.services.staff_dm_photo import NOT_A_PHOTO
         from app.services.users_quick import send_staff_dm
 
         loaded = await _require_scoped_user(session, staff, user_id)
         if isinstance(loaded, RedirectResponse):
             return loaded
         user = loaded
+        if not form_size_ok(request):
+            return _redirect_user(user_id, err=NOT_A_PHOTO)
         form = await request.form()
         body = str(form.get("body") or form.get("text") or "")
         try:
@@ -678,6 +682,7 @@ def register_user_pages(app, *, render, require_admin, get_db, require_perm=None
                 actor=actor_label_from_staff(staff),
                 sender_tg=int(staff.get("telegram_id") or 0),
                 buttons=form_inputs(form),
+                photo=await photo_of(form),
             )
             await session.commit()
         except ValueError as e:

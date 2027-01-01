@@ -6,6 +6,7 @@ Editing sends only what changed: PasarGuard restarts a node whose core or keep-a
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from typing import Any
 
@@ -33,19 +34,30 @@ CONNECTION_MSG = "نوع اتصال نود نامعتبر است"
 KEEP_ALIVE_MSG = "زمان زنده نگه‌داشتن باید بین ۰ تا ۸۶۴۰۰ ثانیه باشد"
 COEFFICIENT_MSG = "ضریب مصرف باید بین ۰ تا ۱۰۰۰ باشد"
 DATA_LIMIT_MSG = "سقف مصرف نامعتبر است"
+FINGERPRINT_MSG = "اثر انگشت گواهی باید ۶۴ رقم هگز (SHA-256) باشد"
+FINGERPRINT_VERSION_MSG = "اثر انگشت گواهی فقط در پاسارگارد ۶ یا تازه‌تر کار می‌کند و پنل شما چنین نسخه‌ای نشان نداد؛ نود ساخته نشد"
+
+# From this major version PasarGuard trusts a node by PEM, by fingerprint, or by the system's own authorities.
+OPTIONAL_CERTIFICATE_MAJOR = 6
+CERTIFICATE = "server_ca"
+FINGERPRINT = "certificate_sha256"
+_FINGERPRINT = re.compile(r"[0-9a-fA-F]{64}|[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){31}")
 
 _REQUIRED = (
     ("name", "نام"),
     ("address", "آدرس"),
     ("core_config_id", "هسته"),
     ("api_key", "API Key"),
-    ("server_ca", "گواهی سرور (Server CA)"),
+    (CERTIFICATE, "گواهی سرور (Server CA)"),
 )
 
 
-def missing_node_fields(values: Mapping[str, Any]) -> list[str]:
+def missing_node_fields(values: Mapping[str, Any], *, certificate_optional: bool = False) -> list[str]:
     """Persian names of the required fields that are empty."""
-    return [label for key, label in _REQUIRED if not form_text(values, key)]
+    return [
+        label for key, label in _REQUIRED
+        if not form_text(values, key) and not (certificate_optional and key == CERTIFICATE)
+    ]
 
 
 def _connection_type(text: str) -> str:
@@ -80,6 +92,12 @@ def _keep_alive(text: str) -> int:
     return bounded_int(text, low=0, high=MAX_KEEP_ALIVE_SECONDS, message=KEEP_ALIVE_MSG)
 
 
+def _fingerprint(text: str) -> str:
+    if not _FINGERPRINT.fullmatch(text):
+        raise ValueError(FINGERPRINT_MSG)
+    return text.replace(":", "").lower()
+
+
 # Form field -> (PasarGuard field, reader). An empty field is never sent.
 _FIELDS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "name": ("name", str),
@@ -93,10 +111,11 @@ _FIELDS: dict[str, tuple[str, Callable[[str], Any]]] = {
     "data_limit_gb": ("data_limit", _limit_bytes),
     "data_limit_reset_strategy": ("data_limit_reset_strategy", reset_strategy),
     "api_key": ("api_key", str),
-    "server_ca": ("server_ca", str),
+    CERTIFICATE: (CERTIFICATE, str),
+    FINGERPRINT: (FINGERPRINT, _fingerprint),
 }
 # Never shown back: the page only offers to replace them.
-SECRET_FIELDS = ("api_key", "server_ca")
+SECRET_FIELDS = ("api_key", CERTIFICATE)
 
 
 def node_form_values(node: Mapping[str, Any]) -> dict[str, str]:
@@ -106,6 +125,8 @@ def node_form_values(node: Mapping[str, Any]) -> dict[str, str]:
         for name, (field, _read) in _FIELDS.items()
         if name not in SECRET_FIELDS
     }
+    if FINGERPRINT not in node:
+        del values[FINGERPRINT]
     coefficient = node.get("usage_coefficient")
     values["usage_coefficient"] = f"{float(1 if coefficient is None else coefficient):g}"
     values["data_limit_gb"] = number_text(int(node.get("data_limit") or 0) / BYTES_PER_GB)
@@ -113,18 +134,22 @@ def node_form_values(node: Mapping[str, Any]) -> dict[str, str]:
     return values
 
 
-def new_node_values() -> dict[str, str]:
-    """What the create form starts with."""
-    return {**node_form_values({}), "connection_type": CONNECTION_TYPES[0], "port": "62050", "api_port": "62051",
+def new_node_values(*, certificate_optional: bool = False) -> dict[str, str]:
+    """What the create form starts with; the fingerprint is part of it only where the panel reads one."""
+    blank = {FINGERPRINT: None} if certificate_optional else {}
+    return {**node_form_values(blank), "connection_type": CONNECTION_TYPES[0], "port": "62050", "api_port": "62051",
             "keep_alive": str(DEFAULT_KEEP_ALIVE_SECONDS)}
 
 
-def node_create_payload(values: Mapping[str, Any]) -> dict[str, Any]:
+def node_create_payload(values: Mapping[str, Any], *, certificate_optional: bool = False) -> dict[str, Any]:
     """Body for ``POST /api/node``; raises ``ValueError`` with a Persian message."""
-    missing = missing_node_fields(values)
+    missing = missing_node_fields(values, certificate_optional=certificate_optional)
     if missing:
         raise ValueError(f"برای ساخت نود این موارد لازم است: {'، '.join(missing)}")
     filled = {name: form_text(values, name) for name in _FIELDS if form_text(values, name)}
+    if FINGERPRINT in filled and not certificate_optional:
+        # An older panel ignores it without a word, and the operator would believe it is checked.
+        raise ValueError(FINGERPRINT_VERSION_MSG)
     filled.setdefault("connection_type", CONNECTION_TYPES[0])
     filled.setdefault("keep_alive", str(DEFAULT_KEEP_ALIVE_SECONDS))
     return {_FIELDS[name][0]: _FIELDS[name][1](text) for name, text in filled.items()}
@@ -141,4 +166,6 @@ def node_edit_payload(node: Mapping[str, Any], values: Mapping[str, Any]) -> dic
         text = form_text(values, name)
         if text and text != shown.get(name):
             payload[field] = read(text)
+    if FINGERPRINT in values and shown.get(FINGERPRINT) and not form_text(values, FINGERPRINT):
+        payload[FINGERPRINT] = None
     return {field: value for field, value in payload.items() if value != node.get(field)}

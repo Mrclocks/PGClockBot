@@ -348,17 +348,19 @@ async def _notify_bulk_rejected(
     # Local imports: payer_notify pulls in bot modules.
     from app.services.payer_notify import notify_payer
     from app.services.receipt_rejection import DEFAULT_REJECT_TEXT
-    from app.services.rich_text import outbound_setting_text
+    from app.services.personal_texts import general_text
     from app.services.support_button import support_markup
     from app.services.users import get_all_settings
 
+    payer_ids = {user_id for user_id, _ in rejected}
+    people = {int(user.id): user for user in await session.scalars(select(BotUser).where(BotUser.id.in_(payer_ids)))}
     settings_cache: dict[int | None, dict[str, str]] = {}
     for user_id, shop_id in rejected:
         if shop_id not in settings_cache:
             settings_cache[shop_id] = await get_all_settings(session, reseller_id=shop_id)
         ui = settings_cache[shop_id]
-        text, send_kw = outbound_setting_text(
-            ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT, title="❌ پرداخت رد شد"
+        text, send_kw = general_text(
+            ui, ui.get("payment_reject_text") or DEFAULT_REJECT_TEXT, people.get(user_id), title="❌ پرداخت رد شد"
         )
         await notify_payer(
             session,

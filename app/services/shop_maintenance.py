@@ -8,7 +8,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
-from app.services.rich_text import rich_plain_text
+from app.services.personal_texts import general_plain_text
+from app.services.rich_text import visible_text
 from app.services.users import on
 
 MAINTENANCE_ENABLED_KEY = "shop_maintenance_enabled"
@@ -24,7 +25,7 @@ def maintenance_message(ui: Mapping[str, object]) -> str | None:
         return None
     raw = ui.get(MAINTENANCE_TEXT_KEY)
     raw_text = raw if isinstance(raw, str) else ""
-    return raw_text if rich_plain_text(raw_text).strip() else FALLBACK_MAINTENANCE_TEXT
+    return raw_text if visible_text(raw_text) else FALLBACK_MAINTENANCE_TEXT
 
 
 def maintenance_plain_text(ui: Mapping[str, object], *, limit: int = MINI_APP_TEXT_LIMIT) -> str | None:
@@ -32,5 +33,5 @@ def maintenance_plain_text(ui: Mapping[str, object], *, limit: int = MINI_APP_TE
     message = maintenance_message(ui)
     if message is None:
         return None
-    plain = rich_plain_text(message).strip() or FALLBACK_MAINTENANCE_TEXT
+    plain = general_plain_text(ui, message, None) or FALLBACK_MAINTENANCE_TEXT
     return plain[:limit]

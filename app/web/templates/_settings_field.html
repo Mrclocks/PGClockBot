@@ -228,7 +228,7 @@
   {{ list_input('s_' ~ key, label, val, kind='money' if key == 'wallet_topup_presets' else 'text', help=help, placeholder={'wallet_topup_presets': '50000', 'service_import_paths': '/sub', 'service_import_admins': 'admin'}.get(key, '')) }}
   {% elif kind == 'textarea' %}
   <label>{{ label }}
-    <textarea name="s_{{ key }}" rows="3"{% if shipped is not none %} data-shipped="{{ shipped }}"{% endif %}{% if key.startswith('terms_') %} data-empty-text="نوشته نشده"{% endif %}>{{ val }}</textarea>
+    <textarea name="s_{{ key }}" rows="3"{% if key in html_text_keys %} data-msg-editor="{{ key }}"{% endif %}{% if shipped is not none %} data-shipped="{{ shipped }}"{% endif %}{% if key.startswith('terms_') %} data-empty-text="نوشته نشده"{% endif %}>{{ val }}</textarea>
     {{ setting_help(help) }}
   </label>
   {% elif kind == 'number' %}

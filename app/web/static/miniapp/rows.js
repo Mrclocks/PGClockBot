@@ -279,10 +279,11 @@
     }).join("");
   }
 
-  /** One of several, as rows; the chosen one has the check. ``items``: { id, label, count }. */
+  /** One or several of a list, as rows; what is chosen (``current``: an id or a list of ids) has the check. ``items``: { id, label, count }. */
   function choicesHtml(title, items, current, action) {
+    const chosen = [].concat(current).map(String);
     return listHtml(title, (items || []).map((item) => {
-      const on = String(item.id) === String(current);
+      const on = chosen.includes(String(item.id));
       return `<button type="button" class="list-row choice-row" data-action="${esc(action)}" data-id="${esc(item.id)}" aria-pressed="${on}"><span class="row-text"><span class="row-title">${esc(item.label)}</span></span>${item.count == null ? "" : `<span class="row-end"><span class="row-value">${num(item.count)}</span></span>`}${on ? icon("check", 18) : ""}</button>`;
     }), title || "گزینه‌ها");
   }

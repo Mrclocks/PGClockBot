@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import html
 import logging
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Mapping
 
@@ -36,6 +37,8 @@ DOMAIN_QR = "qr"
 DOMAIN_DAILY_REPORT = "daily_report"
 DOMAIN_USAGE_ALERT = "usage_alert"
 DOMAIN_SERVICE_NOTICE = "service_notice"
+DOMAIN_STAFF_MESSAGE = "staff_message"
+DOMAIN_GENERAL = "general"
 
 DOMAIN_LABELS_FA: dict[str, str] = {
     DOMAIN_SHOP: "فروشگاه (سراسری)",
@@ -50,6 +53,8 @@ DOMAIN_LABELS_FA: dict[str, str] = {
     DOMAIN_DAILY_REPORT: "گزارش روزانه",
     DOMAIN_USAGE_ALERT: "هشدار کمبود سرویس",
     DOMAIN_SERVICE_NOTICE: "اعلان سرویس به مشتری",
+    DOMAIN_STAFF_MESSAGE: "پیام تکی و گروهی",
+    DOMAIN_GENERAL: "متن‌های عمومی",
 }
 
 # Relative to bot settings base, or absolute panel path for modal-hosted texts.
@@ -66,7 +71,11 @@ DOMAIN_SETTINGS_PATH: dict[str, str] = {
     DOMAIN_DAILY_REPORT: "?tab=daily_report",
     DOMAIN_USAGE_ALERT: "?tab=customer_alerts",
     DOMAIN_SERVICE_NOTICE: "?tab=customer_alerts",
+    DOMAIN_STAFF_MESSAGE: "/broadcast",
+    DOMAIN_GENERAL: "?tab=messages",
 }
+# A page with an address of its own in a shop's panel.
+_SHOP_PAGES = {"/broadcast": "/shop-broadcast"}
 
 
 def domain_settings_href(domain: str, settings_base: str) -> str:
@@ -75,8 +84,23 @@ def domain_settings_href(domain: str, settings_base: str) -> str:
     if not path:
         return settings_base
     if path.startswith("/"):
-        return path
+        return _SHOP_PAGES.get(path, path) if settings_base.startswith("/shop") else path
     return f"{settings_base}{path}"
+
+# General texts that may name the reader and the shop (``personal_texts.general_text``).
+GENERAL_TEXT_KEYS: tuple[str, ...] = (
+    "support_text",
+    "guide_text",
+    "empty_services_text",
+    "shop_empty_text",
+    "shop_maintenance_text",
+    "payment_reject_text",
+    "entry_approval_phone_text",
+    "entry_approval_pending_text",
+    "entry_approval_approved_text",
+    "entry_approval_rejected_text",
+)
+STAFF_MESSAGE_FIELD = "staff_message"
 
 # Setting keys → domain used when rendering that field.
 SETTING_DOMAIN: dict[str, str] = {
@@ -100,6 +124,9 @@ SETTING_DOMAIN: dict[str, str] = {
     "user_alert_traffic_text": DOMAIN_USAGE_ALERT,
     "first_connect_text": DOMAIN_USAGE_ALERT,
     **{key: DOMAIN_SERVICE_NOTICE for key in sorted(NOTICE_TEXT_KEYS)},
+    **{key: DOMAIN_GENERAL for key in GENERAL_TEXT_KEYS},
+    # Not a setting: the text field of every message staff write to customers.
+    STAFF_MESSAGE_FIELD: DOMAIN_STAFF_MESSAGE,
     # Only the invoice titles take a placeholder ({order_id}); they belong to the order domain.
     **{key: DOMAIN_ORDER for key in sorted(BOT_TEXT_PLACEHOLDERS)},
 }
@@ -111,7 +138,9 @@ _SETTING_CONTEXT_KEYS: dict[str, frozenset[str]] = {
     "user_alert_traffic_text": frozenset({"service_name", "traffic_used", "traffic_left", "shop_title"}),
     "first_connect_text": frozenset({"service_name", "shop_title"}),
     "welcome_text": frozenset({"user_name", "user_id", "username", "shop_title"}),
-    "purchase_success_text": frozenset({"order_id", "plan_name", "plan_type", "shop_title", "url"}),
+    "purchase_success_text": frozenset(
+        {"order_id", "plan_name", "plan_type", "service_name", "volume", "expire_date", "amount", "shop_title", "url"}
+    ),
     "wallet_success_text": frozenset({"amount", "payment_id", "shop_title"}),
     "referral_text": frozenset({"code", "link", "shop_title"}),
     "qr_caption": frozenset({"url"}),
@@ -161,15 +190,17 @@ _VARS: tuple[MessageVar, ...] = (
                 DOMAIN_REFERRAL,
                 DOMAIN_USAGE_ALERT,
                 DOMAIN_SERVICE_NOTICE,
+                DOMAIN_STAFF_MESSAGE,
+                DOMAIN_GENERAL,
             }
         ),
     ),
     MessageVar(
         key="service_name",
         title_fa="نام سرویس",
-        description_fa="نام سرویسی که هشدار یا اعلان دربارهٔ آن است.",
+        description_fa="نام سرویسی که پیام دربارهٔ آن است. در پیام گروهی، سرویسی از خود مشتری که زودتر تمام می‌شود.",
         example="ali_30d",
-        domains=frozenset({DOMAIN_USAGE_ALERT, DOMAIN_SERVICE_NOTICE}),
+        domains=frozenset({DOMAIN_USAGE_ALERT, DOMAIN_SERVICE_NOTICE, DOMAIN_STAFF_MESSAGE, DOMAIN_ORDER}),
     ),
     MessageVar(
         key="reason",
@@ -190,14 +221,14 @@ _VARS: tuple[MessageVar, ...] = (
         title_fa="روزهای باقی‌مانده",
         description_fa="تعداد روز تا پایان اعتبار سرویس (رو به بالا گرد شده).",
         example="۳",
-        domains=frozenset({DOMAIN_USAGE_ALERT}),
+        domains=frozenset({DOMAIN_USAGE_ALERT, DOMAIN_STAFF_MESSAGE}),
     ),
     MessageVar(
         key="expire_date",
         title_fa="تاریخ پایان",
         description_fa="تاریخ شمسی پایان اعتبار سرویس.",
         example="۱۴۰۵/۹/۲",
-        domains=frozenset({DOMAIN_USAGE_ALERT}),
+        domains=frozenset({DOMAIN_USAGE_ALERT, DOMAIN_ORDER}),
     ),
     MessageVar(
         key="traffic_used",
@@ -211,7 +242,14 @@ _VARS: tuple[MessageVar, ...] = (
         title_fa="حجم باقی‌مانده",
         description_fa="حجمی که از سرویس مانده است، مثلاً «۵ گیگ».",
         example="۵ گیگ",
-        domains=frozenset({DOMAIN_USAGE_ALERT}),
+        domains=frozenset({DOMAIN_USAGE_ALERT, DOMAIN_STAFF_MESSAGE}),
+    ),
+    MessageVar(
+        key="volume",
+        title_fa="حجم سرویس",
+        description_fa="حجم کل سرویس تحویل‌شده، یا «نامحدود».",
+        example="۵۰ گیگ",
+        domains=frozenset({DOMAIN_ORDER}),
     ),
     MessageVar(
         key="bot_username",
@@ -226,7 +264,7 @@ _VARS: tuple[MessageVar, ...] = (
         title_fa="نام کاربر",
         description_fa="نام نمایشی تلگرام کاربر. برای سازگاری قدیمی، {name} هم همین مقدار را می‌گیرد.",
         example="علی",
-        domains=frozenset({DOMAIN_USER}),
+        domains=frozenset({DOMAIN_USER, DOMAIN_STAFF_MESSAGE, DOMAIN_GENERAL}),
         aliases=("name",),
         html_escape=True,
     ),
@@ -275,7 +313,7 @@ _VARS: tuple[MessageVar, ...] = (
         title_fa="مبلغ",
         description_fa="مبلغ فرمت‌شده با واحد پول پنل (مثلاً ۵۰٬۰۰۰ تومان).",
         example="۵۰٬۰۰۰ تومان",
-        domains=frozenset({DOMAIN_PAYMENT, DOMAIN_WALLET}),
+        domains=frozenset({DOMAIN_PAYMENT, DOMAIN_WALLET, DOMAIN_ORDER}),
         html_escape=True,
     ),
     MessageVar(
@@ -362,7 +400,7 @@ _VARS: tuple[MessageVar, ...] = (
     MessageVar(
         key="url",
         title_fa="لینک اشتراک",
-        description_fa="آدرس سابسکریپشن سرویس برای کپشن QR. معادل مفهومی {sub_link}.",
+        description_fa="لینک اشتراک سرویس. در خرید عمده، لینک همهٔ سرویس‌ها زیر هم می‌آید.",
         example="https://example.com/sub/…",
         domains=frozenset({DOMAIN_QR, DOMAIN_ORDER}),
         aliases=("sub_link",),
@@ -516,8 +554,27 @@ def allowed_keys_for_domain(domain: str) -> frozenset[str]:
     return frozenset(keys)
 
 
+def staff_message_keys() -> tuple[str, ...]:
+    """The variables a message from staff may name."""
+    return tuple(var.key for var in vars_for_domain(DOMAIN_STAFF_MESSAGE))
+
+
+def variable_samples() -> dict[str, str]:
+    """The sample value of every variable, older names included, for the previews of the panel."""
+    return {name: var.example for var in _VARS for name in (*var.aliases, var.key)}
+
+
+def sample_values(keys: Iterable[str]) -> dict[str, str]:
+    """The sample value of each variable, as «متغیرهای پیام» shows it."""
+    return {key: _BY_KEY[key].example for key in keys}
+
+
 def template_variable_specs(actor: str = "owner") -> dict[str, dict[str, str]]:
-    """Panel field -> supported placeholder names and their Persian titles."""
+    """Panel field -> supported placeholder names and their Persian titles.
+
+    An older name of a variable (``sub_link`` for ``url``) keeps working in stored texts but has an empty
+    title, so an editor accepts it without offering two names for one value.
+    """
     specs: dict[str, dict[str, str]] = {}
     for setting, domain in SETTING_DOMAIN.items():
         context_keys = _SETTING_CONTEXT_KEYS.get(setting)
@@ -526,8 +583,9 @@ def template_variable_specs(actor: str = "owner") -> dict[str, dict[str, str]]:
         for var in vars_for_domain(domain, include_owner_only=include_owner_only):
             if context_keys is not None and var.key not in context_keys:
                 continue
-            for key in (var.key, *var.aliases):
-                names[key] = var.title_fa
+            names[var.key] = var.title_fa
+            for alias in var.aliases:
+                names.setdefault(alias, "")
         specs[setting] = names
     return specs
 
@@ -547,7 +605,8 @@ def _escape_if_needed(key: str, value: Any, *, html_mode: bool) -> str:
                 break
     if meta is None or not meta.html_escape:
         return text
-    return html.escape(text, quote=False)
+    # A value may also sit inside a tag's attribute (a link), which a quote would close.
+    return html.escape(text, quote=False).replace('"', "&quot;")
 
 
 def render_message_template(

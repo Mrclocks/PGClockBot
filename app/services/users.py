@@ -1178,6 +1178,7 @@ DEFAULT_SETTINGS = {
     "btn_res_st_notify": "🔔 اعلان‌ها",
     "btn_res_st_bot": "🤖 اتصال ربات",
     "btn_svc_wireguard": "🔐 فایل WireGuard",
+    "btn_svc_telegram_proxy": "✈️ پروکسی تلگرام",
     "btn_svc_auto": "🔂 تمدید خودکار",
     "btn_svc_cancel": "📝 درخواست لغو سرویس",
     "btn_svc_delete": "🗑 حذف سرویس",
@@ -2064,7 +2065,7 @@ SETTING_GROUPS = {
     "QR اشتراک": [
         ("qr_enabled", "ارسال خودکار QR", "toggle", "بعد از تحویل سرویس، QR لینک اشتراک فرستاده می‌شود"),
         ("show_sub_link_in_text", "نمایش لینک در کپشن QR", "toggle", "لینک متنی هم در کپشن QR باشد"),
-        ("qr_caption", "کپشن عکس QR", "textarea", "مشخصات سرویس خودکار اضافه می‌شود. متغیر: {url} {sub_link}"),
+        ("qr_caption", "کپشن عکس QR", "textarea", "مشخصات سرویس خودکار اضافه می‌شود. متغیر: {url}"),
         ("qr_background", "عکس پس‌زمینه QR", "image", "اختیاری — PNG/JPG"),
         (
             "qr_size",

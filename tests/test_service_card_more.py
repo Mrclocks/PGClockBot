@@ -28,6 +28,8 @@ class CardLayoutTests(unittest.TestCase):
             _callbacks(service_more_keyboard(7, {}, options=options)),
             ["svc:nm:7", "svc:wg:7", "svc:emg:7", "svc:lnk:7", "svc:frz:7", "svc:trn:7", "svc:cancel:7", "svc:delask:7", "svc:view:7"],
         )
+        proxy = ServiceCardOptions(telegram_proxy=True)
+        self.assertIn("svc:tgp:7", _callbacks(service_more_keyboard(7, {}, options=proxy)))
         self.assertEqual(_callbacks(service_more_keyboard(7, {})), ["svc:nm:7", "svc:delask:7", "svc:view:7"])
 
     def test_delete_has_a_row_of_its_own(self) -> None:
@@ -46,7 +48,7 @@ class MoreScreenTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_more_opens_for_the_customers_own_service(self) -> None:
         callback = self._callback("svc:more:7")
-        svc = SimpleNamespace(id=7, pg_username="<b>me</b>", pg_user_id=None)
+        svc = SimpleNamespace(id=7, pg_username="<b>me</b>", pg_user_id=None, subscription_url=None)
         with (
             patch.object(services, "customer_may_use_service", AsyncMock(return_value=True)),
             patch.object(services, "get_all_settings", AsyncMock(return_value={})),

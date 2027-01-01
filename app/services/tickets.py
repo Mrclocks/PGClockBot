@@ -85,6 +85,7 @@ async def create_staff_outbound_ticket(
     sender_tg: int,
     reseller_id: int | None,
     subject: str = STAFF_OUTBOUND_SUBJECT,
+    body_html: str | None = None,
 ) -> Ticket:
     """Open a ticket from a staff DM so the customer can reply/close inline.
 
@@ -105,6 +106,7 @@ async def create_staff_outbound_ticket(
             sender_id=int(sender_tg),
             is_staff=True,
             body=body,
+            body_html=body_html,
         )
     )
     await session.commit()

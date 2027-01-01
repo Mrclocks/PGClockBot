@@ -49,6 +49,7 @@ from app.services.ticket_rules import TICKETS_CLOSED_TEXT, ticket_rules
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
+from app.services.personal_texts import general_text
 from app.services.screen_titles import (
     screen_caption,
     screen_heading,
@@ -373,19 +374,15 @@ async def open_shop_list(
     )
     maint = await shop_under_maintenance(session, ui)
     if maint:
-        from app.services.rich_text import outbound_setting_text
-
-        text, send_kw = outbound_setting_text(maint, title="🛠 فروشگاه")
+        text, send_kw = general_text(ui, maint, db_user, title="🛠 فروشگاه")
         await message.answer(text, **send_kw)
         return
     await _record_shop_funnel(session, db_user, "shop_open", ui=ui)
     if not any((fixed_on, trial_on, custom_on, wholesale_on)):
         from app.bot.menu_nav import build_main_reply_keyboard
-        from app.services.rich_text import outbound_setting_text
 
-        text, send_kw = outbound_setting_text(
-            ui.get("shop_empty_text") or feedback.NO_PLANS_FOR_SALE,
-            title="🛒 فروشگاه",
+        text, send_kw = general_text(
+            ui, ui.get("shop_empty_text") or feedback.NO_PLANS_FOR_SALE, db_user, title="🛒 فروشگاه"
         )
         main_kb, _, _ = await build_main_reply_keyboard(
             session,
@@ -445,12 +442,7 @@ async def open_services_list(
 
     allow_import = import_in_services(ui)
     if not services and not reseller_label:
-        from app.services.rich_text import outbound_setting_text
-
-        text, send_kw = outbound_setting_text(
-            ui.get("empty_services_text")
-            or feedback.NO_SERVICES_YET
-        )
+        text, send_kw = general_text(ui, ui.get("empty_services_text") or feedback.NO_SERVICES_YET, db_user)
         if allow_import:
             await present_inline_only(
                 message, text=f"{text}\n\n{EMPTY_LIST_HINT}", inline=empty_services_keyboard(ui), **send_kw
@@ -599,14 +591,12 @@ async def open_support_home(
         active_support_contacts,
         parse_support_contacts,
     )
-    from app.services.rich_text import outbound_setting_text
-
     _ = reseller_owner_id
     ui = await get_all_settings(session)
     contacts = active_support_contacts(parse_support_contacts(ui.get("support_contacts")))
     default_support = "تیکت جدید بسازید یا تیکت‌های قبلی را ببینید."
-    text, send_kw = outbound_setting_text(
-        ui.get("support_text") or default_support,
+    text, send_kw = general_text(
+        ui, ui.get("support_text") or default_support, db_user,
         title_raw=screen_title_raw(ui, "c.support"),
     )
     if state is not None:

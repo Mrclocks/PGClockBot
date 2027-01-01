@@ -322,6 +322,7 @@
     </div>
   </div>
   {% include "_item_card.html" %}
+  {% from "_message_text.html" import writing_tools %}{{ writing_tools() }}
   <div class="ui-modal ds ds-dialog" id="modal-confirm" hidden>
     <div class="ui-modal-backdrop" data-modal-close></div>
     <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
@@ -364,7 +365,10 @@
   <script src="/static/list-select.js?v={{ asset_v('list-select.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script src="/static/panel-ds.js?v={{ asset_v('panel-ds.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   <script type="application/json" id="template-variable-specs"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>{{ template_variable_specs(daily_report_actor|default('shop' if shop_mode|default(false) else 'owner', true))|tojson }}</script>
+  <script type="application/json" id="template-variable-samples"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}>{{ variable_samples|default({})|tojson }}</script>
   <script src="/static/template-variables.js?v={{ asset_v('template-variables.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/message-html.js?v={{ asset_v('message-html.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
+  <script src="/static/message-editor.js?v={{ asset_v('message-editor.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %}></script>
   {% block page_scripts %}{% endblock %}
   {% else %}
     {% block auth %}{% endblock %}

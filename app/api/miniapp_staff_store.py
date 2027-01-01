@@ -6,15 +6,26 @@ shop and every permission come from the signed-in account, never from the reques
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.bounded_body import bounded_body
 from app.api.miniapp_pages import _no_store
 from app.api.miniapp_staff_access import ID_MAX, staff_errors, staff_member, valid_id
-from app.services.miniapp_broadcast import audience_size, broadcasts_page, send_broadcast, stop_broadcast
+from app.services.guide_media import MAX_PHOTO_BYTES
+from app.services.message_buttons import BUTTONS_MAX
+from app.services.miniapp_broadcast import (
+    PhoneMessage,
+    audience_size,
+    broadcasts_page,
+    send_broadcast,
+    stop_broadcast,
+    store_photo,
+    take_back_broadcast,
+)
 from app.services.miniapp_nodes import nodes_page, reconnect_node
 from app.services.miniapp_offers import (
     NewCode,
@@ -27,7 +38,7 @@ from app.services.miniapp_offers import (
     switch_code,
 )
 from app.services.miniapp_plans import copy_plan, edit_plan, plans_page, switch_plan
-from app.services.miniapp_store import store_page, turn_switch
+from app.services.miniapp_store import BROADCAST_PERMISSION, store_page, turn_switch
 
 
 class OnBody(BaseModel):
@@ -73,6 +84,8 @@ class DiscountBody(KeyBody):
 class BroadcastBody(KeyBody):
     text: str = Field("", max_length=8000)
     segment: str = Field("", max_length=32)
+    buttons: list[Annotated[str, Field(max_length=32)]] = Field(default_factory=list, max_length=BUTTONS_MAX)
+    photo: str = Field("", max_length=64)
 
 
 def _register_shop(app: FastAPI, get_db) -> None:
@@ -189,14 +202,29 @@ def _register_broadcasts(app: FastAPI, get_db) -> None:
     async def staff_broadcast_new(body: BroadcastBody, request: Request, session: AsyncSession = Depends(get_db)):
         who = await staff_member(session, request, fresh=True)
         async with staff_errors(session, "new broadcast"):
-            queued = await send_broadcast(session, who, text=body.text, segment=body.segment, request_key=body.key)
+            message = PhoneMessage(body.text, body.segment, tuple(body.buttons), body.photo)
+            queued = await send_broadcast(session, who, message, request_key=body.key)
             return _no_store({"changed": queued})
+
+    @app.post("/api/mini/staff/broadcasts/photo")
+    async def staff_broadcast_photo(request: Request, session: AsyncSession = Depends(get_db)):
+        who = await staff_member(session, request, fresh=True)
+        async with staff_errors(session, "broadcast photo"):
+            # The permission is checked before the body is read.
+            who.require(BROADCAST_PERMISSION)
+            return _no_store({"photo": await store_photo(session, who, await bounded_body(request, MAX_PHOTO_BYTES))})
 
     @app.post("/api/mini/staff/broadcasts/{broadcast_id}/stop")
     async def staff_broadcast_stop(broadcast_id: int, request: Request, session: AsyncSession = Depends(get_db)):
         who = await staff_member(session, request, fresh=True)
         async with staff_errors(session, "stop broadcast"):
             return _no_store({"changed": await stop_broadcast(session, who, valid_id(broadcast_id))})
+
+    @app.post("/api/mini/staff/broadcasts/{broadcast_id}/take-back")
+    async def staff_broadcast_take_back(broadcast_id: int, request: Request, session: AsyncSession = Depends(get_db)):
+        who = await staff_member(session, request, fresh=True)
+        async with staff_errors(session, "take back broadcast"):
+            return _no_store({"chats": await take_back_broadcast(session, who, valid_id(broadcast_id))})
 
 
 def register_miniapp_staff_store(app: FastAPI, *, get_db) -> None:

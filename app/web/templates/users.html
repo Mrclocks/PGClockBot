@@ -180,7 +180,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% call ds_sec('پیام', extra_class='ds-sec-first') %}
         <p class="ds-desc">فیلتر: <strong>{{ (status_options | selectattr('active') | map(attribute='label') | first) if status_options is defined else flt }}</strong> · تا {{ bulk_count | num }} گیرنده (سقف ۴۰)</p>
         <label class="form-field"><span>متن پیام <span class="ds-req" aria-hidden="true">*</span></span>
-          <textarea name="body" rows="6" required maxlength="2000" placeholder="مثلاً سرویس شما به‌زودی منقضی می‌شود…"></textarea>
+          <textarea name="body" rows="6" required maxlength="2000" data-template-key="staff_message" data-msg-editor="staff_message" placeholder="مثلاً سرویس شما به‌زودی منقضی می‌شود…"></textarea>
         </label>
       {% endcall %}
       {{ ds_foot('ارسال گروهی') }}

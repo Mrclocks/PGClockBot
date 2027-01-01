@@ -47,21 +47,17 @@ async def show_terms_prompt(
     *,
     edit: bool = False,
 ) -> None:
-    """Send or edit a terms prompt; preserve premium emoji via entities when packed."""
+    """Send or edit a terms prompt."""
     markup = kb.terms_inline_keyboard(prompt, ui)
-    kwargs: dict = {"reply_markup": markup}
-    if prompt.entities:
-        kwargs["entities"] = prompt.entities
-        kwargs["parse_mode"] = None
     message = getattr(target, "message", None)
     if edit and message is not None:
-        ok = await safe_edit_text(message, prompt.text, **kwargs)
+        ok = await safe_edit_text(message, prompt.text, reply_markup=markup)
         if ok:
             return
-        await message.answer(prompt.text, **kwargs)
+        await message.answer(prompt.text, reply_markup=markup)
         return
     msg = message or target
-    await msg.answer(prompt.text, **kwargs)
+    await msg.answer(prompt.text, reply_markup=markup)
 
 
 async def prompt_terms_if_needed(

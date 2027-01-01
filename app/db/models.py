@@ -1498,6 +1498,19 @@ class MessageButtonPreset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class MessageTextPreset(Base):
+    """A ready text staff put into a message to customers; one shop's own (0 = platform)."""
+
+    __tablename__ = "message_text_presets"
+    __table_args__ = (UniqueConstraint("shop_key", "name", name="uq_message_text_presets_shop_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_key: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    name: Mapped[str] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class BroadcastLog(Base):
     __tablename__ = "broadcast_logs"
     __table_args__ = (
@@ -1524,6 +1537,8 @@ class BroadcastLog(Base):
     # filters existed, which keep their ``audience`` key.
     audience_spec: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     text: Mapped[str] = mapped_column(Text)
+    # ``text`` is Telegram HTML; off on a shop's rows written before shops could use tags (sent as typed).
+    is_html: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Buttons under the message, as message_buttons.dump_buttons wrote them; validated again before sending.
     buttons: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     total: Mapped[int] = mapped_column(Integer, default=0)
@@ -1711,6 +1726,44 @@ class BroadcastFailure(Base):
     # broadcast_failures.FAILURE_KINDS key; Telegram's own error text is never stored or shown.
     kind: Mapped[str] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class BroadcastMessage(Base):
+    """One delivered group message in one chat, kept while Telegram still lets the bot delete it (broadcast_changes)."""
+
+    __tablename__ = "broadcast_messages"
+
+    broadcast_id: Mapped[int] = mapped_column(ForeignKey("broadcast_logs.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("bot_users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    chat_id: Mapped[int] = mapped_column(BigInteger)
+    message_id: Mapped[int] = mapped_column(BigInteger)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
+class BroadcastChange(Base):
+    """Deleting or editing one sent group message in its chats: progress, lease and outcome (broadcast_changes)."""
+
+    __tablename__ = "broadcast_changes"
+    __table_args__ = (
+        Index("uq_broadcast_changes_open", "broadcast_id", unique=True, postgresql_where=text("status = 'open'")),
+        Index("ix_broadcast_changes_broadcast_id", "broadcast_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    broadcast_id: Mapped[int] = mapped_column(ForeignKey("broadcast_logs.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(8))
+    # The new text of an edit, as Telegram HTML.
+    text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(8), default="open", server_default="open")
+    total: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    ok_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    fail_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    cursor_id: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    lock_token: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class BroadcastUnreachable(Base):
@@ -3712,6 +3765,8 @@ class TargetedCampaign(Base):
     audience: Mapped[str] = mapped_column(String(24))
     days: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
+    # ``text`` is Telegram HTML; off for texts sent exactly as written.
+    is_html: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     status: Mapped[str] = mapped_column(String(24), default="draft", index=True)
     created_by: Mapped[str] = mapped_column(String(128))
     # Set by callers that can be repeated (a confirmation tap); one campaign per key.

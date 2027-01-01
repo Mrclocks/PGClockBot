@@ -344,6 +344,19 @@ test("a message says how many got it, and why it is not simply done", async () =
   assert.ok(!html.includes("انجام شد"), "the usual end is not written");
 });
 
+test("a sent message can be taken back while its chats are known, after a question that names them", async () => {
+  const at = (id, reachable) => ({ id, text: "سلام", audience: "همه", status: "ارسال شد", tone: "", active: false, total: 40, sent: 38, failed: 0, reachable });
+  const { open, act, sheet, asked, posts } = await boot({ pages: { broadcasts: { closed: "", segments: [], items: [at(1, 0), at(2, 38)] } } });
+  await open("broadcasts");
+  await act("staff-broadcast", { "data-id": "1" });
+  assert.ok(!sheet().includes("staff-broadcast-take-back"));
+  await act("staff-broadcast", { "data-id": "2" });
+  assert.ok(sheet().includes("staff-broadcast-take-back"));
+  await act("staff-broadcast-take-back", { "data-id": "2" });
+  assert.ok(asked[0].includes("۳۸ چت"));
+  assert.ok(posts()[0][1].endsWith("broadcasts/2/take-back"));
+});
+
 test("a switch that closes something asks first, and says the value it wants", async () => {
   const refused = await boot({ confirm: false });
   await refused.open("settings");
@@ -412,6 +425,40 @@ test("a group message says how many people get it before it is sent", async () =
   type(empty.env, "text", "سلام");
   await submit(empty.env, "staff-broadcast");
   assert.equal(empty.posts().length, 0, "a group without people");
+});
+
+const BROADCAST_PAGE = { items: [], closed: "", segments: [{ id: "all", label: "همه", hint: "همه", days: 0, group: "g" }],
+  buttons: [{ id: "shop", label: HOSTILE }, { id: "wallet", label: "کیف پول" }, { id: "faq", label: "سؤالات" }], buttons_max: 2 };
+
+test("a photo goes up only with the message, and its name and the chosen buttons are sent", async () => {
+  const { env, act, sheet, posts } = await boot({ pages: { broadcasts: BROADCAST_PAGE },
+    onPost: (url) => ({ status: 200, body: url.endsWith("/photo") ? { photo: "a".repeat(32) + ".jpg" } : { changed: true } }) });
+  await act("staff-broadcast-new");
+  const photo = { name: HOSTILE, type: "image/jpeg", size: 10 };
+  env.dispatch("change", { ...trigger({ "data-input": "staff-photo" }), files: [photo] });
+  assert.ok(isSafe(sheet()) && sheet().includes('maxlength="1024"'));
+  await act("staff-msg-buttons");
+  assert.ok(isSafe(sheet()));
+  for (const id of ["shop", "wallet", "faq", "shop"]) await act("staff-msg-button", { "data-id": id });
+  await act("staff-msg-buttons-done");
+  assert.ok(sheet().includes("۱ دکمه"), "two at most, and a second touch takes one off");
+  assert.equal(posts().length, 0);
+  await submit(env, "staff-broadcast");
+  assert.deepEqual(posts().map(([, url]) => url.replace("/api/mini/staff/", "")), ["broadcasts/photo", "broadcasts"]);
+  const sent = posts()[1][2];
+  assert.deepEqual([sent.text, sent.photo, [...sent.buttons]], ["", "a".repeat(32) + ".jpg", ["wallet"]]);
+});
+
+test("a file that is no photo is not taken, and a refused photo sends nothing", async () => {
+  const { env, act, sheet, posts } = await boot({ pages: { broadcasts: BROADCAST_PAGE }, onPost: () => ({ status: 400, body: { detail: "عکس نیست" } }) });
+  await act("staff-broadcast-new");
+  for (const file of [{ name: "a.pdf", type: "application/pdf", size: 1 }, { name: "b.jpg", type: "image/jpeg", size: 11 * 1024 * 1024 }]) {
+    env.dispatch("change", { ...trigger({ "data-input": "staff-photo" }), files: [file], value: "x" });
+    assert.ok(sheet().includes('type="file"'));
+  }
+  env.dispatch("change", { ...trigger({ "data-input": "staff-photo" }), files: [{ name: "c.jpg", type: "image/jpeg", size: 1 }] });
+  await submit(env, "staff-broadcast");
+  assert.deepEqual(posts().map(([, url]) => url), ["/api/mini/staff/broadcasts/photo"]);
 });
 
 /** The rows of the shortcuts' window as they stand: [key, is on]. */

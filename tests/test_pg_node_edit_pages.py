@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import httpx
+
 from app.services.pasarguard import PasarGuardError
 from app.services.pg_node_form import node_edit_payload
 from tests.pg_platform_account import OWNER_ROLE, PlatformAccountCase
@@ -122,6 +124,69 @@ class NodeEditTests(PlatformAccountCase):
         bare = {"id": 1, "name": "DE", "address": "192.0.2.1", "core_config_id": None}
         self.assertEqual(node_edit_payload(bare, {"name": "NL", "address": "192.0.2.1", "core_config_id": ""}),
                          {"name": "NL"})
+
+
+FINGERPRINT = "ab" * 32
+
+
+class VersionedPanel(OwnerNodePanel):
+    version: Any = "6.0.0"
+
+    async def get_system_stats(self, **_kwargs: Any) -> dict[str, Any]:
+        if isinstance(self.version, Exception):
+            raise self.version
+        return {"version": self.version}
+
+    async def create_node(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.__dict__.setdefault("created", []).append(payload)
+        return {}
+
+    def created_bodies(self) -> list[dict[str, Any]]:
+        return self.__dict__.get("created", [])
+
+
+class NodeCertificateTests(PlatformAccountCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.use_platform_account(VersionedPanel(), {"id": 1, "username": "root", "role": OWNER_ROLE})
+
+    async def create(self, **typed: str) -> str:
+        return await self.post("/pg/nodes", {**FORM, "api_key": SECRET_KEY, **typed})
+
+    async def test_pasarguard_6_takes_a_node_without_certificate(self) -> None:
+        self.assertIn("ok", await self.create())
+        (sent,) = self.panel.created_bodies()
+        self.assertNotIn("server_ca", sent)
+        self.assertNotIn("certificate_sha256", sent)
+
+    async def test_an_older_or_unknown_version_still_needs_the_certificate(self) -> None:
+        for version in ("5.6.0", None, 6, "dev", PasarGuardError("no", status_code=403), httpx.ReadTimeout("slow")):
+            with self.subTest(version=version):
+                self.panel.version = version
+                self.assertIn("err", await self.create())
+                self.assertNotIn("certificate_sha256", (await self.get_page("/pg/nodes/new")).text)
+        self.assertEqual(self.panel.created_bodies(), [])
+
+    async def test_a_fingerprint_the_panel_would_ignore_is_refused_instead_of_dropped(self) -> None:
+        for version in ("5.6.0", httpx.ReadTimeout("slow")):
+            self.panel.version = version
+            self.assertIn("err", await self.create(certificate_sha256=FINGERPRINT))
+            self.assertIn("err", await self.create(server_ca="pem", certificate_sha256=FINGERPRINT))
+        self.assertEqual(self.panel.created_bodies(), [])
+        self.assertIn("ok", await self.create(server_ca="pem"))
+
+    async def test_the_fingerprint_is_checked_and_normalized(self) -> None:
+        for bad in ("ab", "zz" * 32, f"{FINGERPRINT}:"):
+            self.assertIn("err", await self.create(certificate_sha256=bad))
+        self.assertEqual(self.panel.created_bodies(), [])
+        self.assertIn("ok", await self.create(certificate_sha256=":".join(["AB"] * 32)))
+        self.assertEqual(self.panel.created_bodies()[0]["certificate_sha256"], FINGERPRINT)
+
+    def test_an_edit_writes_and_clears_only_a_changed_fingerprint(self) -> None:
+        stored = {**NODE, "certificate_sha256": FINGERPRINT}
+        self.assertEqual(node_edit_payload(stored, {**FORM, "certificate_sha256": FINGERPRINT}), {})
+        self.assertEqual(node_edit_payload(stored, {**FORM, "certificate_sha256": ""}), {"certificate_sha256": None})
+        self.assertEqual(node_edit_payload({**NODE, "certificate_sha256": None}, {**FORM, "certificate_sha256": ""}), {})
 
 
 class NodeRoleTests(PgRoleCase):

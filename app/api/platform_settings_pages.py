@@ -60,7 +60,9 @@ from app.services.service_actions_page import (
     normalize_service_action_values,
     service_actions_context,
 )
+from app.services.rich_text import merge_rich_settings_on_save
 from app.services.setting_defaults import RESET_QUESTIONS
+from app.services.setting_text_check import check_changed_texts
 from app.services.settings_hub import (
     SYSTEM_LIST_TAB,
 )
@@ -1026,10 +1028,12 @@ def register_platform_settings_pages(app: FastAPI, *, render, get_db, require_ad
             except ValueError as exc:
                 return RedirectResponse(f"/settings?tab={safe_tab}&err=" + quote(str(exc)), status_code=303)
         if payload:
-            from app.services.rich_text import merge_rich_settings_on_save
-
             # Unchanged text keeps the premium emoji it was saved with in the bot.
             existing = await get_all_settings(session)
+            try:
+                check_changed_texts(existing, payload)
+            except ValueError as exc:
+                return RedirectResponse(f"/settings?tab={safe_tab}&err=" + quote(str(exc)), status_code=303)
             payload = merge_rich_settings_on_save(existing, payload)
         if payload:
             await set_settings_bulk(session, payload)

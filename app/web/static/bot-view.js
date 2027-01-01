@@ -3,13 +3,6 @@
 (function (root) {
   "use strict";
 
-  /** ``text`` with its {variables} filled; one that is not known stays as it was typed. */
-  function fill(text, vars) {
-    return String(text || "").replace(/\{(\w+)\}/g, function (whole, name) {
-      return Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole;
-    });
-  }
-
   function inRowsOf(keys, width) {
     var rows = [];
     for (var i = 0; i < keys.length; i += width) rows.push(keys.slice(i, i + width));
@@ -36,7 +29,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { fill: fill, rowsOf: rowsOf };
+    module.exports = { rowsOf: rowsOf };
     return;
   }
 
@@ -62,9 +55,9 @@
 
   function drawText() {
     var vars = Object.assign({}, view.vars, { shop_title: valueOf("shop_title", view.vars.shop_title) });
-    var text = fill(root.MessageButtons.plainText(valueOf("welcome_text", view.welcome)), vars).trim();
-    words.textContent = text || "پیام خوش‌آمد خالی است.";
-    words.classList.toggle("is-empty", !text);
+    var filled = root.MessageHtml.draw(words, valueOf("welcome_text", view.welcome), vars);
+    if (!filled) words.textContent = "پیام خوش‌آمد خالی است.";
+    words.classList.toggle("is-empty", !filled);
   }
 
   function keyEl(button) {

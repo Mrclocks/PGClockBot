@@ -165,4 +165,4 @@ async def customer_retry(
     await callback.answer(RETRY_SENT)
     await notify_if_due(callback.bot, session, db_user, gate, shop_key=shop_key)
     if callback.message:
-        await show_gate(callback.message, gate, ui, config)
+        await show_gate(callback.message, gate, ui, config, reader=db_user)

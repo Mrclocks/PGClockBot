@@ -1,0 +1,52 @@
+{# Writing a message text (DESIGN_SYSTEM.md §6-10). A textarea with data-msg-editor gets the writing bar and the buttons
+   under it from message-editor.js, which copies them from here; the two windows are shared by every text of the page. #}
+{% from "_ds.html" import ds_modal, ds_sec, ico %}
+{% from "_icons.html" import icon as icon_svg %}
+
+{% macro writing_tools() -%}
+<template data-msg-bar-template>
+  <div class="msg-bar" role="toolbar" aria-label="قالب‌بندی متن">
+    {% for kind, name, label in [('bold', 'bold', 'درشت'), ('link', 'link', 'لینک روی کلمه'), ('code', 'code', 'متن قابل کپی با لمس'), ('quote', 'quote', 'نقل‌قول'), ('spoiler', 'eye-off', 'متن پنهان')] -%}
+    <button type="button" class="msg-bar-btn" data-msg-tag="{{ kind }}" aria-label="{{ label }}" title="{{ label }}">{{ icon_svg(name, 'ico') }}</button>
+    {%- endfor %}
+  </div>
+  <div class="msg-tools">
+    <button type="button" class="btn btn-ghost btn-sm" data-msg-open="preview">{{ icon_svg('eye', 'btn-ico') }}پیش‌نمایش</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-msg-open="texts">{{ icon_svg('template', 'btn-ico') }}متن‌های آماده</button>
+  </div>
+</template>
+
+{% call ds_modal('modal-msg-look', 'eye', 'پیش‌نمایش پیام') %}
+<div class="ds-body form-stack">
+  {% call ds_sec('در تلگرام', extra_class='ds-sec-first', flush=true) %}
+  <div role="img" aria-label="پیش‌نمایش پیام در تلگرام" data-msg-look></div>
+  {% endcall %}
+  <p class="muted msg-look-note">متغیرها با مقدار نمونه پر شده‌اند.</p>
+  <button type="button" class="btn" data-msg-look-send>{{ icon_svg('send', 'btn-ico') }}ارسال آزمایشی</button>
+  <p class="bc-test-status" data-msg-look-status role="status" aria-live="polite"></p>
+</div>
+{% endcall %}
+
+{% call ds_modal('modal-msg-texts', 'template', 'متن‌های آماده') %}
+<div class="ds-body form-stack">
+  {% call ds_sec('گذاشتن در پیام', extra_class='ds-sec-first', flush=true) %}
+  <ul class="msg-preset-list" data-msg-texts></ul>
+  <p class="muted msg-preset-empty" data-msg-texts-state role="status" aria-live="polite"></p>
+  {% endcall %}
+  {% call ds_sec('ذخیرهٔ متن فعلی') %}
+  <label class="form-field">نام
+    <input type="text" maxlength="40" dir="auto" data-msg-texts-name />
+    <small class="muted">نام تکراری، متن قبلی را عوض می‌کند.</small>
+  </label>
+  <button type="button" class="btn" data-msg-texts-save>{{ icon_svg('check', 'btn-ico') }}ذخیره</button>
+  <p class="bc-test-status" data-msg-texts-status role="status" aria-live="polite"></p>
+  {% endcall %}
+  <template data-msg-texts-row>
+    <li class="msg-preset-row">
+      <button type="button" class="msg-preset-copy msg-text-pick" data-msg-text-pick><strong dir="auto"></strong><small dir="auto"></small></button>
+      <button type="button" class="ds-del" data-msg-text-delete>{{ ico('trash') }}</button>
+    </li>
+  </template>
+</div>
+{% endcall %}
+{%- endmacro %}

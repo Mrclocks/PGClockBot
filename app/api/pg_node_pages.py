@@ -16,7 +16,7 @@ from app.services.pg_access import (
     staff_pg_action,
 )
 from app.services.pg_inbound_list import load_inbounds
-from app.services.pg_node_form import node_create_payload
+from app.services.pg_object_edit import create_node
 from app.services.redact import user_safe_error
 
 logger = logging.getLogger(__name__)
@@ -215,12 +215,10 @@ def register_pg_node_pages(app: FastAPI, *, render, require_pg_perm, get_db) -> 
             return RedirectResponse(f"/pg/nodes?err={_q('اجازه ساخت نود ندارید')}", status_code=303)
         form = await request.form()
         try:
-            payload = node_create_payload(form)
+            pg, _ = await _staff_pg(session, staff)
+            await create_node(pg, staff, form)
         except ValueError as exc:
             return RedirectResponse(f"/pg/nodes?err={_q(str(exc))}", status_code=303)
-        try:
-            pg, _ = await _staff_pg(session, staff)
-            await pg.create_node(payload)
         except Exception as e:
             msg = e.user_message(fallback=str(e)) if isinstance(e, PasarGuardError) else str(e)
             return RedirectResponse(

@@ -57,7 +57,7 @@
   function confirmText(label, count) {
     const who = label ? "«" + label + "»" : "گروه انتخاب‌شده";
     const size = count == null ? "" : " (" + faInt(count) + " نفر)";
-    return "پیام برای " + who + size + " در صف ارسال قرار بگیرد؟ پیامِ فرستاده‌شده پس گرفته نمی‌شود.";
+    return "پیام برای " + who + size + " در صف ارسال قرار بگیرد؟ تا ۴۸ ساعت می‌توانید آن را ویرایش یا پاک کنید.";
   }
 
   /** Hint under the day field for a segment whose default window is ``days``. */

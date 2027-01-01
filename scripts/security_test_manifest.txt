@@ -386,6 +386,12 @@ tests/test_broadcast_failures.py
 tests/test_broadcast_retry.py
 tests/test_broadcast_schedule.py
 tests/test_broadcast_test_send.py
+# Tags in shop messages: hidden links only with the link permission, broken tags refused, old rows sent as typed.
+tests/test_group_message_tags.py
+tests/test_personal_texts.py
+tests/test_message_text_pages.py
+tests/test_broadcast_changes.py
+tests/test_staff_dm_photo.py
 # Buttons under staff messages: link permission per shop, presets per shop, renewal of own services only.
 tests/test_message_buttons.py
 tests/test_message_button_colors.py
@@ -1073,6 +1079,8 @@ tests/test_trust_bot.py
 
 # Editing a PasarGuard admin or moving a user stays within the panel account's own role and off every shop
 tests/test_pg_admin_edit_pages.py
+# Deleting an admin with its users: platform only, never a shop or a customer's service, once after a lost answer
+tests/test_pg_admin_handover.py
 # Editing a PasarGuard node follows the role's own node permissions; its API key is never sent to a browser
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says

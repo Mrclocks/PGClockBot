@@ -29,6 +29,9 @@ from app.services.user_errors import domain_error_text
 from app.services import bot_feedback_texts as feedback
 from app.services.formatting import format_message, format_toman, info_block, kv_line
 from app.services.campaigns import clean_campaign_text
+from app.services.message_buttons import shop_may_link
+from app.services.message_html import fit_html, message_html
+from app.services.personal_texts import sample_body
 from app.services.shop_scope import ShopScopeError, is_platform_admin, resolve_shop_scope_id
 from app.services.table_bulk import MAX_BULK
 from app.services.trial_user_actions import message_trial_users
@@ -196,7 +199,7 @@ async def receive_message_text(
         await message.answer(feedback.NO_ACCESS_REPLY)
         return
     try:
-        text = clean_campaign_text(message.text)
+        text = clean_campaign_text(message_html(message, strict=True), allow_links=await shop_may_link(session, scope[1]))
     except ValueError as exc:
         await message.answer(domain_error_text(exc))
         return
@@ -208,7 +211,7 @@ async def receive_message_text(
         return
     await state.update_data(tru_ids=ids, tru_text=text, tru_token=secrets.token_hex(16))
     await state.set_state(None)
-    preview = html.escape(text[:TEXT_PREVIEW])
+    preview = fit_html(sample_body(text), TEXT_PREVIEW)
     markup = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="✅ تأیید و ارسال", callback_data="tru:ok")],
         [InlineKeyboardButton(text="✖️ انصراف", callback_data=f"tru:l:{data.get('tru_filter') or 'all'}:0")],

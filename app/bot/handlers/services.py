@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import html
 from functools import partial
 
@@ -72,9 +73,11 @@ from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
 from app.services.renewal_suggestion import renewal_suggestion
 from app.services.service_renewals import RenewalChoices, load_renewal_choices
+from app.services.telegram_proxy import service_telegram_proxies
 from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, service_has_wireguard
 from app.services.wireguard_send import send_wireguard_files
 from app.services import bot_feedback_texts as feedback
+from app.services.personal_texts import general_text
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
 import logging
 
@@ -109,12 +112,13 @@ def more_callback(service_id: int) -> str:
 
 
 async def _more_options(
-    session: AsyncSession, svc: UserService, ui: dict, *, wireguard: bool
+    session: AsyncSession, svc: UserService, ui: dict, *, wireguard: bool, telegram_proxy: bool
 ) -> ServiceCardOptions:
     """Which optional actions this service's «⚙️ بیشتر» shows, each as its own service decides."""
     policy = await desk_policy(session, ui, current_shop_reseller_id())
     return ServiceCardOptions(
         wireguard=wireguard,
+        telegram_proxy=telegram_proxy,
         emergency=await emergency_shows_button(session, svc, policy),
         link_reset=await link_reset_button(session, svc, ui),
         freeze=await freeze_button(session, svc, ui),
@@ -490,12 +494,7 @@ async def svc_list(
     allow_import = import_in_services(ui)
     if not services and not reseller_label:
         if callback.message:
-            from app.services.rich_text import outbound_setting_text
-
-            text, send_kw = outbound_setting_text(
-                ui.get("empty_services_text")
-                or feedback.NO_SERVICES_YET
-            )
+            text, send_kw = general_text(ui, ui.get("empty_services_text") or feedback.NO_SERVICES_YET, db_user)
             await safe_edit_text(
                 callback.message,
                 f"{text}\n\n{EMPTY_LIST_HINT}" if allow_import else text,
@@ -694,7 +693,7 @@ async def svc_guide(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     """Open per-platform guides when the catalog has entries; else plain guide_text."""
     from app.bot.handlers.guides import show_guides_list
     from app.services.connection_guides import get_connection_guides, guides_for_audience
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
+    from app.services.rich_text import rich_plain_text
 
     try:
         svc_id = int((callback.data or "").split(":")[-1])
@@ -715,7 +714,7 @@ async def svc_guide(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         raw = (
             feedback.GUIDE_TEXT_NOT_SET
         )
-    text, send_kw = outbound_setting_text(raw, title="📘 آموزش اتصال")
+    text, send_kw = general_text(ui, raw, db_user, title="📘 آموزش اتصال")
     back = InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -1297,8 +1296,11 @@ async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         return
     await callback.answer()
     ui = await get_all_settings(session)
-    has_wireguard = await service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username)
-    options = await _more_options(session, svc, ui, wireguard=has_wireguard)
+    has_wireguard, proxies = await asyncio.gather(
+        service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username),
+        service_telegram_proxies(svc.subscription_url),
+    )
+    options = await _more_options(session, svc, ui, wireguard=has_wireguard, telegram_proxy=bool(proxies))
     label = html.escape(service_label(svc) or f"#{svc_id}")
     if callback.message:
         await safe_edit_text(

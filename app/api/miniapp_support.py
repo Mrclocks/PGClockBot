@@ -76,7 +76,7 @@ def register_miniapp_support(app: FastAPI, *, get_db) -> None:
             {"id": entry.item_id, "question": entry.question, "answer": entry.answer}
             for entry in await customer_faq(session, reseller_id=mini_scope(request).shop_id)
         ]
-        return _no_store({**support_overview(ui, ticket_rules(ui), categories), "tickets": tickets, "faq": faq})
+        return _no_store({**support_overview(ui, ticket_rules(ui), categories, reader=user), "tickets": tickets, "faq": faq})
 
     @app.get("/api/mini/support/tickets/{ticket_id}")
     async def mini_support_ticket(ticket_id: int, request: Request, session: AsyncSession = Depends(get_db)):

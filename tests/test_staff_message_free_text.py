@@ -123,7 +123,7 @@ async def _send_dm_as_owner(target: BotUser, card: str, *, can_manage_reps: bool
     session.get = AsyncMock(return_value=target)
     session.commit = AsyncMock()
     message = MagicMock(spec=Message)
-    message.text = "تست"
+    message.text, message.entities = "تست", None
     message.answer = AsyncMock()
     send_dm = AsyncMock()
     edit = AsyncMock()

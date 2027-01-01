@@ -64,6 +64,32 @@ class AdminLifecycleTests(BotPgCase):
         self.assertEqual(self.panel.writes, [("delete_admin", "ali")])
         self.assertEqual(await self.logged(), [("pg_admin_delete", "ali: left the team")])
 
+    async def test_an_admins_users_go_to_the_chosen_admin_with_its_deletion(self) -> None:
+        await self.as_owner()
+        self.panel.version = "6.0.0"
+        await self.press("pgx:a:2")
+        self.assertIn("pgx:ah:2", self.data)
+        await self.press("pgx:ah:2")
+        self.assertEqual([data for data in self.data if data.startswith("pgx:ht:")], ["pgx:ht:2:1"])
+        await self.press("pgx:ht:2:1")
+        for named in ("«ali»", "«root»", "برگشت ندارد"):
+            self.assertIn(named, self.text)
+        self.assertEqual(self.panel.writes, [])
+        await self.chat.type("left the team")
+        await self.tap("✅")
+        self.assertEqual(self.panel.writes, [("delete_and_move", "ali", 1)])
+        self.assertEqual(await self.logged(), [("pg_admin_delete", "ali ← 1 کاربر به root: left the team")])
+
+    async def test_an_older_panel_or_an_unlisted_target_deletes_nothing(self) -> None:
+        await self.as_owner()
+        await self.press("pgx:ah:2")
+        self.assertIn("۶", self.alerts[-1])
+        self.panel.version = "6.0.0"
+        for data in ("pgx:ht:2:2", "pgx:ht:2:99", "pgx:ht:1:2"):
+            await self.press(data)
+            self.assertEqual(len(self.alerts), 1, data)
+        self.assertEqual(self.panel.writes, [])
+
     async def test_the_connected_account_and_a_shops_admin_are_never_deleted(self) -> None:
         await self.as_owner()
         await self.press("pgx:ad:1")

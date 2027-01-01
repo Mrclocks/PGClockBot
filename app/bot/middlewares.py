@@ -863,14 +863,10 @@ class TermsEntryMiddleware(BaseMiddleware):
             return await handler(event, data)
 
         msg = _reply_message(event)
-        kwargs = {}
-        if prompt.entities:
-            kwargs["entities"] = prompt.entities
-            kwargs["parse_mode"] = None
         markup = kb.terms_inline_keyboard(prompt, ui)
         if msg:
             try:
-                await msg.answer(prompt.text, reply_markup=markup, **kwargs)
+                await msg.answer(prompt.text, reply_markup=markup)
             except Exception:
                 logger.debug("__call__: ignored failure", exc_info=True)
         cq = event.callback_query if isinstance(event, Update) else (

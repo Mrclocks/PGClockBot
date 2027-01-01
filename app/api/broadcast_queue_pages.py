@@ -33,5 +33,5 @@ def register_broadcast_queue_pages(app: FastAPI, *, require_admin: Callable, get
     async def broadcast_cancel(log_id: int, staff: dict = Depends(require_admin), session=Depends(get_db)):
         # Platform history only — shop rows are cancelled on /shop-broadcast.
         if await cancel_broadcast(session, log_id, shop_id=None):
-            return redirect(PLATFORM_PAGE, ok="ارسال متوقف شد؛ پیام‌های فرستاده‌شده برنمی‌گردند")
+            return redirect(PLATFORM_PAGE, ok="ارسال متوقف شد. پیام‌های فرستاده‌شده را از صفحهٔ همان پیام پاک کنید")
         return redirect(PLATFORM_PAGE, err="این ارسال دیگر فعال نیست")
