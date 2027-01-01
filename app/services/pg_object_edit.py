@@ -103,6 +103,7 @@ async def create_host(session: AsyncSession, client: Any, staff: dict, form: Map
 async def edit_host(session: AsyncSession, client: Any, staff: dict, host_id: int, form: Mapping[str, Any]) -> None:
     host = await load_host(client, staff, host_id)
     await assert_can_mutate_owned_users(staff, session=session)
+    pg_host_form.assert_may_drop_invalid(form, host)
     changes = pg_host_form.host_changes(form, host)
     await _check_inbound(client, changes["inbound_tag"])
     await client.modify_host(host_id, pg_host_form.host_edit_payload(host, changes))

@@ -33,6 +33,19 @@ PRIORITY_MSG = "اولویت نامعتبر است"
 HEARTBEAT_MSG = "فاصلهٔ ضربان وب‌سوکت نامعتبر است"
 CHOICE_MSG = "یکی از گزینه‌های انتخاب‌شده نامعتبر است"
 LENGTH_MSG = "یکی از متن‌ها بیش از حد بلند است"
+DROP_INVALID_LABEL = "پاک شدن تنظیم‌های نامعتبر"
+
+# PasarGuard 6 names here the stored settings it no longer accepts. It answers them as empty, so writing the host
+# back erases them.
+INVALID_SETTINGS = "invalid_settings"
+# Ticked by the operator to save such a host anyway.
+DROP_INVALID_MARKER = "drop_invalid_settings"
+INVALID_SETTING_LABELS = {
+    "final_mask_settings": "FinalMask", "mux_settings": "Mux", "transport_settings": "ترابری",
+    "fragment_settings": "Fragment", "wireguard_overrides": "WireGuard", "http_headers": "هدرهای HTTP",
+    "remark": "عنوان", "address": "آدرس", "port": "پورت", "sni": "SNI", "host": "Host", "path": "Path",
+    "alpn": "ALPN", "security": "رمزنگاری", "fingerprint": "اثر انگشت TLS", "status": "نمایش برای کاربران",
+}
 
 # PasarGuard answers with these names but reads the other ones.
 _XRAY_MUX_WRITE_NAMES = {"xudpConcurrency": "xudp_concurrency", "xudpProxyUDP443": "xudp_proxy_udp_443"}
@@ -45,9 +58,27 @@ def _writable_mux(mux: Any) -> Any:
     return {**mux, "xray": {_XRAY_MUX_WRITE_NAMES.get(key, key): value for key, value in xray.items()}}
 
 
+def invalid_setting_names(host: Mapping[str, Any]) -> tuple[str, ...]:
+    """What the form calls the settings PasarGuard refused to read; empty before PasarGuard 6."""
+    names = host.get(INVALID_SETTINGS)
+    return tuple(INVALID_SETTING_LABELS.get(str(name), str(name)) for name in names) if isinstance(names, list) else ()
+
+
+def invalid_settings_text(names: Iterable[str]) -> str:
+    return (f"پاسارگارد این تنظیم‌های ذخیره‌شدهٔ هاست را نمی‌پذیرد و خالی نشان می‌دهد: {'، '.join(names)}. "
+            "با ذخیره، مقدار قبلی آن‌ها برای همیشه پاک می‌شود.")
+
+
+def assert_may_drop_invalid(form: Mapping[str, Any], host: Mapping[str, Any]) -> None:
+    """Refuse to erase settings nobody agreed to lose; the host is read again on save, so the check is current."""
+    names = invalid_setting_names(host)
+    if names and not form.get(DROP_INVALID_MARKER):
+        raise ValueError(f"{invalid_settings_text(names)} اگر می‌پذیرید، «{DROP_INVALID_LABEL}» را روشن کنید.")
+
+
 def host_edit_payload(current: Mapping[str, Any], changes: Mapping[str, Any]) -> dict[str, Any]:
     """The full host to send back: ``current`` with ``changes`` on top."""
-    payload = {key: value for key, value in current.items() if key != "id"}
+    payload = {key: value for key, value in current.items() if key not in ("id", INVALID_SETTINGS)}
     if "mux_settings" in payload:
         payload["mux_settings"] = _writable_mux(payload["mux_settings"])
     payload.update(changes)
@@ -75,6 +106,7 @@ class HostValues:
     grpc_multi_mode: bool = False
     websocket_heartbeat: str = ""
     tcp_header: str = "none"
+    invalid_settings: tuple[str, ...] = ()
 
 
 SWITCHES = ("allowinsecure", "use_sni_as_host", "random_user_agent")
@@ -120,6 +152,7 @@ def host_values(host: Mapping[str, Any]) -> HostValues:
         grpc_multi_mode=bool(_transport(host, "grpc_settings").get("multi_mode")),
         websocket_heartbeat=_number(_transport(host, "websocket_settings").get("heartbeatPeriod")),
         tcp_header=str(_transport(host, "tcp_settings").get("header") or "none"),
+        invalid_settings=invalid_setting_names(host),
     )
 
 
