@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from collections.abc import Mapping
 from typing import Any
 
@@ -27,8 +28,8 @@ from app.services.pg_admin_edit import (
 )
 from app.services.pg_access import staff_may_change_pg_admins
 from app.services.pg_admin_handover import (
-    BAD_TARGET,
     Handover,
+    HandoverTarget,
     delete_admin_moving_users,
     handover_reason,
     load_handover,
@@ -173,10 +174,17 @@ async def handover_screen(ctx: PgContext, admin_id: int) -> Screen:
     return Screen(titled(f"🔁 حذف {handover.username} و انتقال کاربران", lines), rows, admin_card(admin_id))
 
 
-async def _may_hand_over(ctx: PgContext, admin_id: int, target_id: int) -> None:
+async def _may_hand_over(ctx: PgContext, admin_id: int, target_id: int) -> tuple[Handover, HandoverTarget]:
     _actor, handover = await _handover(ctx, admin_id)
-    if all(target.admin_id != target_id for target in handover.targets):
-        raise ValueError(BAD_TARGET)
+    return handover, handover.target(target_id)
+
+
+def _handover_label(checked: tuple[Handover, HandoverTarget]) -> str:
+    handover, target = checked
+    return (
+        f"ادمین «{html.escape(handover.username)}» حذف می‌شود و {to_fa_digits(handover.user_count)} کاربرش به "
+        f"«{html.escape(target.username)}» می‌رسد؛ برگشت ندارد. علت"
+    )
 
 
 async def _hand_over(ctx: PgContext, admin_id: int, target_id: int, reason: str) -> str:
@@ -287,7 +295,7 @@ async def admin_handover_open(callback: CallbackQuery, ctx: PgContext) -> None:
 @router.callback_query(F.data.startswith(f"{ROOT}:ht:"))
 async def admin_handover(callback: CallbackQuery, ctx: PgContext) -> None:
     await act_with_reason(
-        callback, ctx, 2, label="علت حذف ادمین و انتقال کاربرانش", back=lambda _admin_id, _target_id: PG_ADMINS_CALLBACK,
+        callback, ctx, 2, label=_handover_label, back=lambda _admin_id, _target_id: PG_ADMINS_CALLBACK,
         check=_may_hand_over, act=_hand_over,
     )
 

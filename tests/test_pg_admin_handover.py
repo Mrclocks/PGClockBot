@@ -31,6 +31,9 @@ class HandoverPanel(AdminPanel):
         self.admins |= {
             "big": admin("big", SUPPORT_ROLE, id=60, data_limit=10 * GB, used_traffic=GB),
             "small": admin("small", SUPPORT_ROLE, id=61, data_limit=4 * GB, used_traffic=GB),
+            "crowded": admin("crowded", {**SUPPORT_ROLE, "limits": {"max_users": 50}}, id=63, total_users=49),
+            "raised": admin("raised", {**SUPPORT_ROLE, "limits": {"max_users": 50}}, id=64, total_users=49,
+                            permission_overrides={"max_users": 51}),
             "off": admin("off", SUPPORT_ROLE, id=62, status="disabled"),
         }
 
@@ -72,9 +75,9 @@ class HandoverTests(PlatformAccountCase):
     async def test_the_window_shows_the_count_and_only_admins_with_room(self) -> None:
         page = (await self.get_page(PATH)).text
         self.assertIn("۲", page)
-        offered = {number for number in (1, 2, 51, 52, 53, 60, 61, 62) if f'<option value="{number}"' in page}
-        self.assertEqual(offered & {51, 61, 62}, set())
-        self.assertIn(60, offered)
+        offered = {number for number in (1, 2, 51, 52, 53, 60, 61, 62, 63, 64) if f'<option value="{number}"' in page}
+        self.assertEqual(offered & {51, 61, 62, 63}, set())
+        self.assertLessEqual({60, 64}, offered)
 
     async def test_the_admin_is_deleted_once_with_its_users_moved_and_logged(self) -> None:
         self.assertIn("ok", await self.save())
@@ -103,7 +106,7 @@ class HandoverTests(PlatformAccountCase):
         self.assertIn("helper", self.panel.admins)
 
     async def test_bad_targets_and_a_missing_reason_are_refused(self) -> None:
-        for target in ("", "x", "51", "61", "62", "999", "٦٠"):
+        for target in ("", "x", "51", "61", "62", "63", "999", "٦٠"):
             with self.subTest(target=target):
                 await self.refused(target)
         await self.refused(reason="")

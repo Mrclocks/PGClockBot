@@ -72,6 +72,8 @@ class AdminLifecycleTests(BotPgCase):
         await self.press("pgx:ah:2")
         self.assertEqual([data for data in self.data if data.startswith("pgx:ht:")], ["pgx:ht:2:1"])
         await self.press("pgx:ht:2:1")
+        for named in ("«ali»", "«root»", "برگشت ندارد"):
+            self.assertIn(named, self.text)
         self.assertEqual(self.panel.writes, [])
         await self.chat.type("left the team")
         await self.tap("✅")

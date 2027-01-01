@@ -25,6 +25,7 @@ from app.services.pasarguard import PasarGuardError, is_panel_outage
 from app.services.pg_admin_edit import NOT_ALLOWED, AdminEditRefused, EditableAdmin, load_editable_admin
 from app.services.pg_admin_lifecycle import assert_may, forget_deleted_admin
 from app.services.pg_admin_visibility import admins_visible_to_client
+from app.services.pg_quota import merge_role_limits
 from app.services.pg_role_ceiling import SCOPE_ALL, permission_level
 from app.services.pg_user_owner import may_change_owner, shop_admin_names
 from app.services.pg_version import panel_is_at_least
@@ -37,26 +38,36 @@ LINK_CHECK_BATCH = 500
 NEEDS_NEW_PANEL = "انتقال کاربران هنگام حذف ادمین به پاسارگارد نسخهٔ ۶ یا تازه‌تر نیاز دارد."
 NO_USERS = "این ادمین کاربری ندارد؛ از «حذف ادمین» استفاده کنید."
 NO_TARGET = "ادمین فعالی که برای این کاربران جا داشته باشد نیست. نماینده‌ها مقصد انتقال نیستند."
-BAD_TARGET = "ادمین مقصد دیگر در فهرست مجاز نیست یا سقف حجمش جا ندارد؛ فهرست را تازه کنید."
+BAD_TARGET = "ادمین مقصد دیگر در فهرست مجاز نیست یا سقفش جا ندارد؛ فهرست را تازه کنید."
 
 
 @dataclass(frozen=True, slots=True)
 class HandoverTarget:
-    """An admin that may receive the users; ``limit`` is 0 when its traffic is not capped."""
+    """An admin that may receive the users.
+
+    ``limit`` is 0 when its traffic is not capped, and ``user_limit`` is ``None`` when its number of users is not.
+    """
 
     admin_id: int
     username: str
     used: int
     limit: int
+    user_count: int
+    user_limit: int | None
 
-    def has_room_for(self, traffic: int) -> bool:
-        return not self.limit or self.used + traffic < self.limit
+    def has_room_for(self, users: int, traffic: int) -> bool:
+        # The panel moves users past a role's cap without a word, and the admin could then make no user.
+        fits_users = self.user_limit is None or self.user_count + users <= self.user_limit
+        return fits_users and (not self.limit or self.used + traffic < self.limit)
 
     @property
     def room_text(self) -> str:
-        if not self.limit:
-            return "بدون سقف"
-        return to_fa_digits(f"{format_bytes(self.limit - self.used)} جای خالی از {format_bytes(self.limit)}")
+        parts = []
+        if self.limit:
+            parts.append(f"{format_bytes(self.limit - self.used)} جای خالی از {format_bytes(self.limit)}")
+        if self.user_limit is not None:
+            parts.append(f"جا برای {self.user_limit - self.user_count} کاربر")
+        return to_fa_digits(" · ".join(parts)) or "بدون سقف"
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +82,13 @@ class Handover:
     @property
     def traffic_text(self) -> str:
         return to_fa_digits(format_bytes(self.traffic))
+
+    def target(self, admin_id: int) -> HandoverTarget:
+        """The chosen admin; ``ValueError`` with a safe message when it is not one of the offered ones."""
+        found = next((target for target in self.targets if target.admin_id == admin_id), None)
+        if found is None:
+            raise AdminEditRefused(BAD_TARGET)
+        return found
 
 
 def _norm(value: Any) -> str:
@@ -102,15 +120,26 @@ async def _customer_service_count(session: AsyncSession, users: Sequence[Mapping
     return found
 
 
+def _user_limit(admin: Mapping[str, Any]) -> int | None:
+    role = admin.get("role")
+    if isinstance(role, Mapping) and role.get("is_owner"):
+        return None
+    limit = merge_role_limits(dict(admin), None).get("max_users")
+    return None if limit is None else int(limit)
+
+
 def _target(admin: Mapping[str, Any]) -> HandoverTarget:
     return HandoverTarget(
         admin_id=int(admin["id"]), username=str(admin["username"]),
         used=int(admin.get("used_traffic") or 0), limit=int(admin.get("data_limit") or 0),
+        user_count=int(admin.get("total_users") or 0), user_limit=_user_limit(admin),
     )
 
 
-async def _targets(session: AsyncSession, client: Any, leaving: str, traffic: int) -> tuple[HandoverTarget, ...]:
-    """Active admins with room for the traffic, without the leaving one and without shops."""
+async def _targets(
+    session: AsyncSession, client: Any, leaving: str, *, users: int, traffic: int
+) -> tuple[HandoverTarget, ...]:
+    """Active admins with room for the users and their traffic, without the leaving one and without shops."""
     listed = [
         admin for admin in await admins_visible_to_client(session, client, await client.get_admins())
         if admin.get("id") and admin.get("username") and _norm(admin.get("status") or "active") == "active"
@@ -118,7 +147,7 @@ async def _targets(session: AsyncSession, client: Any, leaving: str, traffic: in
     ]
     shops = await shop_admin_names(session, {_norm(admin["username"]) for admin in listed})
     found = (_target(admin) for admin in listed if _norm(admin["username"]) not in shops)
-    return tuple(sorted((target for target in found if target.has_room_for(traffic)), key=lambda t: t.username.lower()))
+    return tuple(sorted((target for target in found if target.has_room_for(users, traffic)), key=lambda t: t.username.lower()))
 
 
 async def load_handover(session: AsyncSession, client: Any, staff: dict[str, Any], username: str) -> Handover:
@@ -136,7 +165,7 @@ async def load_handover(session: AsyncSession, client: Any, staff: dict[str, Any
             f"{to_fa_digits(linked)} کاربر این ادمین سرویس مشتری ربات است و مالکش از اینجا عوض نمی‌شود؛ چیزی تغییر نکرد."
         )
     traffic = sum(int(user.get("used_traffic") or 0) for user in users)
-    targets = await _targets(session, client, admin.username, traffic)
+    targets = await _targets(session, client, admin.username, users=len(users), traffic=traffic)
     if not targets:
         raise AdminEditRefused(NO_TARGET)
     return Handover(username=admin.username, user_count=len(users), traffic=traffic, targets=targets)
@@ -160,9 +189,7 @@ async def delete_admin_moving_users(
     users moved with it. A repeat cannot move them twice, because the admin no longer exists.
     """
     handover = await load_handover(session, client, staff, username)
-    target = next((target for target in handover.targets if target.admin_id == target_id), None)
-    if target is None:
-        raise AdminEditRefused(BAD_TARGET)
+    target = handover.target(target_id)
     # Nothing is pending here; this only gives the connection back while the panel works.
     await session.commit()
     try:

@@ -15,7 +15,7 @@
         <option value="">— انتخاب ادمین —</option>
         {% for target in handover.targets %}<option value="{{ target.admin_id }}">{{ target.username }} · {{ target.room_text }}</option>{% endfor %}
       </select>
-      <small class="muted">نماینده‌ها و ادمین‌هایی که سقف حجمشان جا ندارد در این فهرست نیستند.</small>
+      <small class="muted">نماینده‌ها و ادمین‌هایی که سقف حجم یا کاربرشان جا ندارد در این فهرست نیستند.</small>
     </label>
     <label class="form-field">علت
       <input name="reason" required minlength="3" maxlength="200" autocomplete="off" />
