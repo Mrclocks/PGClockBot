@@ -2,8 +2,8 @@
 {% from "macros.html" import flash_warn_icon, modal_title %}
 {% from "_list_input.html" import list_input %}
 {% from "_state_card.html" import state_card %}
-{% from "_ds.html" import ds_modal_head, ds_switch, ico, run_card %}
-{% from "_dial.html" import job_stages %}
+{% from "_ds.html" import ds_modal_head, ds_switch, ico %}
+{% from "_progress.html" import run_card, job_stages %}
 {% set update_mode = bot_update_mode or env_values.get('BOT_UPDATE_MODE') or 'polling' %}
 {% set wh_url = env_values.get('WEBHOOK_URL','') %}
 {% set wh_path = env_values.get('WEBHOOK_PATH','/telegram/webhook') %}
@@ -258,7 +258,7 @@
       </div>
     </div>
     <div class="ds-body">
-    {{ run_card('bot-restart', 'ذخیرهٔ تنظیمات', meta='تا پایان کار، صفحه را نبندید.') }}
+    {{ run_card('bot-restart', 'ذخیرهٔ تنظیمات', meta='تا پایان کار، صفحه را نبندید.', steps=[(0, 30), (30, 50), (50, 70), (70, 90), (90, 110)], has_list=true) }}
     {{ job_stages('bot-restart-steps', [('save', 'ذخیرهٔ تنظیمات'), ('stop', 'توقف سرویس'), ('start', 'راه‌اندازی دوباره'), ('health', 'بررسی سلامت پنل'), ('bot', 'بررسی اتصال ربات')]) }}
     <div class="flash err" id="bot-restart-progress-err" hidden>
       <div class="flash-copy">
@@ -289,16 +289,13 @@
   const confirmModal = document.getElementById('modal-bot-restart-confirm');
   const progressModal = document.getElementById('modal-bot-restart-progress');
   const confirmBtn = document.getElementById('bot-restart-confirm-btn');
-  const fillEl = progressModal && progressModal.querySelector('[data-bot-restart-fill]');
-  const pctEl = progressModal && progressModal.querySelector('[data-bot-restart-percent]');
-  const stepLabel = progressModal && progressModal.querySelector('[data-bot-restart-label]');
   const restartHero = progressModal && progressModal.querySelector('[data-bot-restart-hero]');
   const stepsRoot = document.getElementById('bot-restart-steps');
   const progressErr = document.getElementById('bot-restart-progress-err');
   const progressErrText = document.getElementById('bot-restart-progress-err-text');
 
   const STEP_ORDER = ['save', 'stop', 'start', 'health', 'bot'];
-  const STEP_PCT = { save: 15, stop: 35, start: 55, health: 80, bot: 100 };
+  const STEP_PCT = { save: 15, stop: 35, start: 55, health: 80, bot: 95 };
   const STEP_LABEL = {
     save: 'ذخیره تنظیمات',
     stop: 'توقف سرویس',
@@ -391,31 +388,24 @@
     }
   }
 
-  function showPercent(pct){
-    if (fillEl) { fillEl.style.setProperty('--p', String(pct)); fillEl.setAttribute('aria-valuenow', String(pct)); }
-    if (pctEl) pctEl.textContent = window.PanelNumbers.faDigits(pct) + '٪';
+  let activeStep = 'save';
+
+  // The bar and the list of stages say the same thing, also where it stopped.
+  function showStep(tone, percent){
+    const at = STEP_ORDER.indexOf(activeStep);
+    window.PanelProgress.showCard(restartHero, { percent, at, tone, label: STEP_LABEL[activeStep] });
+    if (stepsRoot) window.PanelProgress.mark(stepsRoot, at, tone);
   }
 
-  function setStep(activeKey, doneThrough){
-    const idx = STEP_ORDER.indexOf(activeKey);
-    const doneIdx = doneThrough != null ? STEP_ORDER.indexOf(doneThrough) : idx - 1;
-    if (stepsRoot) {
-      stepsRoot.querySelectorAll('[data-step]').forEach((li) => {
-        const key = li.getAttribute('data-step');
-        const i = STEP_ORDER.indexOf(key);
-        li.dataset.state = key === activeKey ? 'now' : (i <= doneIdx ? 'done' : 'next');
-      });
-    }
-    const pct = STEP_PCT[activeKey] || 0;
-    showPercent(pct);
-    if (restartHero) restartHero.dataset.tone = '';
-    if (stepLabel) stepLabel.textContent = STEP_LABEL[activeKey] || '…';
+  function setStep(key){
+    activeStep = key;
+    showStep('', STEP_PCT[key]);
   }
 
   function showProgressErr(msg){
     if (!progressErr) return;
     progressErr.hidden = false;
-    if (restartHero) restartHero.dataset.tone = 'err';
+    showStep('err', STEP_PCT[activeStep]);
     if (progressErrText) progressErrText.textContent = msg || 'خطا';
   }
 
@@ -439,7 +429,7 @@
   }
 
   async function waitForRestart(preBootId){
-    setStep('stop', 'save');
+    setStep('stop');
     let sawDown = false;
     const started = Date.now();
     const maxMs = 90000;
@@ -449,13 +439,13 @@
         const h = await fetch('/health', { cache: 'no-store', credentials: 'same-origin' });
         if (!h.ok) {
           sawDown = true;
-          setStep('stop', 'save');
+          setStep('stop');
           continue;
         }
         if (!sawDown && (Date.now() - started) < 3500) {
           continue;
         }
-        setStep('start', 'stop');
+        setStep('start');
         const d = await fetch('/health/detail', { cache: 'no-store', credentials: 'same-origin' });
         if (!d.ok) {
           sawDown = true;
@@ -465,12 +455,12 @@
         if (preBootId && detail.boot_id && detail.boot_id === preBootId) {
           continue;
         }
-        setStep('health', 'start');
-        setStep('bot', 'health');
+        setStep('health');
+        setStep('bot');
         return { ok: true, detail };
       } catch (e) {
         sawDown = true;
-        setStep('stop', 'save');
+        setStep('stop');
       }
     }
     return { ok: false, error: 'ری‌استارت بیش از حد طول کشید. دستی بررسی کنید: sudo systemctl restart pgclockbot' };
@@ -481,7 +471,7 @@
     openModal(progressModal);
     if (progressErr) progressErr.hidden = true;
     if (saveBtn) saveBtn.disabled = true;
-    setStep('save', null);
+    setStep('save');
     const saved = await postBot({ confirm_restart: '1' });
     if (!saved.ok) {
       showProgressErr(saved.error || 'ذخیره ناموفق بود');
@@ -494,16 +484,14 @@
       if (saveBtn) saveBtn.disabled = false;
       return;
     }
-    setStep('stop', 'save');
+    setStep('stop');
     const waited = await waitForRestart(saved.pre_boot_id || '');
     if (!waited.ok) {
       showProgressErr(waited.error || 'خطا در ری‌استارت');
       if (saveBtn) saveBtn.disabled = false;
       return;
     }
-    setStep('bot', 'bot');
-    showPercent(100);
-    if (restartHero) restartHero.dataset.tone = 'ok';
+    showStep('ok', 100);
     await new Promise((r) => setTimeout(r, 500));
     const url = new URL(location.href);
     url.searchParams.delete('restarting');
@@ -564,7 +552,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('restarting') === '1') {
     openModal(progressModal);
-    setStep('stop', 'save');
+    setStep('stop');
     (async () => {
       const waited = await waitForRestart('');
       if (!waited.ok) {

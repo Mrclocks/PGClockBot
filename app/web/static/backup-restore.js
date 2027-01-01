@@ -18,10 +18,6 @@
   const POLL_MS = 1500;
   const MANUAL_RESTART_AFTER_MS = 180000;
 
-  function faDigits(value) {
-    return String(value).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; });
-  }
-
   /* A proxy or an expired session can answer with HTML; that must read as "no answer", not throw. */
   function parseJson(text) {
     try {
@@ -156,8 +152,11 @@
       event.returnValue = STAY_WARN;
     });
 
+    const drawn = root.PanelProgress.read(el("backup-restore-fill"));
     const page = {
       card: card,
+      percent: drawn.percent,
+      stage: drawn.at,
       state: state,
       setBusy: function (form, busy, label) {
         const button = form && form.querySelector('button[type="submit"]');
@@ -175,6 +174,7 @@
         const hero = el("backup-restore-card");
         const box = el("backup-op-status");
         if (hero) { hero.dataset.tone = "err"; hero.dataset.running = "0"; }
+        page.drawBar("err");
         if (!box) return;
         box.hidden = false;
         el("backup-op-title").textContent = title;
@@ -190,10 +190,12 @@
         el("backup-op-status").hidden = true;
       },
       setPercent: function (pct) {
-        const dial = el("backup-restore-fill");
-        const label = el("backup-restore-percent");
-        if (dial) { dial.style.setProperty("--p", String(pct)); dial.setAttribute("aria-valuenow", String(pct)); }
-        if (label) label.textContent = faDigits(pct) + "٪";
+        page.percent = pct;
+        page.drawBar("");
+      },
+      /* The bar keeps the stage it was in when the restore stops or is undone. */
+      drawBar: function (tone) {
+        root.PanelProgress.show(el("backup-restore-fill"), { percent: page.percent, at: page.stage, tone: tone, number: el("backup-restore-percent") });
       },
       markSteps: function (stepKey) {
         const steps = el("backup-restore-steps");
@@ -201,6 +203,8 @@
         const known = stageState(stepKey, 0) !== "";
         steps.hidden = !known;
         if (!known) return;
+        page.stage = STAGE_OF_STEP[stepKey];
+        page.drawBar("");
         steps.querySelectorAll("[data-step]").forEach(function (row, index) { row.dataset.state = stageState(stepKey, index); });
       },
       setStep: function (label, message) {
@@ -326,6 +330,7 @@
       beginWaitingRestart(page, status);
       return;
     }
+    if (status.stage_key in STAGE_OF_STEP) page.stage = STAGE_OF_STEP[status.stage_key];
     page.setPercent(Number(status.percent || 0));
     page.setStep(status.step || status.message || (status.state === "running" ? "در حال ریستور…" : "آماده"), status.message);
     if (status.step_key) page.markSteps(status.step_key);
@@ -489,6 +494,8 @@
       if (close) close.click(); else modal.hidden = true;
     }
     page.showRunning();
+    page.setPercent(0);
+    page.markSteps("validate");
     lockForms(page, true, "شروع ریستور…");
     page.state.blockLeave = true;
     page.state.waitingRestart = false;
@@ -544,7 +551,7 @@
   }
 
   if (typeof module === "object" && module.exports) {
-    module.exports = { parseJson: parseJson, levelInfo: levelInfo, factRows: factRows, canStart: canStart, channelLabel: channelLabel, stageState: stageState, faDigits: faDigits };
+    module.exports = { parseJson: parseJson, levelInfo: levelInfo, factRows: factRows, canStart: canStart, channelLabel: channelLabel, stageState: stageState };
     return;
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

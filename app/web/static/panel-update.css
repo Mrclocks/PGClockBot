@@ -1,7 +1,6 @@
-/* The update page (DESIGN_SYSTEM.md §6-4): the state card in its tall form, whose height never changes and the list of what is new; the clock is dial.css. Loaded by that page only. */
-:root {
-  --upd-num: 64px;
-}
+/* The update page (DESIGN_SYSTEM.md §6-4): the state card in its tall form, whose height never changes, and the list of what is new; its bar is progress.css. Loaded by that page only. */
+:root { --upd-h: 324px; }
+.state-card.upd-hero { height: var(--upd-h); }
 .ds.upd { display: grid; gap: var(--section-gap); align-items: start; }
 /* On a phone what is new comes before the channel; on a desktop it is the second column. */
 .ds.upd > div { display: contents; }
@@ -9,12 +8,12 @@
 @media (min-width: 1100px) { .ds.upd > div { display: grid; gap: var(--section-gap); min-width: 0; } .ds.upd { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .ds.upd .flash { margin: 0; }
 
-.upd-num { font-size: var(--upd-num); font-weight: 700; line-height: 1.35; letter-spacing: -.03em; }
-
-/* What shows when: the clock and its stages only while an update runs, the rest only when it does not. */
+/* What shows when: the percent and its stages only while an update runs, the rest only when it does not. */
 .ds.upd[data-show-ops="1"]:not(:has(.upd-hero[data-tone="err"])) :is(.upd-busy-hide, #upd-migration-flash),
 .ds.upd[data-show-ops="0"] .upd-busy-only,
-.ds.upd:has(.upd-hero[data-tone="err"]) .upd-busy-only { display: none; }
+.ds.upd:has(.upd-hero[data-tone="err"]) .upd-busy-only,
+.ds.upd[data-show-ops="0"] .upd-hero > :is(.share-bar, .upd-stop), .upd-hero:not([data-tone="err"]) > .upd-stop,
+.ds.upd[data-show-ops="1"] .upd-hero[data-tone="err"] > .upd-still { display: none; }
 /* What is new is something to read while the update runs. On a desktop it has a column of its own and stays; on a phone
    the stages take its place. */
 @media (max-width: 1099px) { .ds.upd[data-show-ops="1"]:not(:has(.upd-hero[data-tone="err"])) .upd-notes { display: none; } }

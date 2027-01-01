@@ -1667,27 +1667,27 @@ function readCsrfToken() {
         let barWrap = box.querySelector('.upload-box-progress');
         if (!barWrap) {
           barWrap = document.createElement('span');
-          barWrap.className = 'upload-box-progress';
+          barWrap.className = 'upload-box-progress share-bar is-live';
           barWrap.hidden = true;
           barWrap.setAttribute('aria-hidden', 'true');
-          barWrap.innerHTML = '<i class="upload-box-progress-bar"></i>';
+          barWrap.innerHTML = '<i></i>';
           box.appendChild(barWrap);
         }
         return barWrap;
       }
       function setProgress(box, pct){
         const wrap = ensureProgress(box);
-        const bar = wrap.querySelector('.upload-box-progress-bar');
         wrap.hidden = false;
-        if (bar) bar.style.setProperty('--p', String(Math.max(0, Math.min(100, pct))));
+        wrap.style.setProperty('--p', String(Math.max(0, Math.min(100, pct))));
         box.classList.add('is-uploading');
         if (window.PGClockUploadBox) window.PGClockUploadBox.showProgress(box, pct);
       }
       function clearProgress(box){
         const wrap = box.querySelector('.upload-box-progress');
-        const bar = wrap && wrap.querySelector('.upload-box-progress-bar');
-        if (wrap) wrap.hidden = true;
-        if (bar) bar.style.setProperty('--p', '0');
+        if (wrap) {
+          wrap.hidden = true;
+          wrap.style.setProperty('--p', '0');
+        }
         box.classList.remove('is-uploading');
       }
       function showToast(msg){
@@ -3720,7 +3720,7 @@ const root = document.getElementById('upd-root');
   const stepEl = document.getElementById('upd-step');
   const stateEl = document.getElementById('upd-state-label');
   const toEl = document.getElementById('upd-to');
-  const ops = document.getElementById('upd-ops');
+  const stopStageEl = document.getElementById('upd-stop-stage');
   const channelSelect = document.getElementById('upd-channel');
   const migrationFlash = document.getElementById('upd-migration-flash');
   const versionFlash = document.getElementById('upd-version-flash');
@@ -3758,9 +3758,11 @@ const root = document.getElementById('upd-root');
   let migrationBlocked = root && root.dataset.migrationBlocked === '1';
   let blockLeave = false;
   let channelBusy = false;
-  let shownPercent = 0;
+  const drawn = window.PanelProgress.read(fill);
+  let shownPercent = drawn.percent;
+  let shownStage = drawn.at;
   const RETRY_LABEL = 'تلاش دوباره';
-  // The four stages under the clock, by the step the server reports.
+  // The four stages, by the step the server reports.
   const STAGE_OF_STEP = { prepare: 0, fetch: 0, backup: 1, deps: 2, pull: 2, restart: 3, done: 4 };
 
   function updateFetchHeaders(){
@@ -3797,7 +3799,6 @@ const root = document.getElementById('upd-root');
   });
 
   function showOps(on){
-    if (ops) ops.hidden = !on;
     if (root) root.dataset.showOps = on ? '1' : '0';
     if (!on) setBlockLeave(false);
   }
@@ -3861,6 +3862,10 @@ const root = document.getElementById('upd-root');
     const cut = reason.indexOf(mark);
     setNotice(versionFlash, 'err', cut < 0 ? reason : reason.slice(0, cut), cut < 0 ? '' : reason.slice(cut + mark.length));
     setTone('err');
+    shownStage = Math.min(shownStage, 3);
+    drawBar('err');
+    const stopped = stages && stages.querySelectorAll('[data-step]')[shownStage];
+    if (stopStageEl && stopped) stopStageEl.textContent = stopped.textContent.trim();
     if (stateEl) stateEl.textContent = 'نصب نشد';
     if (goDevBtn) goDevBtn.hidden = true;
     if (idleNote) idleNote.hidden = false;
@@ -3870,22 +3875,21 @@ const root = document.getElementById('upd-root');
     setBusy(false, RETRY_LABEL);
   }
 
-  // The clock never turns back: the server backs up after it fetched, though that step has the smaller percent.
+  function drawBar(tone){
+    window.PanelProgress.show(fill, { percent: shownPercent, at: shownStage, tone: tone || '', number: percentEl });
+  }
+
+  // The bar never goes back: the server backs up after it fetched, though that step has the smaller percent.
   function setProgress(percent){
     shownPercent = Math.max(shownPercent, Math.min(100, Number(percent) || 0));
-    if (fill) {
-      fill.style.setProperty('--p', String(shownPercent));
-      fill.setAttribute('aria-valuenow', String(shownPercent));
-    }
-    if (percentEl) percentEl.textContent = faNum(shownPercent) + '٪';
+    drawBar();
   }
 
   function setStage(key){
     if (!stages) return;
-    const current = STAGE_OF_STEP[key] || 0;
-    stages.querySelectorAll('[data-state]').forEach(function (row, index) {
-      row.dataset.state = index < current ? 'done' : (index === current ? 'now' : 'next');
-    });
+    shownStage = STAGE_OF_STEP[key] || 0;
+    window.PanelProgress.mark(stages, shownStage);
+    drawBar();
   }
 
   function noteRow(item, index){

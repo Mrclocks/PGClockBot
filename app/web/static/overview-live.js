@@ -71,10 +71,12 @@
     var p = clampPct(pct);
     box.setAttribute('data-tone', toneName || 'neutral');
     setText(box.querySelector('[data-meter-val]'), text);
-    var fill = box.querySelector('.ov-fill');
-    if (fill) fill.style.setProperty('--p', String(p === null ? 0 : p));
-    var track = box.querySelector('[role="meter"]');
-    if (track) track.setAttribute('aria-valuenow', String(p === null ? 0 : Math.round(p)));
+    var bar = box.querySelector('[role="meter"]');
+    if (bar) {
+      bar.style.setProperty('--p', String(p === null ? 0 : p));
+      bar.setAttribute('data-tone', toneName || 'neutral');
+      bar.setAttribute('aria-valuenow', String(p === null ? 0 : Math.round(p)));
+    }
     if (hint) setText(box.querySelector('[data-meter-hint]'), hint);
   }
   function applyServer(card, d) {

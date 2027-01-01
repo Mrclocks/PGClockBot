@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_progress.html" import steps_bar %}
 {% from "_ds.html" import ds_switch %}
 {% from "_upload_box.html" import upload_face %}
 {% block title %}ریستور بکاپ{% endblock %}
@@ -23,7 +24,7 @@
          data-running="{{ '1' if running else '0' }}" data-percent="{{ st.percent or 0 }}"{% if not running %} hidden{% endif %}>
       <h2 class="setup-title">در حال ریستور</h2>
       <p class="muted setup-lead" id="setup-restore-message" role="status">{{ st.message or 'در حال ریستور…' }}</p>
-      <div class="setup-probe-bar" aria-hidden="true"><i id="setup-restore-fill"></i></div>
+      {{ steps_bar([(0, 14), (14, 22), (22, 45), (45, 62), (62, 70), (70, 77), (77, 92), (92, 100)], percent=st.percent or 0, label='پیشرفت ریستور', id='setup-restore-fill') }}
       <ol class="setup-probe-steps" id="setup-restore-steps">
         <li data-step="validate">بررسی بکاپ</li>
         <li data-step="tools">نصب ابزار PostgreSQL</li>

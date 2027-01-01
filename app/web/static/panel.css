@@ -325,7 +325,6 @@
   /* A Telegram chat drawn in the panel (message_preview): the chat, a message, a plain and a coloured button. */
   --chat-bg: #1b1c22; --chat-bubble: #2a2b34; --chat-key: rgb(255 255 255 / 0.14);
   --chat-key-primary: #1f6fc9; --chat-key-success: #237a3c; --chat-key-danger: #c0353a;
-  --run-ring: 112px;
   /* A customer's coloured tag that has no colour of its own. */
   --tag-default: #22c55e;
   --scroll-thumb: #4d4f5d;
@@ -3203,22 +3202,6 @@ html:has(.auth-wrap), html:has(.auth-wrap) body { overflow: visible; }
 }
 .setup-actions .btn { width: auto; flex: 1; margin-top: 0; }
 .setup-actions .btn-ghost { flex: 0 0 auto; min-width: 88px; }
-.setup-progress {
-  display: flex;
-  justify-content: center;
-  gap: var(--space-1);
-}
-.setup-progress span {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--control-radius);
-  background: var(--fill);
-}
-.setup-progress span.done {
-  background: color-mix(in srgb, var(--tint) 32%, transparent);
-}
-.setup-progress span:is(.current, .done.current) { width: 24px; background: var(--brand); }
-.setup-progress[hidden],
 .setup-probe[hidden] {
   display: none !important;
 }
@@ -3226,19 +3209,6 @@ html:has(.auth-wrap), html:has(.auth-wrap) body { overflow: visible; }
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-.setup-probe-bar {
-  height: 4px;
-  border-radius: var(--control-radius);
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
-  overflow: hidden;
-}
-.setup-probe-bar i {
-  --p: 8;
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--foreground);
 }
 .setup-probe-steps {
   list-style: none;
@@ -4038,35 +4008,7 @@ form.settings-form > .actions.sticky-actions,
   width: 100%;
 }
 
-/* SSL progress */
-.ssl-progress {
-  margin: 0 0 var(--space-2);
-  padding: var(--space-2);
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  background: var(--bg-card);
-}
-.ssl-progress-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-1);
-  font-size: var(--fs-2);
-  color: var(--muted-fg);
-  margin-bottom: var(--space-1);
-}
-.ssl-progress-track {
-  height: 8px;
-  border-radius: var(--control-radius);
-  background: var(--muted);
-  overflow: hidden;
-}
-.ssl-progress-track i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--brand);
-}
+.ssl-progress { margin-block: var(--space-2_5); }
 .ssl-pre {
   display: block;
   max-height: 220px;
@@ -5479,19 +5421,6 @@ td.byte-size {
 
 /* —— Reseller PG meters —— */
 .stat small { display: block; margin-top: var(--space-1); font-size: var(--fs-1); line-height: 1.25; }
-.meter {
-  margin-top: var(--space-1);
-  height: 6px;
-  border-radius: var(--control-radius);
-  background: var(--wash-4);
-  overflow: hidden;
-}
-.meter > i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--warn);
-}
 
 /* —— Compact tables + mobile kebab / desktop «عملیات» actions —— */
 .table-compact { min-width: 0; }
@@ -6092,15 +6021,6 @@ html[data-theme="light"] th { color: var(--foreground); }
 html[data-theme="light"] .identity-chip {
   border-color: var(--edge);
   background: var(--wash-2);
-}
-html[data-theme="light"] .setup-progress span {
-  background: var(--wash-4);
-}
-html[data-theme="light"] .setup-progress span.done {
-  background: color-mix(in srgb, var(--tint) 35%, transparent);
-}
-html[data-theme="light"] .setup-probe-bar {
-  background: var(--wash-3);
 }
 html[data-theme="light"] .setup-probe-steps li::before {
   background: var(--wash-4);
@@ -7554,16 +7474,10 @@ html[data-theme="light"] .sales-delta.down { color: var(--danger-text); }
 .ov-empty { margin: var(--space-2) 0; text-align: center; }
 
 .ov-server-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-.ov-meter { --tone: var(--ok); min-width: 0; }
-.ov-meter[data-tone="warn"] { --tone: var(--warn); }
-.ov-meter[data-tone="caution"] { --tone: var(--caution); }
-.ov-meter[data-tone="err"] { --tone: var(--destructive); }
-.ov-meter[data-tone="neutral"] { --tone: var(--muted-fg); }
+.ov-meter { min-width: 0; }
 .ov-meter-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-1); margin-bottom: var(--space-1); }
 .ov-meter-top small { color: var(--muted-fg); font-size: var(--fs-2); }
 .ov-meter-top strong { font-size: var(--fs-4); line-height: 1.2; }
-.ov-track { height: 8px; border-radius: var(--control-radius); background: color-mix(in srgb, var(--tint) 18%, transparent); overflow: hidden; }
-.ov-fill { display: block; height: 100%; border-radius: inherit; background: var(--tone); }
 .ov-meter p { margin: var(--space-1) 0 0; font-size: var(--fs-2); }
 .ov-meter p.quota-bar-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-0) var(--space-1); font-size: var(--fs-2); }
 
@@ -7800,24 +7714,6 @@ td.cell-wrap { white-space: normal; }
 .search-submit:active { transform: scale(0.94); }
 .search-submit:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .search-submit { transition: none; } .search-submit:active { transform: none; } }
-
-/* Progress fills (DESIGN_SYSTEM.md §7-1: only transform, opacity and clip-path animate). A fill spans its track and
-   shows its share --p (0–100) by clipping, so a change runs on the compositor instead of laying out every frame. In
-   RTL the share grows from the right edge; both ends stay round. Scripts set --p, never width. */
-.ssl-progress-track i,
-.upload-box-progress-bar,
-.setup-probe-bar i,
-.ov-fill {
-  width: 100%;
-  clip-path: inset(0 0 0 calc(100% - var(--p, 0) * 1%) round var(--control-radius));
-  transition: clip-path var(--motion-med) var(--ease-standard);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ssl-progress-track i,
-  .upload-box-progress-bar,
-  .setup-probe-bar i,
-  .ov-fill { transition: none; }
-}
 
 /* Page spacing (DESIGN_SYSTEM.md §1). The page body and every wrapper that only stacks the page's blocks space their
    children with one gap, --section-gap (20), and no child adds a vertical margin of its own: a margin would add to

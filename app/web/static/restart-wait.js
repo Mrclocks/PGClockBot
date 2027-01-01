@@ -36,10 +36,6 @@
     return Math.max(value, previous || 0);
   }
 
-  function faDigits(value) {
-    return String(value).replace(/\d/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[Number(d)]; });
-  }
-
   function nextUrl(href, finished) {
     var url = new URL(href);
     url.searchParams.delete('restarting');
@@ -57,7 +53,6 @@
   if (!note) return;
   var preBoot = note.getAttribute('data-restart-wait');
   var bar = note.querySelector('[role="progressbar"]');
-  var fill = note.querySelector('[data-restart-fill]');
   var stageText = note.querySelector('[data-restart-stage]');
   var percentText = note.querySelector('[data-restart-percent]');
   var started = Date.now();
@@ -73,10 +68,8 @@
       stageStarted = Date.now();
     }
     shown = percentFor(stage, Date.now() - stageStarted, shown);
-    if (fill) fill.style.setProperty('--p', String(shown));
-    if (bar) bar.setAttribute('aria-valuenow', String(shown));
+    window.PanelProgress.show(bar, { percent: shown, tone: stage === 'back' ? 'ok' : '', number: percentText });
     if (stageText) stageText.textContent = STAGES[stage].label;
-    if (percentText) percentText.textContent = faDigits(shown) + '٪';
   }
 
   function readHealth() {

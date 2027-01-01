@@ -1,7 +1,7 @@
 // Logic of the «تعمیر نصب» progress dialog: the bar only moves forward, a silent panel after the update step
 // means a restart, and an answer from a new boot means the repair finished.
 const assert = require('node:assert/strict');
-const { afterDone, nextView, faPercent, boundedPercent } = require('../app/web/static/repair-progress.js');
+const { afterDone, nextView } = require('../app/web/static/repair-progress.js');
 
 const start = { state: 'running', percent: 0, label: 'شروع' };
 
@@ -28,8 +28,4 @@ assert.deepEqual([failed.state, failed.label], ['error', 'نسخهٔ جدیدت�
 assert.equal(new URLSearchParams(afterDone('?tab=update&err=x')).get('tab'), 'update', 'the page keeps its tab');
 assert.deepEqual([...new URLSearchParams(afterDone('?restarting=1')).keys()], ['ok']);
 
-assert.equal(faPercent(45), '۴۵٪');
-for (const bad of [true, NaN, 'x', null, undefined]) assert.equal(boundedPercent(bad), 0, String(bad));
-assert.equal(boundedPercent(250), 100);
-assert.equal(boundedPercent(-3), 0);
 console.log('repair_progress: ok');

@@ -1,0 +1,85 @@
+/* The one bar (DESIGN_SYSTEM.md §6-4) for everything that is a share of something: how far a job got, what became of a message, how much of
+   a limit is used. It fills from the right by --p (0–100) on .share-bar; progress-bar.js moves it. Drawn in three ways:
+   one value (a plain bar), the parts of a whole (is-split, each as wide as its --w) and the stages of a job (is-steps). */
+:root { --bar-h: 12px; --bar-gap: 3px; --motion-bar: 900ms; --bar-light: linear-gradient(90deg, transparent 30%, rgb(255 255 255 / 0.34) 50%, transparent 70%); --bar-stop-line: #fff; }
+.share-bar { --ink: var(--tile-blue); --track: var(--fill-strong); display: flex; flex: none; box-sizing: border-box; width: 100%; height: var(--bar-h); overflow: hidden; border-radius: var(--control-radius); background: var(--track); }
+.share-bar[hidden] { display: none; }
+.share-bar[data-tone="ok"] { --ink: var(--tile-green); }
+.share-bar:is([data-tone="warn"], [data-tone="caution"]) { --ink: var(--tile-orange); }
+.share-bar[data-tone="err"]:not(.is-steps) { --ink: var(--tile-red); }
+.share-bar[data-tone="neutral"] { --ink: var(--tile-gray); }
+.share-bar > i { display: block; flex: 1 1 0; min-width: 0; border-radius: inherit; background-color: var(--tile-bg, var(--ink)); }
+/* A share above zero is never thinner than a dot. Only the clip moves, so nothing is laid out again. */
+.share-bar:not(.is-split, .is-steps) > i, .share-bar.is-steps > i::before {
+  --cut: calc(100% - max(var(--f, var(--p, 0)) * 1%, min(var(--f, var(--p, 0)), 1) * var(--bar-h)));
+  clip-path: inset(0 0 0 var(--cut) round var(--control-radius)); transition: clip-path var(--motion-bar) var(--ease-standard);
+}
+.share-bar.is-split { gap: var(--bar-gap); overflow: visible; background: none; }
+.share-bar.is-split > i { flex: var(--w) 1 0; min-width: var(--bar-h); }
+.share-bar.is-split > .is-rest { background: var(--track); }
+/* Each stage is a piece of its own: full once it is over, and the running one fills with its part of the percent. */
+.share-bar.is-steps { gap: var(--bar-gap); overflow: visible; background: none; }
+.share-bar.is-steps > i { --f: 0; background: var(--track); }
+.share-bar.is-steps > i::before { content: ""; display: block; height: 100%; border-radius: inherit; background-color: var(--ink); }
+.share-bar.is-steps > :is([data-state="done"], [data-state="stop"]), .share-bar.setup-progress > [data-state="now"] { --f: 100; }
+.share-bar.is-steps > [data-state="stop"] { --ink: var(--tile-red); }
+.share-bar.is-steps:not(.setup-progress) > [data-state="now"] { --f: clamp(14, (var(--p, 0) - var(--from)) * 100 / (var(--to) - var(--from)), 100); }
+/* While the job runs a light passes over what is filled. */
+.share-bar.is-live:not(.is-split, .is-steps) > i, .share-bar.is-live.is-split > i:first-child, .share-bar.is-live > [data-state="now"]::before { background-image: var(--bar-light); background-repeat: no-repeat; background-size: 200% 100%; animation: bar-light 2.4s linear infinite; }
+@keyframes bar-light { from { background-position: -100% 0; } to { background-position: 200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .share-bar > i, .share-bar.is-steps > i::before { transition: none; }
+  .share-bar.is-live > i, .share-bar.is-live > i::before { animation: none; background-image: none; }
+}
+
+/* The reading over a bar: the figure and its unit on one side, the state with its dot on the other; what it is made of stands under it. */
+.bar-read { --dot: var(--tile-blue); display: grid; gap: var(--space-1_5); min-width: 0; text-align: start; }
+.bar-read[data-tone="ok"] { --dot: var(--tile-green); }
+.bar-read[data-tone="warn"] { --dot: var(--tile-orange); }
+.bar-read[data-tone="err"] { --dot: var(--tile-red); }
+.bar-read[data-tone="off"] { --dot: var(--tile-gray); }
+.bar-top { display: flex; align-items: baseline; gap: var(--space-1); line-height: 1.3; }
+.bar-top > b { font-size: var(--fs-hero); font-weight: 700; }
+.bar-top > small { color: var(--muted-fg); font-size: var(--fs-3); }
+.bar-state { margin-inline-start: auto; font-size: var(--fs-3); font-weight: 600; }
+.bar-state::before, .bar-keys > span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-inline-end: var(--space-1); border-radius: 50%; background: var(--dot); }
+.bar-keys { --dot: var(--tile-gray); display: flex; flex-wrap: wrap; gap: var(--space-0) var(--space-2); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.5; }
+.bar-keys > span { --dot: var(--tile-bg, var(--tile-gray)); }
+.bar-keys b { color: var(--foreground); font-weight: 600; }
+.bar-names { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: var(--bar-gap); color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.5; text-align: center; }
+@media (max-width: 359px) { .bar-names { font-size: var(--fs-1); white-space: nowrap; } }
+.bar-names > .is-stop { color: var(--foreground); font-weight: 600; }
+.bar-step { font-size: var(--fs-3); font-weight: 600; line-height: 1.6; overflow-wrap: anywhere; }
+.bar-note { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; }
+
+/* A long job on its coloured card: the figure, its stages in white, one line. The piece where it stopped is red with a white line. */
+:root { --job-num: 64px; --job-stage: 22px; }
+.job-num { font-size: var(--job-num); font-weight: 700; line-height: 1.35; letter-spacing: -.03em; }
+.job-foot { margin: 0; font-size: var(--fs-2); line-height: 1.5; }
+.state-card > .share-bar { --ink: var(--state-ink); --track: var(--state-ink-soft); margin: var(--space-1_5) 0 var(--space-2); }
+.state-card > .share-bar > [data-state="stop"] { box-shadow: 0 0 0 1.5px var(--bar-stop-line); }
+
+/* The card, a notice and the stages of one job, one under another. Once it failed no stage is running any more. */
+.job-box { display: grid; gap: var(--section-gap); margin-bottom: var(--section-gap); }
+.job-box[hidden] { display: none; }
+.ds .job-box > .flash { margin: 0; }
+.job-card[data-running="0"] > .job-busy, .job-card[data-running="1"] > .job-still { display: none; }
+.job-card[data-running="1"] > .job-num, #upd-percent { margin-top: auto; }
+.job-card[data-running="0"] ~ .job-stages > div, .job-card[data-running="0"] ~ .job-stages:not(:has(> p:not([hidden], :empty))) { display: none; }
+
+/* The stages in words. */
+.job-stages[hidden] { display: none; }
+.ds .card.job-stages { display: grid; gap: var(--space-1_5); margin: 0; }
+.job-stages > div { display: flex; align-items: center; gap: var(--space-1_5); font-size: var(--fs-3); line-height: 1.5; color: var(--muted-fg); }
+.job-stages i { position: relative; flex: none; display: grid; place-items: center; box-sizing: border-box; width: var(--job-stage); height: var(--job-stage); border-radius: 50%; background: color-mix(in srgb, var(--tint) 26%, transparent); color: var(--tile-fg); }
+.job-stages svg { display: none; width: 13px; height: 13px; stroke-width: 3; }
+.job-stages :is([data-state="done"], [data-state="now"], [data-state="stop"]) { color: var(--foreground); }
+.job-stages [data-state="done"] i { background: var(--tile-green); }
+.job-stages [data-state="done"] svg { display: block; }
+.job-stages :is([data-state="now"], [data-state="stop"]) { font-weight: 600; }
+.job-stages [data-state="now"] i { border: 3px solid color-mix(in srgb, var(--tile-blue) 26%, transparent); border-top-color: var(--tile-blue); background: none; animation: job-turn 1s linear infinite; }
+.job-stages [data-state="stop"] i { background: var(--tile-red); }
+.job-stages [data-state="stop"] i::after { content: "!"; font-size: var(--fs-2); font-style: normal; font-weight: 700; line-height: 1; }
+.job-stages > p { margin: 0; color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.7; }
+@keyframes job-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .job-stages [data-state="now"] i { animation: none; } }

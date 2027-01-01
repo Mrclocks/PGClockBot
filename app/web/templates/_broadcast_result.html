@@ -1,11 +1,12 @@
-{# What became of a group message: the dial of the people it reached, and the message as they see it in Telegram. #}
-{% from "_dial.html" import dial_read %}
-{% macro sent_result(log) -%}
+{# What became of a group message: the people it reached, missed and still waits for, and the message as they see it in Telegram. #}
+{% from "_progress.html" import bar_read, split_bar %}
+{% macro sent_result(log, state) -%}
 {% set is_open = log.status in ['queued', 'running'] %}
-<div class="dial-box">
-  {{ dial_read(((log.ok_count or 0) * 100 / log.total) | round | int if log.total else 0, (log.ok_count or 0) | num, 'از ' ~ ((log.total or 0) | num) ~ ' نفر',
-    'رسید به ' ~ ((log.ok_count or 0) | num) ~ ' از ' ~ ((log.total or 0) | num) ~ ' نفر', '' if is_open else ('ok' if not log.fail_count and not log.review_count else 'warn')) }}
-</div>
+{% set tone = '' if is_open else ('off' if log.status == 'cancelled' else ('err' if log.status == 'failed' else ('ok' if log.ok_count else 'warn'))) %}
+{% call bar_read((log.ok_count or 0) | num, 'از ' ~ ((log.total or 0) | num) ~ ' نفر', state, tone) %}
+  {{ split_bar([{'label': 'رسید', 'count': log.ok_count or 0, 'tone': 'green'}, {'label': 'ناموفق', 'count': log.fail_count or 0, 'tone': 'orange'},
+                {'label': 'نامشخص', 'count': log.review_count or 0, 'tone': 'violet'}], log.total, 'مانده' if is_open else 'فرستاده نشد', live=log.status == 'running') }}
+{% endcall %}
 {%- endmacro %}
 
 {% macro sent_bubble(text) -%}

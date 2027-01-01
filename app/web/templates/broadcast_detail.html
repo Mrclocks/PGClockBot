@@ -2,11 +2,9 @@
 {% from "_icons.html" import icon as btn_icon %}
 {% from "macros.html" import page_header, empty_state %}
 {% from "_ds.html" import ds_foot, ds_modal, ds_sec, ds_switch, ico %}
-{% from "_dial.html" import dial_css %}
 {% from "_broadcast_result.html" import sent_bubble, sent_result %}
 {% set log = report.log %}
 {% block title %}پیام گروهی {{ log.id }}{% endblock %}
-{% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% set can_change = change.reachable and not change.is_running %}
@@ -26,14 +24,14 @@
 <div class="ds-page-stack">
 
   {% call ds_sec('نتیجه') %}
-    {{ sent_result(log) }}
+    {{ sent_result(log, 'زمان‌بندی‌شده' if scheduled_for else status_labels.get(log.status, log.status)) }}
     <ul class="bc-lines">
       <li><span class="bc-line-copy"><strong>مخاطبان</strong><small>{% if log.retry_of_id %}ارسال دوباره به ناموفق‌های {{ log.retry_of_id | fa }} · {% endif %}<span dir="auto">{{ audience_label }}</span></small></span></li>
-      <li><span class="bc-line-copy"><strong>ناموفق</strong></span><span class="bc-line-value">{{ log.fail_count | num }}</span></li>
       {% if log.review_count %}
-      <li><span class="bc-line-copy"><strong>{{ unknown_kind.label }}</strong><small>{{ unknown_kind.hint }}</small></span><span class="bc-line-value">{{ log.review_count | num }}</span></li>
+      <li><span class="bc-line-copy"><strong>{{ unknown_kind.label }}</strong><small>{{ unknown_kind.hint }}</small></span></li>
       {% endif %}
-      <li><span class="bc-line-copy"><strong>وضعیت</strong><small><bdi dir="ltr">{{ log.created_at | datetime }}</bdi>{% if log.created_by %} · <bdi dir="auto">{{ log.created_by }}</bdi>{% endif %}</small></span><span class="bc-line-value">{{ ('زمان‌بندی‌شده برای ' ~ scheduled_for) if scheduled_for else status_labels.get(log.status, log.status) }}</span></li>
+      <li><span class="bc-line-copy"><strong>زمان ثبت</strong>{% if log.created_by %}<small><bdi dir="auto">{{ log.created_by }}</bdi></small>{% endif %}</span><span class="bc-line-value"><bdi dir="ltr">{{ log.created_at | datetime }}</bdi></span></li>
+      {% if scheduled_for %}<li><span class="bc-line-copy"><strong>زمان ارسال</strong></span><span class="bc-line-value">{{ scheduled_for }}</span></li>{% endif %}
       {% if change.last %}
       <li><span class="bc-line-copy"><strong>{{ change_labels[change.last.kind] }}</strong><small>{% if change.is_running %}در حال انجام{% elif change.last.status == 'failed' %}نیمه‌کاره ماند{% elif change.last.fail_count %}{{ change.last.fail_count | num }} چت انجام نشد{% else %}انجام شد{% endif %}</small></span><span class="bc-line-value"><bdi dir="ltr">{{ change.last.ok_count | fa }}/{{ change.last.total | fa }}</bdi></span></li>
       {% endif %}

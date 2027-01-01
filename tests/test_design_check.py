@@ -52,6 +52,11 @@ class TemplateRuleTests(unittest.TestCase):
         form_modal = dialog.replace(" ds-dialog", "")
         self.assertEqual(rules(template_findings(form_modal)), ["form-modal-cancel"])
 
+    def test_a_share_drawn_as_anything_but_the_one_bar_is_found(self) -> None:
+        for role in ("progressbar", "meter"):
+            self.assertEqual(rules(template_findings(f'<div class="ring" role="{role}"></div>')), ["bar"])
+            self.assertEqual(template_findings(f'<div class="share-bar{{% if live %}} is-live{{% endif %}}" role="{role}"></div>'), [])
+
     def test_inline_styles_are_found(self) -> None:
         self.assertEqual(rules(template_findings('<p style="margin-top: 7px">x</p>')), ["inline-style"])
 

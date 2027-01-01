@@ -1,4 +1,4 @@
-"""REAL browser E2E: a running job shows a ring or bar that fills, and a message preview looks like Telegram."""
+"""REAL browser E2E: a running job shows one bar that fills, and a message preview looks like Telegram."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ from pathlib import Path
 from tests.test_delete_reason_browser_e2e import _launch
 
 STATIC = Path(__file__).resolve().parents[1] / "app" / "web" / "static"
-SHEETS = ("panel.css", "panel-ds.css", "panel-look.css", "dial.css")
-PAGE = """{% from "_ds.html" import run_card, restart_progress %}{% from "_message_buttons.html" import message_preview %}
+SHEETS = ("panel.css", "panel-ds.css", "panel-look.css", "progress.css")
+PAGE = """{% from "_progress.html" import run_card, restart_progress %}{% from "_message_buttons.html" import message_preview %}
 <!doctype html><html lang="fa" dir="rtl" data-theme="light"><head><meta charset="utf-8" />
 {% for sheet in sheets %}<link rel="stylesheet" href="{{ sheet }}" />{% endfor %}</head><body><main class="main ds">
-{{ run_card('repair', 'نصب دوباره', 40, meta='نسخهٔ فعلی') }}
+{{ run_card('repair', 'نصب دوباره', 40, meta='نسخهٔ فعلی', steps=[(0, 30), (30, 80), (80, 100)]) }}
 <div class="restart">{{ restart_progress('unused') }}</div>
 <textarea id="text">سلام</textarea><div class="ds-card ds-card-flush">{{ message_preview('#text') }}</div>
 <div class="ds-card"><div class="msg-btns"><div class="msg-btns-rows"></div><button type="button" class="ds-add">افزودن</button></div></div>
@@ -39,36 +39,44 @@ class RunCardTests(unittest.TestCase):
         self.addCleanup(browser.close)
         self.page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
         self.page.goto(file.as_uri())
+        for script in ("fa-number.js", "progress-bar.js"):
+            self.page.add_script_tag(path=str(STATIC / script))
 
     def style(self, selector: str, name: str) -> str:
         return self.page.evaluate("([s, n]) => getComputedStyle(document.querySelector(s))[n]", [selector, name])
 
-    def lit(self, selector: str) -> int:
-        """How much of a dial is lit, in percent."""
-        return int(self.page.evaluate("s => getComputedStyle(document.querySelector(s)).getPropertyValue('--p')", selector))
+    def drawn(self, percent: int, tone: str) -> dict:
+        """The card after its script was told ``percent``: what it says and how much of each piece is filled."""
+        return self.page.evaluate("""async ([percent, tone]) => {
+          const card = document.querySelector('[data-repair-hero]');
+          PanelProgress.showCard(card, { percent, tone, label: 'x' });
+          const filled = (el) => { const cut = getComputedStyle(el, '::before').clipPath.match(/([\\d.]+)%/); return 100 - Math.round(Number(cut ? cut[1] : 0)); };
+          const pieces = [...card.querySelectorAll('.share-bar > i')];
+          return { height: card.querySelector('.share-bar').offsetHeight, percent: card.querySelector('[data-run-percent]').textContent,
+            word: card.querySelector('[data-run-state]').textContent, states: pieces.map((el) => el.dataset.state), filled: pieces.map(filled),
+            stop: getComputedStyle(pieces[1], '::before').backgroundColor, first: getComputedStyle(pieces[0], '::before').backgroundColor };
+        }""", [percent, tone])
 
-    def test_the_ring_follows_the_percent_and_ends_with_a_tick(self) -> None:
-        ring = self.page.locator(".run-ring").bounding_box()
-        self.assertEqual((round(ring["width"]), round(ring["height"])), (112, 112))
-        self.page.evaluate("() => document.querySelector('[data-repair-fill]').style.setProperty('--p', '40')")
-        self.assertEqual(self.lit(".run-ring"), 40)
-        self.assertTrue(self.page.locator("[data-repair-percent]").is_visible())
-        self.assertFalse(self.page.locator(".run-ok").is_visible())
-        self.page.evaluate("() => { document.querySelector('[data-repair-hero]').dataset.tone = 'ok'; }")
-        self.assertTrue(self.page.locator(".run-ok").is_visible())
-        self.assertFalse(self.page.locator("[data-repair-percent]").is_visible())
-        self.page.evaluate("() => { document.querySelector('[data-repair-hero]').dataset.tone = 'err'; }")
-        self.assertTrue(self.page.locator(".run-bad").is_visible())
-        self.assertEqual(self.lit(".run-ring"), 100, "a finished ring is whole in its colour")
+    def test_the_bar_of_a_job_has_a_piece_for_each_stage(self) -> None:
+        got = self.drawn(55, "")
+        self.assertEqual((got["height"], got["percent"], got["word"]), (12, "۵۵٪", "در حال انجام"))
+        self.assertEqual(got["states"], ["done", "now", "next"])
+        self.assertEqual(got["stop"], got["first"])
 
-    def test_the_restart_bar_fills_from_the_right(self) -> None:
-        shown = self.page.evaluate("""() => {
+    def test_a_job_that_stopped_keeps_its_percent_and_turns_that_piece_red(self) -> None:
+        self.drawn(55, "")
+        got = self.drawn(55, "err")
+        self.assertEqual((got["percent"], got["word"], got["states"]), ("۵۵٪", "متوقف شد", ["done", "stop", "next"]))
+        self.assertNotEqual(got["stop"], got["first"])
+        self.assertEqual(self.drawn(100, "ok")["states"], ["done", "done", "done"])
+
+    def test_the_restart_note_has_the_same_bar(self) -> None:
+        bar = self.page.evaluate("""() => {
           document.querySelectorAll('.restart [hidden]').forEach((el) => { el.hidden = false; });
-          const fill = document.querySelector('[data-restart-fill]');
-          fill.style.setProperty('--p', '25');
-          const bar = fill.parentElement.getBoundingClientRect(), box = fill.getBoundingClientRect();
-          return { height: bar.height, part: Math.round((bar.right - box.left) / bar.width * 100) }; }""")
-        self.assertEqual(shown, {"height": 8, "part": 25})
+          const bar = document.querySelector('.restart [role="progressbar"]');
+          PanelProgress.show(bar, { percent: 50, tone: '' });
+          return [bar.offsetHeight, [...bar.children].map((el) => el.dataset.state)]; }""")
+        self.assertEqual(bar, [12, ["done", "now"]])
 
     def test_a_coloured_key_is_solid_with_white_words_and_no_line_hangs_over_the_add_button(self) -> None:
         self.page.evaluate("""() => { const row = document.querySelector('.tg-keys');

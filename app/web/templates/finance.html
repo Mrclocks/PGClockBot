@@ -19,6 +19,11 @@
 {%- endif -%}
 {% endblock %}
 {% block head %}{% if open_finance_settings %}{% from "_paint_scripts.html" import settings_tab_scripts %}{{ settings_tab_scripts(open_finance_settings, csp_nonce|default('')) }}{% endif %}{% endblock %}
+{% from "_progress.html" import delivery_bar %}
+{# What the card of an order that is stuck shows under its name: how far its delivery got. #}
+{% macro stage_lead(order_id) -%}
+{% set stage = (delivery_stages or {}).get(order_id) %}{% if stage %}<template data-card-lead><div class="card card-lead">{{ delivery_bar(stage) }}</div></template>{% endif %}
+{%- endmacro %}
 {# How an order was paid, by name. #}
 {% macro method_name(method) %}{{ {'card': 'کارت به کارت', 'wallet': 'کیف پول', 'psp': 'درگاه آنلاین', 'bbc': 'بزن به کارت', 'cardpay': 'CardPay', 'gateway': 'درگاه لینک', 'crypto': 'رمزارز', 'stars': 'استارز'}.get(method, method) }}{% endmacro %}
 {# Opens the receipt modal: its photos (none for a text receipt) and the texts the customer sent. #}
@@ -118,6 +123,7 @@
           {% else %}
           <span dir="auto">{{ uname }}</span>
           {% endif %}
+          {{ stage_lead(o.id) }}
         </td>
         <td class="col-hide-sm li-sub" data-sort-value="{{ pname }}">
           {#- On phones line two: which order it is and the plan; the card has the rest. -#}
@@ -402,7 +408,7 @@
       <tr data-bulk-ops="retry">
         {{ table_select_cell(oid) }}
         <td class="mono" data-sort-value="{{ oid }}">{{ oid | fa }} <span class="badge warn badge-inline">گیرکرده</span></td>
-        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (oid | num)) }}{{ person_tag((person_tags or {}).get(o.user_id) if o else none) }}</td>
+        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (oid | num)) }}{{ person_tag((person_tags or {}).get(o.user_id) if o else none) }}{{ stage_lead(oid) }}</td>
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'stuck' }}">
           <span class="li-only">سفارش {{ oid | fa }}</span>
           {% set why = (stuck_reasons or {}).get(oid) %}
@@ -437,7 +443,7 @@
       <tr data-bulk-ops="retry,dismiss">
         {{ table_select_cell(f.order_id) }}
         <td class="mono" data-sort-value="{{ f.order_id }}">{{ f.order_id | fa }}{% if f.order_id in (stuck_order_ids or []) %} <span class="badge warn badge-inline">گیرکرده</span>{% endif %}</td>
-        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (f.order_id | num)) }}{{ person_tag((person_tags or {}).get(o.user_id) if o else none) }}</td>
+        <td class="li-title" data-sort-value="{{ uname }}">{{ user_card_link(o.user.id if o and o.user else none, uname, 'finance', context='سفارش ' ~ (f.order_id | num)) }}{{ person_tag((person_tags or {}).get(o.user_id) if o else none) }}{{ stage_lead(f.order_id) }}</td>
         <td class="li-sub" data-sort-value="{{ diag.kind if diag else 'fail' }}">
           <span class="li-only">سفارش {{ f.order_id | fa }}</span>
           <span class="li-note">{{ (failure_reasons or {}).get(f.id) or 'علت مشخص نیست' }}</span>
