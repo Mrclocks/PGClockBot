@@ -19,6 +19,7 @@ from sqlalchemy import inspect, select, text
 from app.api import receipt_verifier_pages as pages
 from app.api.receipt_verifier_pages import PAGE, register_receipt_verifier_pages
 from app.bot.handlers import receipt_verifier_bot as screen
+from app.bot.payment_list_entries import sub_entry_callback
 from app.db.models import BotUser, ReceiptVerifier, ResellerProfile
 from app.services import receipt_verifier as verifier
 from app.services import receipt_verifier_config as config
@@ -294,9 +295,20 @@ class BotScreenTests(SettingsCase):
         await self.tap(f"rvf:X:{SHOP}")
         self.assertEqual(await self.saved(), {})
 
-    def test_the_owner_reaches_it_from_receipt_review(self) -> None:
-        self.assertEqual(screen.verifier_rows("buy", "receipt_dup")[0][0].callback_data, "rvf:l")
-        self.assertEqual(screen.verifier_rows("buy", "sales"), [])
+    async def test_only_the_owners_payment_settings_lead_to_it_and_back(self) -> None:
+        from app.bot.handlers import admin_settings, reseller_settings
+
+        subs = [sub[0] for sub in admin_settings.SECTIONS["pay"]["subs"]]
+        self.assertEqual(subs[subs.index("card_auto") + 1], "verifier")
+        self.assertEqual(sub_entry_callback("adm", "pay", "verifier"), "rvf:l")
+        self.assertNotIn("verifier", [sub[0] for sub in reseller_settings.SECTIONS["pay"]["subs"]])
+        await self.tap("rvf:l")
+        back = self.edit.await_args.kwargs["reply_markup"].inline_keyboard[-1][0].callback_data
+        callback = AsyncMock()
+        async with self.Session() as session:
+            await admin_settings._render_section(callback, session, back.rsplit(":", 1)[-1])
+        shown = callback.message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard
+        self.assertIn("rvf:l", [button.callback_data for row in shown for button in row])
 
 
 class MigrationTests(unittest.TestCase):
