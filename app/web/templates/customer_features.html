@@ -59,7 +59,7 @@
   <label class="form-field">برای چه کسانی<select name="audience">{% for key, label in audiences.items() %}<option value="{{ key }}"{% if key == audience %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <label class="form-field">بازه<span class="ds-unit"><input name="days" type="number" value="{{ days }}" min="1" max="365" required inputmode="numeric" dir="ltr"><span class="ds-unit-label">روز</span></span></label>
   <p class="muted text-flush"><b data-campaign-count>{{ count | fa }}</b> نفر پیام می‌گیرند · هر کمپین تا {{ limit | fa }} نفر</p>
-  <label class="form-field">متن پیام<textarea name="text" rows="6" required maxlength="3500"></textarea>{{ tags_hint() }}<small class="muted">اول پیش‌نویس می‌شود؛ ارسال را خودتان شروع می‌کنید.</small></label>
+  <label class="form-field">متن پیام<textarea name="text" rows="6" required maxlength="3500" data-template-key="staff_message"></textarea>{{ tags_hint() }}<small class="muted">اول پیش‌نویس می‌شود؛ ارسال را خودتان شروع می‌کنید.</small></label>
   </div>
   {{ ds_foot('ساخت پیش‌نویس') }}
 </form>

@@ -63,7 +63,7 @@
       {% call ds_sec('پیام', extra_class='ds-sec-first') %}
         <p class="ds-desc">گیرنده: <b id="user-msg-target">—</b></p>
         <label class="form-field"><span>متن پیام <span class="ds-req" aria-hidden="true">*</span></span>
-          <textarea name="body" rows="6" required maxlength="2000" placeholder="پیام کوتاه پشتیبانی…"></textarea>
+          <textarea name="body" rows="6" required maxlength="2000" data-template-key="staff_message" placeholder="پیام کوتاه پشتیبانی…"></textarea>
           {{ tags_hint() }}
         </label>
         <div class="form-field">

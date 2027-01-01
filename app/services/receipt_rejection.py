@@ -9,11 +9,11 @@ from __future__ import annotations
 from aiogram import Bot
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Order, Payment
+from app.db.models import BotUser, Order, Payment
 from app.services.payer_notify import notify_payer
+from app.services.personal_texts import general_text
 from app.services.receipt_reject_reasons import RejectReason
 from app.services.reject_reasons import with_reason
-from app.services.rich_text import outbound_setting_text
 from app.services.shop_scope import payment_shop_id
 from app.services.support_button import support_markup
 from app.services.users import DEFAULT_SETTINGS, get_all_settings
@@ -33,8 +33,9 @@ async def tell_payer_rejected(
     order = await session.get(Order, int(payment.order_id)) if payment.order_id else None
     shop_id = payment_shop_id(payment, order)
     settings = await get_all_settings(session, reseller_id=shop_id)
-    text, send_kw = outbound_setting_text(
-        settings.get("payment_reject_text") or DEFAULT_REJECT_TEXT, title=PAYMENT_REJECTED_TITLE
+    payer = await session.get(BotUser, int(payment.user_id)) if payment.user_id else None
+    text, send_kw = general_text(
+        settings, settings.get("payment_reject_text") or DEFAULT_REJECT_TEXT, payer, title=PAYMENT_REJECTED_TITLE
     )
     return await notify_payer(
         session,

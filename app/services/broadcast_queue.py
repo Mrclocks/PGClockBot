@@ -56,12 +56,15 @@ from app.services.group_message_text import outgoing_html
 from app.services.main_menu_button import suppress_main_menu
 from app.services.message_buttons import stored_keyboard
 from app.services.numbers import to_fa_digits
+from app.services.personal_texts import personal_bodies
 from app.services.share_links import stored_share_keyboard
 from app.services.telegram_html import normalize_telegram_html
 
 logger = logging.getLogger("pgclock.broadcast")
 
 MAX_TEXT_LENGTH = 4000
+# Telegram's own limit, for a text that grew when its variables were filled.
+TELEGRAM_TEXT_MAX = 4096
 BATCH_SIZE = 100
 SEND_DELAY_SECONDS = 0.05
 LEASE_MINUTES = 5
@@ -483,6 +486,7 @@ class _Job:
     retry: RetrySource
     media: BroadcastMedia | None = None
     share_buttons: bool = False
+    takes_variables: bool = False
 
     def clauses(self) -> list[ColumnElement[bool]]:
         return recipient_clauses(self.spec, shop_id=self.tenant, retry=self.retry)
@@ -527,6 +531,8 @@ async def _load_job(session: AsyncSession, log_id: int, token: str) -> _Job | No
         retry=RetrySource(row.retry_of_id, bool(row.retry_unknown)),
         media=media_from_row(row.media_kind, row.media_file_id, row.media_file),
         share_buttons=bool(row.share_buttons),
+        # A row written before tags and variables is sent as it was typed.
+        takes_variables=bool(row.is_html),
     )
     if row.send_after is not None and job.progress == 0 and job.cursor == 0:
         job.total = await _recount(session, log_id, token, job)
@@ -564,7 +570,9 @@ async def process_broadcast_batch(
             logger.warning("broadcast %s: its uploaded media file is gone; marking failed", log_id)
             await mark_broadcast_failed(session, log_id, shop_id=tenant)
             return False
+        bodies = await _personal_bodies(session, job, [int(user_id) for user_id, _ in recipients])
         for user_id, telegram_id in recipients:
+            message = replace(message, body=bodies.get(int(user_id), job.body))
             if not await _mark_inflight(session, log_id, token, int(user_id)):
                 return False
             try:
@@ -606,6 +614,14 @@ async def broadcast_keyboard(
         except ValueError:
             logger.warning("broadcast buttons not shareable for tenant %s: the bot has no username", shop_id)
     return await stored_keyboard(session, stored, shop_id=shop_id)
+
+
+async def _personal_bodies(session: AsyncSession, job: _Job, user_ids: list[int]) -> dict[int, str]:
+    """The text of each recipient of this batch, its variables filled; empty when the text is sent as it is."""
+    if not job.takes_variables:
+        return {}
+    limit = text_limit(with_media=job.media is not None, default=TELEGRAM_TEXT_MAX)
+    return await personal_bodies(session, job.body, user_ids, shop_id=job.tenant, limit=limit)
 
 
 async def _outgoing(session: AsyncSession, job: _Job, bot: Bot) -> OutgoingMessage | None:

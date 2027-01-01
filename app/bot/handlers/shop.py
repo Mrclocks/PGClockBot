@@ -88,7 +88,8 @@ from app.services.orders import (
 from app.services.users import get_all_settings, on
 from app.services.shop_maintenance import maintenance_message
 from app.services.message_variables import DOMAIN_PAYMENT, render_message_template
-from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html, visible_text
+from app.services.rich_text import append_rich_setting, outbound_setting_text, rich_plain_text, rich_setting_html
+from app.services.personal_texts import general_plain_text, general_text
 from app.services import bot_feedback_texts as feedback
 from app.services.notice_links import notice_markup
 from app.services.staff_notice_buttons import reseller_card_markup
@@ -196,10 +197,11 @@ async def _answer_shop_maintenance(callback: CallbackQuery, session: AsyncSessio
     msg = await shop_under_maintenance(session, ui)
     if not msg:
         return False
-    await callback.answer(visible_text(msg)[:180], show_alert=True)
+    ui = ui if ui is not None else await get_all_settings(session)
+    await callback.answer(general_plain_text(ui, msg, callback.from_user)[:180], show_alert=True)
     if callback.message:
         try:
-            text, send_kw = outbound_setting_text(msg, title="🛠 فروشگاه")
+            text, send_kw = general_text(ui, msg, callback.from_user, title="🛠 فروشگاه")
             await callback.message.answer(text, **send_kw)
         except Exception:
             logger.debug("_answer_shop_maintenance: ignored failure", exc_info=True)
@@ -451,10 +453,8 @@ async def shop_list(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     await _record_shop_funnel(session, db_user, "shop_open", ui=ui)
     cats, include_other = await _shop_category_menu(session, fixed_plans)
     if not any((fixed_on, trial_on, custom_on, wholesale_on, cats)):
-        text, send_kw = outbound_setting_text(
-            ui.get("shop_empty_text")
-            or feedback.NO_PLANS_FOR_SALE,
-            title="🛒 فروشگاه",
+        text, send_kw = general_text(
+            ui, ui.get("shop_empty_text") or feedback.NO_PLANS_FOR_SALE, db_user, title="🛒 فروشگاه"
         )
         if callback.message:
             await safe_edit_text(callback.message, text, reply_markup=kb.back_home(ui), **send_kw)

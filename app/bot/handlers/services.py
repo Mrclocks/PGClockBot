@@ -77,6 +77,7 @@ from app.services.telegram_proxy import service_telegram_proxies
 from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, service_has_wireguard
 from app.services.wireguard_send import send_wireguard_files
 from app.services import bot_feedback_texts as feedback
+from app.services.personal_texts import general_text
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
 import logging
 
@@ -493,12 +494,7 @@ async def svc_list(
     allow_import = import_in_services(ui)
     if not services and not reseller_label:
         if callback.message:
-            from app.services.rich_text import outbound_setting_text
-
-            text, send_kw = outbound_setting_text(
-                ui.get("empty_services_text")
-                or feedback.NO_SERVICES_YET
-            )
+            text, send_kw = general_text(ui, ui.get("empty_services_text") or feedback.NO_SERVICES_YET, db_user)
             await safe_edit_text(
                 callback.message,
                 f"{text}\n\n{EMPTY_LIST_HINT}" if allow_import else text,
@@ -697,7 +693,7 @@ async def svc_guide(callback: CallbackQuery, session: AsyncSession, db_user: Bot
     """Open per-platform guides when the catalog has entries; else plain guide_text."""
     from app.bot.handlers.guides import show_guides_list
     from app.services.connection_guides import get_connection_guides, guides_for_audience
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
+    from app.services.rich_text import rich_plain_text
 
     try:
         svc_id = int((callback.data or "").split(":")[-1])
@@ -718,7 +714,7 @@ async def svc_guide(callback: CallbackQuery, session: AsyncSession, db_user: Bot
         raw = (
             feedback.GUIDE_TEXT_NOT_SET
         )
-    text, send_kw = outbound_setting_text(raw, title="📘 آموزش اتصال")
+    text, send_kw = general_text(ui, raw, db_user, title="📘 آموزش اتصال")
     back = InlineKeyboardMarkup(
         inline_keyboard=[
             [

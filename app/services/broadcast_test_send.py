@@ -27,6 +27,7 @@ from app.services.broadcast_media import KIND_PHOTO, check_media_upload
 from app.services.broadcast_queue import broadcast_keyboard, clean_platform_text
 from app.services.main_menu_button import suppress_main_menu
 from app.services.message_buttons import shop_may_link, stored_keyboard
+from app.services.personal_texts import sample_body
 from app.services.shop_broadcast import SHOP_NO_BOT_MESSAGE, clean_shop_broadcast_text
 
 logger = logging.getLogger(__name__)
@@ -93,14 +94,14 @@ async def test_recipients(session: AsyncSession, *, shop_id: int | None) -> list
 async def build_test_message(
     session: AsyncSession, *, shop_id: int | None, text: object, buttons: str | None, media: TestMedia | None = None
 ) -> TestMessage:
-    """The body, buttons and media exactly as the worker would send them for this tenant."""
+    """The body (variables with sample values), buttons and media as the worker would send them for this tenant."""
     with_media = media is not None
     if shop_id is None:
         body = clean_platform_text(str(text or ""), with_media=with_media)
     else:
         body = clean_shop_broadcast_text(text, with_media=with_media, allow_links=await shop_may_link(session, shop_id))
     keyboard = await stored_keyboard(session, buttons, shop_id=shop_id)
-    return TestMessage(body, InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None, media)
+    return TestMessage(sample_body(body), InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None, media)
 
 
 def _refusal(exc: TelegramBadRequest | TelegramForbiddenError) -> str:

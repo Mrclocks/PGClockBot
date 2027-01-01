@@ -28,6 +28,7 @@ from app.services.trial_offer import may_offer_trial, offerable_trial_plans, sho
 from app.services.service_scope import customer_may_use_service, list_customer_services, shop_services_clause
 from app.services.users import current_shop_reseller_id, get_all_settings, on
 from app.services.message_variables import DOMAIN_USER
+from app.services.personal_texts import general_text
 from app.services import bot_feedback_texts as feedback
 import logging
 
@@ -778,7 +779,7 @@ async def cmd_help(
 ):
     """Telegram /help — guide_text from settings (no longer a keyboard button)."""
     from app.bot.menu_nav import build_main_reply_keyboard
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
+    from app.services.rich_text import rich_plain_text
 
     ui = await get_all_settings(session)
     raw = ui.get("guide_text")
@@ -786,7 +787,7 @@ async def cmd_help(
         raw = (
             feedback.GUIDE_TEXT_NOT_SET
         )
-    text, send_kw = outbound_setting_text(raw, title="📘 راهنما")
+    text, send_kw = general_text(ui, raw, db_user, title="📘 راهنما")
     main_kb, _, _ = await build_main_reply_keyboard(
         session,
         db_user,
@@ -823,8 +824,8 @@ async def orphan_cancel(
     )
 
 @router.callback_query(F.data == "help:guide")
-async def help_guide(callback: CallbackQuery, session: AsyncSession):
-    from app.services.rich_text import outbound_setting_text, rich_plain_text
+async def help_guide(callback: CallbackQuery, session: AsyncSession, db_user: BotUser | None = None):
+    from app.services.rich_text import rich_plain_text
 
     await callback.answer()
     ui = await get_all_settings(session)
@@ -833,7 +834,7 @@ async def help_guide(callback: CallbackQuery, session: AsyncSession):
         raw = (
             feedback.GUIDE_TEXT_NOT_SET
         )
-    text, send_kw = outbound_setting_text(raw, title="📘 راهنما")
+    text, send_kw = general_text(ui, raw, db_user, title="📘 راهنما")
     if callback.message:
         await safe_edit_text(
             callback.message,

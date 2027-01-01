@@ -45,6 +45,7 @@ from app.services.message_buttons import (
     shop_may_link,
 )
 from app.services.message_html import fit_html
+from app.services.personal_texts import sample_body
 from app.services.redact import user_safe_error
 from app.services.screen_titles import screen_caption, screen_heading, with_caption
 from app.services.shop_broadcast import (
@@ -400,6 +401,7 @@ async def _confirm_with_buttons(
     await state.update_data(shop_broadcast_buttons=stored, shop_broadcast_share=False)
     await state.set_state(ShopBroadcastStates.confirm)
     ui = await get_all_settings(session)
+    body = sample_body(body)
     preview = fit_html(body, CONFIRM_PREVIEW_CHARS)
     rows = preview_keyboard(
         stored, await sender_screen_labels(session, shop_id), miniapp_url=await sender_miniapp_url(session, shop_id)

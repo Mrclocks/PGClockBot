@@ -42,6 +42,7 @@ from app.services.ticket_thread_view import ticket_thread_rich
 from app.services.tickets import TicketAttachment, customer_visible, get_ticket, list_user_tickets
 from app.services.users import current_shop_reseller_id, get_all_settings
 from app.services import bot_feedback_texts as feedback
+from app.services.personal_texts import general_text
 from app.services.screen_titles import screen_title_raw
 import logging
 
@@ -81,16 +82,14 @@ def _active_contacts_from_ui(ui: dict) -> list[dict]:
     return active_support_contacts(parse_support_contacts(ui.get("support_contacts")))
 
 @router.callback_query(F.data == "support:home")
-async def support_home(callback: CallbackQuery, session: AsyncSession):
-    from app.services.rich_text import outbound_setting_text
-
+async def support_home(callback: CallbackQuery, session: AsyncSession, db_user: BotUser | None = None):
     await callback.answer()
     ui = await get_all_settings(session)
     contacts = _active_contacts_from_ui(ui)
 
     default_support = "تیکت جدید بسازید یا تیکت‌های قبلی را ببینید."
-    text, send_kw = outbound_setting_text(
-        ui.get("support_text") or default_support,
+    text, send_kw = general_text(
+        ui, ui.get("support_text") or default_support, db_user,
         title_raw=screen_title_raw(ui, "c.support"),
     )
     if callback.message:
@@ -107,14 +106,13 @@ async def support_home(callback: CallbackQuery, session: AsyncSession):
         return
 
 @router.callback_query(F.data == "support:tickets")
-async def support_tickets_home(callback: CallbackQuery, session: AsyncSession):
+async def support_tickets_home(callback: CallbackQuery, session: AsyncSession, db_user: BotUser | None = None):
     from app.bot.nav_inline import support_hub_keyboard
-    from app.services.rich_text import outbound_setting_text
 
     await callback.answer()
     ui = await get_all_settings(session)
-    text, send_kw = outbound_setting_text(
-        ui.get("support_text") or "پیام خود را بنویسید؛ تیم پشتیبانی پاسخ می‌دهد.",
+    text, send_kw = general_text(
+        ui, ui.get("support_text") or "پیام خود را بنویسید؛ تیم پشتیبانی پاسخ می‌دهد.", db_user,
         title="🎧 پشتیبانی — تیکت",
     )
     if callback.message:

@@ -52,7 +52,7 @@ from app.services.entry_approval_notify import (
 )
 from app.services.member_join_notify import claim_join_notice
 from app.services.reseller_access import effective_menu_role
-from app.services.rich_text import outbound_setting_text
+from app.services.personal_texts import general_text
 from app.services.support_button import support_row
 from app.services.users import DEFAULT_SETTINGS, get_all_settings
 
@@ -90,7 +90,9 @@ def _retry_line(retry_at: datetime) -> str:
     return f"\n\nبعد از {hours} ساعت می‌توانید دوباره درخواست بدهید."
 
 
-def _gate_message(state: GateState, ui: dict[str, str], config: EntryApprovalConfig) -> tuple[str, dict[str, Any], InlineKeyboardMarkup | None]:
+def _gate_message(
+    state: GateState, ui: dict[str, str], config: EntryApprovalConfig, *, reader: BotUser
+) -> tuple[str, dict[str, Any], InlineKeyboardMarkup | None]:
     rows: list[list[InlineKeyboardButton]] = []
     append = ""
     if state.step is GateStep.PENDING:
@@ -104,20 +106,22 @@ def _gate_message(state: GateState, ui: dict[str, str], config: EntryApprovalCon
                 append = _retry_line(state.retry_at)
     if config.show_support:
         rows.append(support_row())
-    text, kwargs = outbound_setting_text(_setting_text(ui, key), append=append or None)
+    text, kwargs = general_text(ui, _setting_text(ui, key), reader, append=append or None)
     return text, kwargs, InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
-async def show_gate(message: Message, state: GateState, ui: dict[str, str], config: EntryApprovalConfig) -> None:
+async def show_gate(
+    message: Message, state: GateState, ui: dict[str, str], config: EntryApprovalConfig, *, reader: BotUser
+) -> None:
     """Tell the customer where their request stands (or ask for the phone first)."""
     if state.step is GateStep.NEEDS_PHONE:
-        text, kwargs = outbound_setting_text(_setting_text(ui, KEY_PHONE_TEXT))
+        text, kwargs = general_text(ui, _setting_text(ui, KEY_PHONE_TEXT), reader)
         keyboard = ReplyKeyboardMarkup(
             keyboard=[[KeyboardButton(text=PHONE_BUTTON, request_contact=True)]], resize_keyboard=True, one_time_keyboard=True,
         )
         await message.answer(text, reply_markup=keyboard, **kwargs)
         return
-    text, kwargs, markup = _gate_message(state, ui, config)
+    text, kwargs, markup = _gate_message(state, ui, config, reader=reader)
     await message.answer(text, reply_markup=markup or ReplyKeyboardRemove(), **kwargs)
 
 
@@ -142,7 +146,7 @@ async def run_entry_gate(
     if state.is_open:
         return False
     await notify_if_due(message.bot, session, db_user, state, shop_key=shop_key, phone=phone)
-    await show_gate(message, state, ui, config)
+    await show_gate(message, state, ui, config, reader=db_user)
     return True
 
 
@@ -213,7 +217,7 @@ class EntryApprovalMiddleware(BaseMiddleware):
         if state.is_open:
             return await handler(event, data)
         await notify_if_due(data.get("bot"), session, db_user, state, shop_key=shop_key)
-        await self._refuse(message, callback, state, ui, config)
+        await self._refuse(message, callback, state, ui, config, reader=db_user)
         return None
 
     @staticmethod
@@ -229,12 +233,13 @@ class EntryApprovalMiddleware(BaseMiddleware):
 
     @staticmethod
     async def _refuse(
-        message: Message | None, callback: CallbackQuery | None, state: GateState, ui: dict[str, str], config: EntryApprovalConfig
+        message: Message | None, callback: CallbackQuery | None, state: GateState, ui: dict[str, str],
+        config: EntryApprovalConfig, *, reader: BotUser,
     ) -> None:
         try:
             if callback is not None:
                 await callback.answer(_refusal_toast(state), show_alert=True)
             elif message is not None:
-                await show_gate(message, state, ui, config)
+                await show_gate(message, state, ui, config, reader=reader)
         except TelegramAPIError:
             logger.debug("entry gate notice failed", exc_info=True)

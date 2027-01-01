@@ -37,6 +37,7 @@ from app.services.formatting import (
     format_expire_short,
     hold_duration_from_info,
     is_on_hold_status,
+    parse_expire,
     status_label_plain,
 )
 from app.services.message_variables import DOMAIN_QR, render_message_template
@@ -125,6 +126,12 @@ def validity_text(info: Mapping[str, Any]) -> str:
     if shown == "—" and not is_on_hold_status(status):
         return UNLIMITED
     return shown
+
+
+def validity_date(info: Mapping[str, Any]) -> str:
+    """The expiry date alone; «نامحدود», or the duration that starts on the first connection, when there is none."""
+    expires = parse_expire(info.get("expire"))
+    return date_parts(expires)["date"] if expires else validity_text(info)
 
 
 def service_summary(info: Mapping[str, Any] | None, *, plan_name: str) -> list[tuple[str, RichValue]]:

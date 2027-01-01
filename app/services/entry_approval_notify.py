@@ -33,6 +33,7 @@ from app.services.entry_approval_config import (
 )
 from app.services.notifications import _buyer_rows, _dispatch_dual_notify
 from app.services.payer_notify import notify_payer
+from app.services.personal_texts import general_text
 from app.services.referral_scope import is_referral_of_shop
 from app.services.replaceable_notices import remove_decided_notices
 from app.services.staff_notice_card import NoticeCard, NoticeRow
@@ -162,8 +163,10 @@ async def tell_customer(session: AsyncSession, decision: Decision, *, bot: Bot |
     """Send the customer the shop's approval or rejection text, through that shop's bot."""
     ui = await get_all_settings(session, reseller_id=decision.shop_key or None)
     key = KEY_APPROVED_TEXT if decision.status == STATUS_APPROVED else KEY_REJECTED_TEXT
+    customer = await session.get(BotUser, decision.user_id)
+    text, send_kw = general_text(ui, ui.get(key), customer, title=CUSTOMER_TITLE)
     return await notify_payer(
-        session, decision.user_id, title=CUSTOMER_TITLE, body=ui.get(key) or "",
+        session, decision.user_id, title=CUSTOMER_TITLE, body=text, send_kw=send_kw,
         shop_id=decision.shop_key or None,
         reply_markup=_customer_markup(decision.status, show_support=read_config(ui).show_support),
         bot=bot,
