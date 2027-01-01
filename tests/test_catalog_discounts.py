@@ -205,7 +205,7 @@ class CatalogDiscountTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot.send_message.await_count, 2)
         args = bot.send_message.call_args_list[0]
         self.assertEqual({call.args[0] for call in bot.send_message.call_args_list}, {104, 105})
-        self.assertIsNone(args.kwargs["parse_mode"])
+        self.assertEqual(args.kwargs["parse_mode"], "HTML")
         self.assertIn(f"{format_number(24)} ساعت", args.args[1])
         self.assertIn(expiry_input(first.ends_at), args.args[1])
 

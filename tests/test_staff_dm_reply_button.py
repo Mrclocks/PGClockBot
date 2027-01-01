@@ -80,7 +80,7 @@ class SendStaffDmReplyMarkupTests(unittest.IsolatedAsyncioTestCase):
             await send_staff_dm(
                 session,
                 user,
-                "متن تست",
+                "متن <b>تست</b>",
                 shop_id=None,
                 actor="Admin",
                 sender_tg=999,
@@ -90,6 +90,7 @@ class SendStaffDmReplyMarkupTests(unittest.IsolatedAsyncioTestCase):
         kwargs = create_tkt.await_args.kwargs
         self.assertEqual(kwargs["user_id"], 11)
         self.assertEqual(kwargs["body"], "متن تست")
+        self.assertEqual(kwargs["body_html"], "متن <b>تست</b>")
         self.assertEqual(kwargs["sender_tg"], 999)
         self.assertIsNone(kwargs["reseller_id"])
         markup.assert_called_once_with(55)
@@ -97,6 +98,7 @@ class SendStaffDmReplyMarkupTests(unittest.IsolatedAsyncioTestCase):
         send_kwargs = bot.send_message.await_args.kwargs
         self.assertEqual(send_kwargs.get("reply_markup"), "MARKUP")
         self.assertEqual(send_kwargs.get("parse_mode"), "HTML")
+        self.assertIn("متن <b>تست</b>", bot.send_message.await_args.args[1])
         self.assertIn("پیام پشتیبانی", bot.send_message.await_args.args[1])
 
 

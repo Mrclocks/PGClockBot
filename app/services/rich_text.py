@@ -122,7 +122,7 @@ def rich_plain_text(raw: str | None) -> str:
 
 def visible_text(raw: str | None) -> str:
     """What a setting text looks like on screen, as plain text for non-Telegram clients."""
-    return html_visible_text(rich_plain_text(raw)).strip()
+    return html_visible_text(rich_setting_html(raw)).strip()
 
 
 class _RichPieces(HTMLParser):
@@ -494,6 +494,7 @@ MESSAGE_RICH_KEYS = frozenset(
 HTML_TEXT_KEYS = frozenset(
     {
         *HTML_TEMPLATE_EMOJI_KEYS,
+        *(key for key in CONNECTION_STATUS_RICH_KEYS if not key.endswith("_title")),
         "welcome_text",
         "guide_text",
         "faq_text",
@@ -577,17 +578,37 @@ def _iter_rich_web_keys(values: dict) -> list[str]:
     return sorted(keys)
 
 
+def web_setting_text(key: str, raw: str | None) -> str:
+    """What the web form shows for a stored text.
+
+    A message text formatted in the bot is shown with its tags, so changing a word there keeps the bold words
+    and premium emoji around it; titles, button labels and fixed bot texts take no tags and are shown as words.
+    """
+    if key in HTML_TEXT_KEYS and unpack_rich_text(raw)[1]:
+        return rich_setting_html(raw)
+    return rich_plain_text(raw)
+
+
+def is_same_web_text(key: str, raw: str | None, submitted: str | None) -> bool:
+    """Whether a submitted form still holds what it showed (a browser sends CRLF line ends)."""
+    return _form_lines(web_setting_text(key, raw)).strip() == _form_lines(submitted).strip()
+
+
+def _form_lines(value: str | None) -> str:
+    return (value or "").replace("\r\n", "\n")
+
+
 def prepare_settings_values_for_web(values: dict) -> dict:
-    """Unpack rich keys to plain text for web textareas."""
+    """The stored rich texts as the web form shows them, see ``web_setting_text``."""
     out = dict(values)
     for key in _iter_rich_web_keys(out):
         if key in out:
-            out[key] = rich_plain_text(out.get(key))
+            out[key] = web_setting_text(key, out.get(key))
     return out
 
 
 def merge_rich_settings_on_save(existing: dict, payload: dict) -> dict:
-    """Keep packed entities when web save did not change visible text."""
+    """Keep the stored form, with its formatting and premium emoji, of every text the form did not change."""
     keys = set(MESSAGE_RICH_KEYS)
     for k in list(payload.keys()) + list(existing.keys()):
         if _is_web_rich_key(k):
@@ -595,10 +616,11 @@ def merge_rich_settings_on_save(existing: dict, payload: dict) -> dict:
     for key in keys:
         if key not in payload:
             continue
-        new_plain = payload.get(key) or ""
         old_raw = existing.get(key)
-        if rich_plain_text(old_raw) == new_plain:
-            payload[key] = old_raw if old_raw is not None else new_plain
+        if old_raw is not None and is_same_web_text(key, old_raw, payload[key]):
+            payload[key] = old_raw
+        else:
+            payload[key] = _form_lines(payload[key])
     return payload
 
 

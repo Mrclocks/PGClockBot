@@ -31,8 +31,9 @@ _REQUIRED_ATTRIBUTE = {
     "tg-emoji": re.compile(r"""\semoji-id\s*=\s*["']\d+["']""", re.IGNORECASE),
     "tg-time": re.compile(r"""\sunix\s*=\s*["']\d+["']""", re.IGNORECASE),
 }
-INVALID_TAG_MESSAGE = "برچسب <{tag}> ویژگی لازم را ندارد (مثلاً href برای لینک). متن را درست کنید."
-UNBALANCED_MESSAGE = "برچسب‌های HTML متن کامل نیستند (مثلاً <b> باز شده ولی بسته نشده). متن را درست کنید."
+# No angle brackets here: these are also shown in Telegram, where they would be read as tags.
+INVALID_TAG_MESSAGE = "برچسب {tag} ویژگی لازم را ندارد (مثلاً href برای لینک). متن را درست کنید."
+UNBALANCED_MESSAGE = "برچسب‌های HTML متن کامل نیستند (مثلاً برچسب b باز شده ولی بسته نشده). متن را درست کنید."
 
 
 def _escape_text(chunk: str) -> str:

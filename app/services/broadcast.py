@@ -161,6 +161,7 @@ async def send_broadcast(
     log = BroadcastLog(
         audience=audience,
         text=body,
+        is_html=True,
         total=total,
         ok_count=ok,
         fail_count=fail,

@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import html
 import logging
-import re
 from dataclasses import dataclass
 from typing import Iterable
 
@@ -14,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, Plan, UserService
 from app.services.chat_records import keeps_sent
+from app.services.group_message_text import checked_message_html
 from app.services.message_buttons import (
     ButtonInput,
     ButtonRules,
@@ -22,6 +22,7 @@ from app.services.message_buttons import (
     sender_screen_labels,
     shop_may_link,
 )
+from app.services.message_html import html_visible_text
 from app.services.numbers import to_fa_digits
 from app.services.service_scope import list_customer_services
 from app.services.users_ops import (
@@ -35,22 +36,24 @@ MAX_STAFF_MESSAGE_LEN = 2000
 MAX_BULK_RECIPIENTS = 40
 _BULK_SEND_DELAY = 0.05
 
-_TAG_RE = re.compile(r"<[^>]+>")
+@dataclass(frozen=True, slots=True)
+class StaffMessageText:
+    """A checked staff message: as sent, and as the customer reads it (kept as the ticket's text)."""
+
+    body_html: str
+    plain: str
 
 
-def normalize_staff_message(raw: str) -> str:
-    """Validate staff text and strip pasted tags (plain text, not HTML-escaped)."""
-    text = (raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    if not text:
+def staff_message_text(raw: str, *, allow_links: bool) -> StaffMessageText:
+    """Staff text with the tags Telegram supports; ``ValueError`` when empty, too long or with broken tags."""
+    text = (raw or "").replace("\r\n", "\n").replace("\r", "\n")
+    body = checked_message_html(text, allow_links=allow_links)
+    plain = html_visible_text(body).strip()
+    if not plain:
         raise ValueError("متن پیام خالی است")
-    if len(text) > MAX_STAFF_MESSAGE_LEN:
+    if len(plain) > MAX_STAFF_MESSAGE_LEN:
         raise ValueError(f"متن پیام حداکثر {to_fa_digits(MAX_STAFF_MESSAGE_LEN)} کاراکتر باشد")
-    return _TAG_RE.sub("", text)
-
-
-def sanitize_staff_message(raw: str) -> str:
-    """Plain staff text → safe Telegram HTML (escaped, newlines preserved)."""
-    return html.escape(normalize_staff_message(raw))
+    return StaffMessageText(body, plain)
 
 
 def wrap_staff_dm(body_html: str, *, actor: str | None = None) -> str:
@@ -82,8 +85,8 @@ async def send_staff_dm(
         raise ValueError("کاربر مسدود است — ابتدا مسدودی را بردارید")
     if not user.telegram_id:
         raise ValueError("شناسه تلگرام کاربر مشخص نیست")
-    plain = normalize_staff_message(text)
-    payload = wrap_staff_dm(html.escape(plain), actor=actor)
+    checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id))
+    payload = wrap_staff_dm(checked.body_html, actor=actor)
     extra_rows = await _dm_button_rows(session, user, shop_id, buttons)
 
     from app.services.notifications import ticket_action_markup
@@ -93,7 +96,8 @@ async def send_staff_dm(
     ticket = await create_staff_outbound_ticket(
         session,
         user_id=int(user.id),
-        body=plain,
+        body=checked.plain,
+        body_html=checked.body_html,
         sender_tg=int(sender_tg or 0),
         reseller_id=shop_id,
     )
@@ -241,8 +245,8 @@ async def bulk_staff_dm(
     if len(targets) > MAX_BULK_RECIPIENTS:
         raise ValueError(f"حداکثر {to_fa_digits(MAX_BULK_RECIPIENTS)} گیرنده در هر ارسال")
 
-    plain = normalize_staff_message(text)
-    payload = wrap_staff_dm(html.escape(plain), actor=actor)
+    checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id))
+    payload = wrap_staff_dm(checked.body_html, actor=actor)
     from app.services.notifications import ticket_action_markup
     from app.services.reseller_bots import open_notify_bot_for_user
     from app.services.tickets import create_staff_outbound_ticket
@@ -254,7 +258,8 @@ async def bulk_staff_dm(
             ticket = await create_staff_outbound_ticket(
                 session,
                 user_id=int(u.id),
-                body=plain,
+                body=checked.plain,
+                body_html=checked.body_html,
                 sender_tg=int(sender_tg or 0),
                 reseller_id=shop_id,
             )

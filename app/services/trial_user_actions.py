@@ -23,6 +23,7 @@ from app.db.models import (
     TrialClaim,
 )
 from app.services.campaigns import clean_campaign_text
+from app.services.message_buttons import shop_may_link
 from app.services.platform_identity import is_explicit_owner_staff
 from app.services.table_bulk import MAX_BULK, bulk_toggle_block, parse_bulk_ids
 from app.services.staff_audit import actor_from_staff, add_staff_action
@@ -90,7 +91,7 @@ async def message_trial_users(
     """
     if request_key and (existing := await _campaign_for_key(session, shop_id, request_key)):
         return existing
-    body = clean_campaign_text(text)
+    body = clean_campaign_text(text, allow_links=await shop_may_link(session, shop_id))
     wanted = parse_bulk_ids(user_ids)
     allowed = await trial_taker_ids(session, shop_id=shop_id, user_ids=wanted)
     opted_out = select(MarketingPreference.user_id).where(
@@ -117,6 +118,7 @@ async def message_trial_users(
         audience=SELECTED_AUDIENCE,
         days=1,
         text=body,
+        is_html=True,
         status="running",
         created_by=_actor_label(staff),
         request_key=request_key,

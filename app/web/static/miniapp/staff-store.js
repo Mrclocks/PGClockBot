@@ -252,7 +252,7 @@
   function broadcastFormHtml(draft, segment, count) {
     return `<form data-form="staff-broadcast">${pickRowHtml("گیرنده‌ها", segment.label, "staff-segment")}
       <p class="lead">${esc(segment.days ? `${segment.hint} (${num(segment.days)} روز).` : `${segment.hint}.`)}</p>
-      <label class="form-field"><span>متن پیام</span><textarea name="text" rows="6" maxlength="${TEXT_MAX}" data-input="staff-form">${esc(draft.text || "")}</textarea></label>
+      <label class="form-field"><span>متن پیام</span><textarea name="text" rows="6" maxlength="${TEXT_MAX}" data-input="staff-form">${esc(draft.text || "")}</textarea><span class="muted sm">برای درشت کردن: <code dir="ltr">&lt;b&gt;متن&lt;/b&gt;</code></span></label>
       <div id="staff-after">${audienceHtml(count)}</div>${P.submitHtml("send", "فرستادن پیام")}</form>`;
   }
 

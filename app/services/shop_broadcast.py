@@ -24,6 +24,8 @@ from app.services.broadcast_media import CAPTION_TOO_LONG, BroadcastMedia, text_
 from app.services.broadcast_queue import STATUS_QUEUED, media_columns, scheduled_spec
 from app.services.broadcast_schedule import checked_send_after
 from app.services.campaigns import RECIPIENT_LIMIT, claim_shop_message_slot
+from app.services.group_message_text import checked_message_html
+from app.services.message_buttons import shop_may_link
 from app.services.numbers import to_fa_digits
 from app.services.rich_text import utf16_len
 
@@ -40,25 +42,24 @@ def shop_audience_clause(shop_id: int, spec: AudienceSpec | None = None):
     return audience_clause(spec or make_spec("all", shop_id=int(shop_id)), shop_id=int(shop_id))
 
 
-def clean_shop_broadcast_text(raw: object, *, with_media: bool = False) -> str:
-    """Validate and return the raw body; escaping happens only at Telegram send time.
+def clean_shop_broadcast_text(raw: object, *, with_media: bool = False, allow_links: bool = False) -> str:
+    """Validate the body and return it as the HTML Telegram accepts (see ``checked_message_html``).
 
     With media the body is the caption: it may be empty and is limited to Telegram's caption length.
     """
-    text = str(raw or "").replace("\x00", "").strip()
+    text = checked_message_html(raw, allow_links=allow_links)
     if not text and not with_media:
         raise ValueError("متن پیام خالی است")
     limit = text_limit(with_media=with_media, default=MAX_SHOP_TEXT_UTF16)
     too_long = CAPTION_TOO_LONG if with_media else f"متن پیام خیلی طولانی است (حداکثر {to_fa_digits(MAX_SHOP_TEXT_UTF16)})"
-    # Escaped HTML must still fit Telegram's limit when the worker sends with parse_mode=HTML.
-    if utf16_len(text) > limit or utf16_len(html.escape(text, quote=False)) > limit:
+    if utf16_len(text) > limit:
         raise ValueError(too_long)
     return text
 
 
-def shop_broadcast_html_snippet(raw: object, *, limit: int) -> str:
-    """Truncate the raw body first, then escape, so HTML entities are never split."""
-    snippet = str(raw or "")[: max(0, int(limit))]
+def shop_broadcast_html_snippet(plain: str, *, limit: int) -> str:
+    """Truncate the readable text first, then escape, so HTML entities are never split."""
+    snippet = plain[: max(0, int(limit))]
     return html.escape(snippet, quote=False)
 
 
@@ -106,7 +107,9 @@ async def queue_shop_broadcast(
     """
     if not isinstance(shop_id, int) or isinstance(shop_id, bool) or shop_id <= 0:
         raise ValueError("فروشگاه نامعتبر است")
-    body = clean_shop_broadcast_text(text, with_media=media is not None)
+    body = clean_shop_broadcast_text(
+        text, with_media=media is not None, allow_links=await shop_may_link(session, shop_id)
+    )
     key = parse_shop_request_key(request_key, shop_id=shop_id)
     existing = await session.scalar(select(BroadcastLog).where(BroadcastLog.request_key == key))
     if existing is not None:
@@ -131,6 +134,7 @@ async def queue_shop_broadcast(
                 audience=spec.segment,
                 audience_spec=spec.to_json(),
                 text=body,
+                is_html=True,
                 total=total,
                 created_by=(created_by or "")[:128] or None,
                 status=STATUS_QUEUED,

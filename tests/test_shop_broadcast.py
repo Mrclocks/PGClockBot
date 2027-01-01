@@ -280,15 +280,14 @@ class CapAndIdempotencyTests(ShopBroadcastCase):
 
 
 class InputAndFailureTests(ShopBroadcastCase):
-    async def test_raw_text_is_stored_and_escaped_only_at_send(self):
+    async def test_tags_are_kept_and_everything_else_is_escaped(self):
         with self.assertRaises(ValueError):
             clean_shop_broadcast_text("   ")
         with self.assertRaises(ValueError):
             clean_shop_broadcast_text("x" * 5000)
-        raw = '<b>hi</b> & <a href="x">y</a>'
+        raw = "<b>hi</b> & 1 < 2"
         cleaned = clean_shop_broadcast_text(raw)
-        self.assertEqual(cleaned, raw)
-        self.assertIn("<b>", cleaned)
+        self.assertEqual(cleaned, "<b>hi</b> &amp; 1 &lt; 2")
         # Truncate first, then escape — never cut mid-entity the way escape-then-slice would.
         amp_heavy = "a" * 38 + "&x"
         snippet = shop_broadcast_html_snippet(amp_heavy, limit=40)
@@ -298,11 +297,10 @@ class InputAndFailureTests(ShopBroadcastCase):
         log = await queue_shop_broadcast(
             self.session, shop_id=SHOP_A, text=raw, created_by="a", request_key=new_shop_request_key()
         )
-        self.assertEqual(log.text, raw)
+        self.assertEqual(log.text, cleaned)
         await self.run_all(log.id)
         self.assertTrue(self.bot.bodies)
-        self.assertEqual(self.bot.bodies[0], html.escape(raw, quote=False))
-        self.assertNotIn("<b>", self.bot.bodies[0])
+        self.assertEqual(self.bot.bodies[0], cleaned)
 
     async def test_platform_broadcast_does_not_reescape_html(self):
         body = "<b>owner</b>"

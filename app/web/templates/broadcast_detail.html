@@ -60,7 +60,7 @@
   {% endif %}
 
   {% call ds_sec('متن پیام', flush=true) %}
-    {{ sent_bubble(log.text) }}
+    {{ sent_bubble(message_text) }}
   {% endcall %}
 
 </div>

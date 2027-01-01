@@ -67,6 +67,7 @@ from app.bot.reseller_apply_name_step import ask_requested_username
 from app.services.users import get_all_settings
 from app.services.redact import user_safe_error
 from app.services import bot_feedback_texts as feedback
+from app.services.message_html import message_html
 from app.services.notice_links import notice_markup
 from app.services.payg_cap_state import suspension_text
 from app.services.payg_forgive import KIND_FORGIVEN
@@ -473,7 +474,7 @@ async def res_user_message_send(
         await state.clear()
         await message.answer(feedback.NO_ACCESS_REPLY)
         return
-    await state.update_data(msg_text=message.text or "")
+    await state.update_data(msg_text=message_html(message))
     await ask_for_buttons(message, state, flow=SHOP_DM_FLOW, shop_id=int(owner_id), renew=True)
 
 

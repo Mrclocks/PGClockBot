@@ -8,14 +8,16 @@ from unittest.mock import AsyncMock
 
 
 class StaffMessageSanitizeTests(unittest.TestCase):
-    def test_sanitize_strips_tags_and_limits(self):
-        from app.services.users_quick import MAX_STAFF_MESSAGE_LEN, sanitize_staff_message
+    def test_tags_and_comparisons_are_kept_within_the_limit(self):
+        from app.services.users_quick import MAX_STAFF_MESSAGE_LEN, staff_message_text
 
-        self.assertEqual(sanitize_staff_message("سلام <b>x</b>"), "سلام x")
-        with self.assertRaises(ValueError):
-            sanitize_staff_message("   ")
-        with self.assertRaises(ValueError):
-            sanitize_staff_message("x" * (MAX_STAFF_MESSAGE_LEN + 1))
+        checked = staff_message_text("سلام <b>x</b> 1 < 2 > 0", allow_links=False)
+        self.assertEqual(checked.body_html, "سلام <b>x</b> 1 &lt; 2 &gt; 0")
+        self.assertEqual(checked.plain, "سلام x 1 < 2 > 0")
+        staff_message_text("<b>" + "x" * MAX_STAFF_MESSAGE_LEN + "</b>", allow_links=False)
+        for refused in ("   ", "<b> </b>", "x" * (MAX_STAFF_MESSAGE_LEN + 1), "<b>باز"):
+            with self.subTest(refused[:10]), self.assertRaises(ValueError):
+                staff_message_text(refused, allow_links=False)
 
     def test_wrap_includes_title(self):
         from app.services.users_quick import wrap_staff_dm

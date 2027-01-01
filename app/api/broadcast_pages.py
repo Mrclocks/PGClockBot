@@ -43,6 +43,7 @@ from app.services.broadcast_queue import (
 from app.services.broadcast_schedule import day_choices, schedule_label, send_time_from_form
 from app.services.campaigns import RECIPIENT_LIMIT
 from app.services.marketing_nav import can_open_campaigns, channels_page
+from app.services.group_message_text import readable_text
 from app.services.message_buttons import broadcast_buttons, buttons_form_context, form_inputs
 from app.services.redact import user_safe_error
 from app.services.security_policy import content_length_ok
@@ -131,6 +132,11 @@ def history_labels(rows: list[BroadcastLog]) -> dict[int, str]:
     return {int(row.id): stored_label(row.audience_spec, row.audience, shop_id=row.shop_id) for row in rows}
 
 
+def message_texts(rows: list[BroadcastLog]) -> dict[int, str]:
+    """Each message as its customers read it, without tags."""
+    return {int(row.id): readable_text(row) for row in rows}
+
+
 async def page_context(session: AsyncSession, page: BroadcastPage) -> dict[str, object]:
     history = await list_broadcast_history(session, limit=HISTORY_LIMIT, shop_id=page.shop_id)
     segments = segments_for(page.shop_id)
@@ -147,6 +153,7 @@ async def page_context(session: AsyncSession, page: BroadcastPage) -> dict[str, 
         "recipient_limit": None if page.is_platform else RECIPIENT_LIMIT,
         "history": history,
         "history_labels": history_labels(history),
+        "message_texts": message_texts(history),
         "schedule_labels": schedule_labels(history),
         "send_days": day_choices(),
         "status_labels": STATUS_LABELS,

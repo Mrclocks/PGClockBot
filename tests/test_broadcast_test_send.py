@@ -80,10 +80,10 @@ class SendTests(TestSendCase):
         self.assertEqual(bot.sent[0][1], "<b>hi</b> 1 &lt; 2")
         self.assertEqual(await self.session.scalar(select(func.count()).select_from(BroadcastLog)), 0)
 
-    async def test_a_shop_test_goes_only_to_that_shop_owner_with_its_text_escaped(self):
+    async def test_a_shop_test_goes_only_to_that_shop_owner_with_its_tags(self):
         bot = FakeBot()
         self.assertEqual(await self.send(bot, shop_id=SHOP_A, text="<b>hi</b>"), 1)
-        self.assertEqual(bot.sent, [(9020, "&lt;b&gt;hi&lt;/b&gt;", None)])
+        self.assertEqual(bot.sent, [(9020, "<b>hi</b>", None)])
 
     async def test_buttons_are_sent_under_the_message(self):
         bot = FakeBot()

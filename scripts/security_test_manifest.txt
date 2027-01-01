@@ -386,6 +386,8 @@ tests/test_broadcast_failures.py
 tests/test_broadcast_retry.py
 tests/test_broadcast_schedule.py
 tests/test_broadcast_test_send.py
+# Tags in shop messages: hidden links only with the link permission, broken tags refused, old rows sent as typed.
+tests/test_group_message_tags.py
 # Buttons under staff messages: link permission per shop, presets per shop, renewal of own services only.
 tests/test_message_buttons.py
 tests/test_message_button_colors.py

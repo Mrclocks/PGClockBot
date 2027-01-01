@@ -148,7 +148,7 @@
   function messageHtml(draft) {
     return `<form data-form="staff-message"><label class="form-field"><span>متن پیام</span>
         <textarea name="text" rows="5" maxlength="${MESSAGE_MAX}" data-input="staff-form">${esc(draft.text || "")}</textarea>
-        <span class="muted sm">از طرف پشتیبانی در ربات فرستاده می‌شود و در تیکت‌های کاربر می‌ماند.</span></label>${submitHtml("send", "فرستادن پیام")}</form>`;
+        <span class="muted sm">از طرف پشتیبانی در ربات فرستاده می‌شود و در تیکت‌های کاربر می‌ماند. برای درشت کردن: <code dir="ltr">&lt;b&gt;متن&lt;/b&gt;</code></span></label>${submitHtml("send", "فرستادن پیام")}</form>`;
   }
 
   function newCustomerHtml(draft) {

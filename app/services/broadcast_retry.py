@@ -91,6 +91,7 @@ async def queue_retry(
         audience=log.audience,
         audience_spec=log.audience_spec,
         text=log.text,
+        is_html=log.is_html,
         buttons=log.buttons,
         total=total,
         created_by=(created_by or "")[:128] or None,

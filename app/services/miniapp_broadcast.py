@@ -6,8 +6,6 @@ one ready-made group; photos, buttons, a later time and extra filters stay in th
 
 from __future__ import annotations
 
-import html
-import re
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,6 +25,7 @@ from app.services.broadcast_queue import (
 )
 from app.services.campaigns import RECIPIENT_LIMIT
 from app.services.gift_codes import utc
+from app.services.group_message_text import readable_text
 from app.services.miniapp_staff import MiniStaff
 from app.services.miniapp_staff_actor import desk_staff
 from app.services.miniapp_store import BROADCAST_PERMISSION
@@ -37,14 +36,12 @@ from app.services.staff_audit import actor_from_staff
 
 HISTORY_SHOWN = 30
 TEXT_SHOWN = 1000
-_TAG = re.compile(r"</?[a-z][^>]*>", re.IGNORECASE)
 _TONES = {STATUS_FAILED: "danger", STATUS_CANCELLED: "danger", **dict.fromkeys(ACTIVE_STATUSES, "warn")}
 
 
 def _words_of(row: BroadcastLog) -> str:
-    """The message as it reads; a platform message is stored as Telegram HTML, a shop's as typed."""
-    text = row.text or ""
-    return (html.unescape(_TAG.sub("", text)) if row.shop_id is None else text)[:TEXT_SHOWN]
+    """The message as the customer reads it, without tags."""
+    return readable_text(row)[:TEXT_SHOWN]
 
 
 def _item(row: BroadcastLog) -> dict[str, Any]:

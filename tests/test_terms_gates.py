@@ -101,9 +101,10 @@ class RichTextTermsTests(unittest.TestCase):
         )
         values = {"terms_entry_text": packed, "terms_entry_btn": "OK"}
         web = prepare_settings_values_for_web(values)
-        self.assertEqual(web["terms_entry_text"], "Hi!")
-        # unchanged plain on save keeps packed
-        payload = {"terms_entry_text": "Hi!"}
+        # The form shows the formatting as tags, so editing a word there keeps the rest.
+        self.assertEqual(web["terms_entry_text"], '<tg-emoji emoji-id="9">Hi</tg-emoji>!')
+        # unchanged text on save keeps packed
+        payload = {"terms_entry_text": web["terms_entry_text"]}
         merged = merge_rich_settings_on_save(values, payload)
         self.assertEqual(merged["terms_entry_text"], packed)
         # changed text drops packing
