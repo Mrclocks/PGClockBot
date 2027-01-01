@@ -167,6 +167,13 @@ class BotPanel(RoleAdminPanel):
     async def delete_admin(self, username: str) -> dict[str, Any]:
         return self._write("delete_admin", username)
 
+    async def list_users_of_admin(self, username: str, *, limit: int, offset: int) -> dict[str, Any]:
+        users = [await self.get_user_by_id(user_id) for user_id, owner in self.owners.items() if owner == username]
+        return {"users": users[offset:offset + limit], "total": len(users)}
+
+    async def delete_admin_moving_users(self, username: str, target_id: int) -> None:
+        self._write("delete_and_move", username, target_id)
+
     async def reset_admin_usage(self, username: str) -> dict[str, Any]:
         return self._write("reset_admin", username)
 

@@ -6,6 +6,7 @@ import html
 import logging
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
+from typing import Any
 
 import httpx
 from aiogram.exceptions import TelegramBadRequest
@@ -97,10 +98,13 @@ async def show(callback: CallbackQuery, ctx: PgContext, count: int, build: Calla
 
 
 async def act_with_reason(
-    callback: CallbackQuery, ctx: PgContext, count: int, *, label: str, back: Callable[..., str],
+    callback: CallbackQuery, ctx: PgContext, count: int, *, label: str | Callable[[Any], str], back: Callable[..., str],
     check: Callable[..., Awaitable[object]], act: Callable[..., Awaitable[str]],
 ) -> None:
-    """Run ``act(ctx, *ids, reason)`` once per typed reason; ``check`` refuses before a reason is asked for."""
+    """Run ``act(ctx, *ids, reason)`` once per typed reason; ``check`` refuses before a reason is asked for.
+
+    ``label`` names the reason; a function builds it from what ``check`` returned.
+    """
     ids = callback_ids(callback, count)
     if ids is None:
         await callback.answer(feedback.INVALID, show_alert=True)
@@ -109,8 +113,8 @@ async def act_with_reason(
     reason = await take_reason(ctx.state, callback)
     try:
         if reason is None:
-            await check(ctx, *ids)
-            await ask_reason(callback, ctx.state, label=label)
+            checked = await check(ctx, *ids)
+            await ask_reason(callback, ctx.state, label=label if isinstance(label, str) else label(checked))
             return
         done = await act(ctx, *ids, reason)
     except PANEL_FAILURES as exc:

@@ -53,7 +53,7 @@ def _norm(value: Any) -> str:
     return str(value or "").strip().lower()
 
 
-async def _shop_admin_names(session: AsyncSession, names: set[str]) -> set[str]:
+async def shop_admin_names(session: AsyncSession, names: set[str]) -> set[str]:
     """The ``names`` that are a shop's or a representative's panel account."""
     if not names:
         return set()
@@ -84,7 +84,7 @@ async def load_owner_change(session: AsyncSession, client: Any, user: Mapping[st
     scope = AdminScope(sees_every_admin=ceiling.is_owner, viewer_username=ceiling.username)
     admins = await visible_admins(session, scope, await client.get_admins_simple())
     names = {_norm(admin.get("username")): str(admin.get("username")) for admin in admins if admin.get("username")}
-    shops = await _shop_admin_names(session, {*names, owner} - {"", _norm(ceiling.username)})
+    shops = await shop_admin_names(session, {*names, owner} - {"", _norm(ceiling.username)})
     if owner in shops:
         raise OwnerChangeRefused(SHOP_OWNER)
     candidates = sorted((name for key, name in names.items() if key not in shops and key != owner), key=str.lower)
