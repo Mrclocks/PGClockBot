@@ -26,7 +26,7 @@ from app.services.pg_action_errors import NOTHING_CHANGED
 from app.services.pg_core_choices import core_choices
 from app.services.pg_form_numbers import RESET_STRATEGIES
 from app.services.pg_inbound_list import inbound_tags
-from app.services.pg_node_form import CONNECTION_TYPES, new_node_values, node_form_values
+from app.services.pg_node_form import CONNECTION_TYPES, FINGERPRINT, new_node_values, node_form_values
 from app.services.pg_object_edit import (
     create_host,
     create_node,
@@ -38,6 +38,7 @@ from app.services.pg_object_edit import (
     load_host,
     load_node,
     load_template,
+    node_certificate_optional,
     require_pg_action,
     save_group,
 )
@@ -49,6 +50,8 @@ GIGABYTES, DAYS, SECONDS = "گیگ", "روز", "ثانیه"
 FROM_INBOUND = "مقدار اینباند"
 LIST_HINT = "چند مقدار را با ویرگول جدا کنید"
 TAG_PREFIX = "tag_"
+NODE_NEEDS = "نام، آدرس، هسته و کلید API لازم است؛ بقیه مقدار پیش‌فرض دارند."
+NODE_NEEDS_CERTIFICATE = "نام، آدرس، هسته، کلید API و گواهی سرور لازم است؛ بقیه مقدار پیش‌فرض دارند."
 
 
 def options_of(pairs: Iterable[tuple[str, str]]) -> tuple[Option, ...]:
@@ -67,11 +70,16 @@ def node_card(node_id: int) -> str:
     return f"adm:pg:n:{node_id}"
 
 
-async def _node_fields(actor: PgActor, *, no_key: str = KEEP_CURRENT) -> tuple[Section, ...]:
+async def _node_fields(actor: PgActor, values: dict[str, str], *, no_key: str = KEEP_CURRENT) -> tuple[Section, ...]:
     cores = await core_choices(actor.client, actor.staff)
     core = (
         Field("core_config_id", "هسته", CHOICE, options_of((str(core.id), core.name) for core in cores))
         if cores else Field("core_config_id", "شناسهٔ هسته", hint="فهرست هسته‌ها در دسترس نیست؛ شناسه را از پاسارگارد وارد کنید")
+    )
+    fingerprint = (
+        (Field(FINGERPRINT, "اثر انگشت گواهی", hint="SHA-256 گواهی نود؛ اگر پر باشد به‌جای گواهی سرور بررسی می‌شود",
+               empty=NOT_GIVEN, can_clear=True),)
+        if FINGERPRINT in values else ()
     )
     return (
         Section("📍 نشانی", (
@@ -89,17 +97,19 @@ async def _node_fields(actor: PgActor, *, no_key: str = KEEP_CURRENT) -> tuple[S
         Section("🔑 کلید و گواهی", (
             Field("api_key", "کلید API نود", is_secret=True, empty=no_key, can_clear=True),
             Field("server_ca", "گواهی سرور", is_secret=True, empty=no_key, can_clear=True),
+            *fingerprint,
         )),
     )
 
 
 async def _new_node_view(actor: PgActor) -> FormView:
-    sections, values = await _node_fields(actor, no_key=NOT_GIVEN), new_node_values()
+    values = new_node_values(certificate_optional=await node_certificate_optional(actor.client))
+    sections = await _node_fields(actor, values, no_key=NOT_GIVEN)
     core = sections[1].fields[0]
     if len(core.options) == 1:
         values[core.name] = core.options[0].value
     return FormView("نود تازه", values, sections, PG_NODES_CALLBACK, save_label="✅ ساخت نود",
-                    note="نام، آدرس، هسته، کلید API و گواهی سرور لازم است؛ بقیه مقدار پیش‌فرض دارند.")
+                    note=NODE_NEEDS if FINGERPRINT in values else NODE_NEEDS_CERTIFICATE)
 
 
 async def _load_node(ctx: PgContext, node_id: int) -> FormView:
@@ -108,7 +118,8 @@ async def _load_node(ctx: PgContext, node_id: int) -> FormView:
         require_pg_action(actor.staff, "nodes", "create")
         return await _new_node_view(actor)
     node = await load_node(actor.client, actor.staff, node_id)
-    return FormView("ویرایش نود", node_form_values(node), await _node_fields(actor), node_card(node_id))
+    values = node_form_values(node)
+    return FormView("ویرایش نود", values, await _node_fields(actor, values), node_card(node_id))
 
 
 async def _save_node(ctx: PgContext, node_id: int, values: dict[str, str]) -> Saved:

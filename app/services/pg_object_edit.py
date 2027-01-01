@@ -13,8 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import pg_host_form
 from app.services.pg_access import staff_pg_action
+from app.services.pg_form_numbers import form_text
 from app.services.pg_inbound_list import inbound_tags
-from app.services.pg_node_form import node_create_payload, node_edit_payload
+from app.services.pg_node_form import (
+    CERTIFICATE,
+    FINGERPRINT,
+    OPTIONAL_CERTIFICATE_MAJOR,
+    node_create_payload,
+    node_edit_payload,
+)
 from app.services.pg_object_scope import assert_owned_host, assert_owned_node, inbound_tag_allowed
 from app.services.pg_quota import assert_can_mutate_owned_users, assert_template_within_limits
 from app.services.pg_template_form import (
@@ -25,6 +32,7 @@ from app.services.pg_template_form import (
     template_group_choices,
     template_values,
 )
+from app.services.pg_version import panel_is_at_least
 from app.services.plans_catalog import groups_allowed_for_staff, template_allowed_for_staff
 
 NOT_ALLOWED = "نقش پاسارگارد شما اجازهٔ این کار را ندارد"
@@ -50,9 +58,16 @@ async def load_node(client: Any, staff: dict, node_id: int) -> dict[str, Any]:
     return node
 
 
+async def node_certificate_optional(client: Any) -> bool:
+    return await panel_is_at_least(client, OPTIONAL_CERTIFICATE_MAJOR)
+
+
 async def create_node(client: Any, staff: dict, form: Mapping[str, Any]) -> None:
     require_pg_action(staff, "nodes", "create")
-    await client.create_node(node_create_payload(form))
+    # A certificate without a fingerprint is right on every version, so the panel is not asked for its own.
+    needs_version = not form_text(form, CERTIFICATE) or bool(form_text(form, FINGERPRINT))
+    optional = needs_version and await node_certificate_optional(client)
+    await client.create_node(node_create_payload(form, certificate_optional=optional))
 
 
 async def edit_node(client: Any, staff: dict, node_id: int, form: Mapping[str, Any]) -> bool:

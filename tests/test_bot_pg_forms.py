@@ -49,6 +49,28 @@ class OwnerFormTests(BotPgCase):
         await self.tap("⬅️", "✅ ذخیره")
         self.assertEqual(self.panel.writes, [("modify_node", 3, {"api_key": "typed-secret-key"})])
 
+    async def _fill_node_without_certificate(self) -> None:
+        await self.press("pgf:o:node:0")
+        await self.tap("📍 نشانی")
+        await self.answer("نام", "NL")
+        await self.answer("آدرس", "192.0.2.9")
+        await self.tap("⬅️", "🔌 اتصال", "هسته", "⬅️", "🔑 کلید")
+        await self.answer("کلید API نود", "typed-secret-key")
+
+    async def test_a_node_without_certificate_is_created_only_where_the_panel_takes_one(self) -> None:
+        await self._fill_node_without_certificate()
+        await self.tap("⬅️", "✅ ساخت نود")
+        self.assertEqual(self.panel.writes, [])
+
+    async def test_a_node_is_trusted_by_its_fingerprint_on_pasarguard_6(self) -> None:
+        self.panel.version = "6.0.0"
+        await self._fill_node_without_certificate()
+        await self.answer("اثر انگشت گواهی", ":".join(["AB"] * 32))
+        await self.tap("⬅️", "✅ ساخت نود")
+        ((_call, sent),) = self.panel.writes
+        self.assertEqual(sent["certificate_sha256"], "ab" * 32)
+        self.assertNotIn("server_ca", sent)
+
     async def test_a_host_edit_keeps_what_the_form_does_not_show(self) -> None:
         await self.press("pgf:o:host:5")
         await self.tap("🔒 امنیت", "📋 ALPN", "⬜ h2", "⬅️", "⬅️", "✅ ذخیره")
