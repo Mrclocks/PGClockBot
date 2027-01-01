@@ -11,12 +11,13 @@
   const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
   const shortToken = (token) => token.length > 64 ? token.slice(0, 61) + '...' : token;
 
+  // A field that is not a setting names its variables itself (data-template-key).
   function fieldKey(control) {
     if (!(control instanceof HTMLTextAreaElement || control instanceof HTMLInputElement)) return null;
     if (control instanceof HTMLInputElement && !['text', 'url'].includes(control.type)) return null;
-    const key = control.classList.contains('pay-dest-gw-link')
+    const key = control.dataset.templateKey || (control.classList.contains('pay-dest-gw-link')
       ? 'gateway_link'
-      : (control.name || '').replace(/^s_/, '');
+      : (control.name || '').replace(/^s_/, ''));
     return has(specs, key) ? key : null;
   }
 

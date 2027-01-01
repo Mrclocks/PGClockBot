@@ -22,7 +22,7 @@ from app.db.models import BotUser, Ticket, TicketMessage, TicketStatus
 from app.services.formatting import ticket_status_fa
 from app.services.notifications import notify_new_ticket, notify_ticket_message
 from app.services.numbers import to_fa_digits
-from app.services.rich_text import visible_text
+from app.services.personal_texts import general_plain_text
 from app.services.support_contacts import active_support_contacts, parse_support_contacts, support_chat_url
 from app.services.ticket_categories import CategoryError, desk_category_id
 from app.services.ticket_notices import retire_ticket_notices
@@ -52,7 +52,9 @@ def _iso(value: datetime | None) -> str | None:
     return (value if value.tzinfo else value.replace(tzinfo=timezone.utc)).isoformat()
 
 
-def support_overview(ui: dict, rules: TicketRules, categories: list | None = None) -> dict[str, Any]:
+def support_overview(
+    ui: dict, rules: TicketRules, categories: list | None = None, *, reader: BotUser | None = None
+) -> dict[str, Any]:
     """Support intro text, the t.me contacts the Mini App can open and the desk's ticket rules."""
     contacts = []
     for contact in active_support_contacts(parse_support_contacts(ui.get("support_contacts"))):
@@ -61,7 +63,7 @@ def support_overview(ui: dict, rules: TicketRules, categories: list | None = Non
         if url.startswith("https://t.me/"):
             contacts.append({"title": str(contact.get("title") or "پشتیبان")[:40], "url": url})
     return {
-        "text": visible_text(ui.get("support_text")) or _DEFAULT_SUPPORT_TEXT,
+        "text": general_plain_text(ui, ui.get("support_text"), reader) or _DEFAULT_SUPPORT_TEXT,
         "contacts": contacts,
         "accepts_new": rules.accepts_new,
         "subject_max": SUBJECT_MAX,

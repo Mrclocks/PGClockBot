@@ -24,6 +24,7 @@ from app.services.message_buttons import (
 )
 from app.services.message_html import html_visible_text
 from app.services.numbers import to_fa_digits
+from app.services.personal_texts import personal_bodies
 from app.services.service_scope import list_customer_services
 from app.services.users_ops import (
     approx_expire_at,
@@ -34,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 MAX_STAFF_MESSAGE_LEN = 2000
 MAX_BULK_RECIPIENTS = 40
+# Filled variables may lengthen the text; the header still fits Telegram's limit beside it.
+FILLED_MESSAGE_LEN = 3900
 _BULK_SEND_DELAY = 0.05
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +57,16 @@ def staff_message_text(raw: str, *, allow_links: bool) -> StaffMessageText:
     if len(plain) > MAX_STAFF_MESSAGE_LEN:
         raise ValueError(f"متن پیام حداکثر {to_fa_digits(MAX_STAFF_MESSAGE_LEN)} کاراکتر باشد")
     return StaffMessageText(body, plain)
+
+
+async def _personal_messages(
+    session: AsyncSession, message: StaffMessageText, users: list[BotUser], *, shop_id: int | None
+) -> dict[int, StaffMessageText]:
+    """The message as each of these people gets it, with its variables filled."""
+    bodies = await personal_bodies(
+        session, message.body_html, [int(user.id) for user in users], shop_id=shop_id, limit=FILLED_MESSAGE_LEN
+    )
+    return {user_id: StaffMessageText(body, html_visible_text(body).strip()) for user_id, body in bodies.items()}
 
 
 def wrap_staff_dm(body_html: str, *, actor: str | None = None) -> str:
@@ -86,8 +99,9 @@ async def send_staff_dm(
     if not user.telegram_id:
         raise ValueError("شناسه تلگرام کاربر مشخص نیست")
     checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id))
-    payload = wrap_staff_dm(checked.body_html, actor=actor)
     extra_rows = await _dm_button_rows(session, user, shop_id, buttons)
+    checked = (await _personal_messages(session, checked, [user], shop_id=shop_id))[int(user.id)]
+    payload = wrap_staff_dm(checked.body_html, actor=actor)
 
     from app.services.notifications import ticket_action_markup
     from app.services.reseller_bots import open_notify_bot_for_user
@@ -246,7 +260,7 @@ async def bulk_staff_dm(
         raise ValueError(f"حداکثر {to_fa_digits(MAX_BULK_RECIPIENTS)} گیرنده در هر ارسال")
 
     checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id))
-    payload = wrap_staff_dm(checked.body_html, actor=actor)
+    messages = await _personal_messages(session, checked, targets, shop_id=shop_id)
     from app.services.notifications import ticket_action_markup
     from app.services.reseller_bots import open_notify_bot_for_user
     from app.services.tickets import create_staff_outbound_ticket
@@ -254,12 +268,13 @@ async def bulk_staff_dm(
     ok = 0
     fail = 0
     for u in targets:
+        message = messages[int(u.id)]
         try:
             ticket = await create_staff_outbound_ticket(
                 session,
                 user_id=int(u.id),
-                body=checked.plain,
-                body_html=checked.body_html,
+                body=message.plain,
+                body_html=message.body_html,
                 sender_tg=int(sender_tg or 0),
                 reseller_id=shop_id,
             )
@@ -268,7 +283,7 @@ async def bulk_staff_dm(
             try:
                 await bot.send_message(
                     int(u.telegram_id),
-                    payload,
+                    wrap_staff_dm(message.body_html, actor=actor),
                     parse_mode="HTML",
                     reply_markup=markup,
                 )

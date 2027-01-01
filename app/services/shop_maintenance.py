@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+from app.services.personal_texts import general_plain_text
 from app.services.rich_text import visible_text
 from app.services.users import on
 
@@ -32,5 +33,5 @@ def maintenance_plain_text(ui: Mapping[str, object], *, limit: int = MINI_APP_TE
     message = maintenance_message(ui)
     if message is None:
         return None
-    plain = visible_text(message) or FALLBACK_MAINTENANCE_TEXT
+    plain = general_plain_text(ui, message, None) or FALLBACK_MAINTENANCE_TEXT
     return plain[:limit]
