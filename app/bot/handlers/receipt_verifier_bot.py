@@ -58,10 +58,8 @@ from app.services.receipt_verifier_config import (
 router = Router(name="receipt_verifier_bot")
 
 ROOT = "rvf"
-BTN_ENTRY = "🛰 سرویس بررسی رسید"
-# The settings screen this one opens from: «خرید» › «بررسی رسید».
-_SETTINGS_SECTION, _SETTINGS_SUB = "buy", "receipt_dup"
-_BACK = f"adm:st:sub:{_SETTINGS_SECTION}:{_SETTINGS_SUB}"
+# «پرداخت» in the owner's settings, whose list opens this screen (payment_list_entries).
+_BACK = "adm:st:sec:pay"
 _CANCEL_CODE = "rvf"
 _STATE_KEY = "rvf_target"
 # One keyboard holds at most a hundred buttons; the panel lists every shop.
@@ -83,11 +81,6 @@ View = tuple[str, InlineKeyboardMarkup]
 class VerifierInput(StatesGroup):
     url = State()
     token = State()
-
-
-def verifier_rows(sec_id: str, sub_id: str) -> list[list[InlineKeyboardButton]]:
-    """This screen's button under the settings screen of receipt review."""
-    return [[_button(BTN_ENTRY, f"{ROOT}:l")]] if (sec_id, sub_id) == (_SETTINGS_SECTION, _SETTINGS_SUB) else []
 
 
 def _button(text: str, data: str) -> InlineKeyboardButton:

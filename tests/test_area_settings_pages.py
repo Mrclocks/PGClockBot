@@ -59,9 +59,16 @@ class FinanceSettingsPageTests(unittest.TestCase):
         html = self.finance(can_receipt_reasons=True)
         self.assertEqual(rows(html), [HERE + "payment", "/receipt-reasons"])
 
-    def test_the_external_verifier_is_listed_only_with_its_flag(self) -> None:
-        self.assertIn("/receipt-verifier", rows(self.finance(can_receipt_verifier=True)))
-        self.assertNotIn("/receipt-verifier", rows(self.finance(can_receipt_reasons=True)))
+    def test_the_receipt_service_follows_automatic_card_approval_for_the_owner_only(self) -> None:
+        name = "تأیید خودکار کارت به کارت"
+        groups = {name: [("pay_card_auto_enabled", "روشن", "toggle")], "رسیدها": [("receipt_accepts", "رسید", "text")]}
+        form = dict(payment_settings_action="/settings?tab=payment", payment_tab_groups=list(groups), payment_groups=groups)
+        html = self.finance("payment", can_receipt_verifier=True, **form)
+        self.assertEqual(rows(html), ["/receipt-verifier"])
+        self.assertLess(html.index(name), html.index("/receipt-verifier"))
+        self.assertLess(html.index("/receipt-verifier"), html.index('name="s_receipt_accepts"'))
+        self.assertEqual(rows(self.finance("payment", **form)), [])
+        self.assertNotIn("/receipt-verifier", rows(self.finance(can_receipt_verifier=True)))
 
     def test_a_role_with_only_a_linked_section_still_gets_the_list(self) -> None:
         html = self.finance("reasons", can_finance_settings=False, can_receipt_reasons=True)

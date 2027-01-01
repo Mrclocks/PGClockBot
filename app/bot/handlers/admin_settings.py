@@ -147,7 +147,6 @@ from app.bot.handlers.bot_images_bot import image_rows
 from app.bot.handlers.force_join_editor import channel_list_rows
 from app.bot.handlers.payment_destinations_editor import destination_list_rows
 from app.bot.handlers.receipt_reason_editor import reason_list_rows
-from app.bot.handlers.receipt_verifier_bot import verifier_rows
 from app.bot.handlers.representative_capacity_bot import capacity_rows
 from app.bot.payment_list_entries import sub_entry_callback
 from app.bot.settings_groups import back_from_section
@@ -401,6 +400,8 @@ SECTIONS: dict[str, dict] = {
                 ("card_auto_webhook_secret", "رمز وب‌هوک", SECRET),
                 ("card_auto_hint_text", "راهنما", "textarea"),
             ]),
+            # Its button opens receipt_verifier_bot (payment_list_entries).
+            ("verifier", "سرویس بررسی رسید", "verifier"),
             ("wallet_topup", "شارژ کیف پول", WALLET_TOPUP_FIELDS),
             ("discount", "کد تخفیف", [("pay_discount_enabled", "کد تخفیف هنگام پرداخت", "toggle")]),
         ],
@@ -885,7 +886,6 @@ async def _render_sub(callback: CallbackQuery, session: AsyncSession, sec_id: st
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
                 *reason_list_rows(sec_id, sub_id, for_reseller=False),
-                *verifier_rows(sec_id, sub_id),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
                 *capacity_rows(sec_id, sub_id),
@@ -1179,7 +1179,6 @@ async def _settings_location_panel(
             extra_rows=[
                 *destination_list_rows(sec_id, sub_id, for_reseller=False),
                 *reason_list_rows(sec_id, sub_id, for_reseller=False),
-                *verifier_rows(sec_id, sub_id),
                 *channel_list_rows(sec_id, sub_id, for_reseller=False),
                 *image_rows(sec_id, sub_id, for_reseller=False),
                 *capacity_rows(sec_id, sub_id),

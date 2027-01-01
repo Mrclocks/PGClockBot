@@ -15,11 +15,15 @@ _LIST_CALLBACKS = {
     "crypto": "pde:{a}:w:l",
     "psp": "pge:{a}:l",
 }
+# The same for screens only the platform owner has.
+_OWNER_CALLBACKS = {"verifier": "rvf:l"}
 _AUDIENCE = {"adm": "a", "res": "r"}
 
 
 def list_callback(prefix: str, sec_id: str, sub_id: str) -> str | None:
     """The list a settings subsection opens, or None for an ordinary field list."""
+    if sec_id == PAY_SECTION and prefix == "adm" and sub_id in _OWNER_CALLBACKS:
+        return _OWNER_CALLBACKS[sub_id]
     template = _LIST_CALLBACKS.get(sub_id) if sec_id == PAY_SECTION else None
     audience = _AUDIENCE.get(prefix)
     return template.format(a=audience) if template and audience else None

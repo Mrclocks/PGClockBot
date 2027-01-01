@@ -42,7 +42,7 @@
 {% block title %}سرویس بررسی رسید{% endblock %}
 {% block content %}
 <div class="ds">
-{% call(slot) page_header('shield', 'سرویس بررسی رسید', back='/finance?tab=payments&settings=list', back_label='تنظیمات مالی') %}
+{% call(slot) page_header('shield', 'سرویس بررسی رسید', back='/finance?tab=payments&settings=payment', back_label='پرداخت') %}
   {%- if slot == 'primary' and shops and verifiers %}
   <button type="button" class="btn" data-modal-open="modal-verifier-new">{{ act_label('سرویس جدید') }}</button>
   {%- endif %}
