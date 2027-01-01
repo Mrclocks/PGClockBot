@@ -8,6 +8,8 @@
 
   const BASE = "/api/mini/staff/";
   const PERCENT_MAX = 100;
+  const PHOTO_MAX = 10 * 1024 * 1024;
+  const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
   // The answers a shop's page keeps; ``add`` is the «+» of its header, ``web`` its part of the web panel.
   const PAGES = {
     plans: { title: "پلن‌ها", url: "plans", html: (page) => S.plansHtml(page.items), icon: "plans", empty: "هنوز پلنی ندارید." },
@@ -114,6 +116,16 @@
       broadcast: { name: "broadcasts", kind: "staff-broadcast", title: () => "پیام گروهی", html: S.broadcastHtml },
       node: { name: "nodes", kind: "staff-node", title: (n) => n.name, html: S.nodeHtml },
     };
+
+    /** Keep the form's button off while the photo goes up, so a second tap does not send it again. */
+    async function withButton(trigger, work) {
+      if (trigger) trigger.disabled = true;
+      try {
+        return await work();
+      } finally {
+        if (trigger) trigger.disabled = false;
+      }
+    }
 
     /** One yes, then one change whose window closes with the answer; the page under it is read again. */
     async function ask({ question, ...request }) {
@@ -276,7 +288,7 @@
           const { draft, count } = kit.form();
           return openWindow("staff-broadcast-new", "پیام جدید", S.broadcastFormHtml(draft, segmentOf(page, draft.segment), count), { reopen: draw });
         };
-        openForm({ page, count: null, draft: { segment: "all", text: "" } }, draw);
+        openForm({ page, count: null, draft: { segment: "all", text: "", photo: null, buttons: [] } }, draw);
         countAudience();
       });
     }
@@ -312,14 +324,60 @@
       countAudience();
     }
 
-    function submitBroadcast(form, trigger) {
+    /* The photo waits in the draft and goes up with the message, so one that is never sent leaves nothing behind. */
+    function pickPhoto(el) {
+      const file = el.files && el.files[0];
+      if (!file || !kit.form()) return;
+      if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_MAX) {
+        core.toast("فقط عکس JPG، PNG یا WebP تا ۱۰ مگابایت", "err");
+        el.value = "";
+        return;
+      }
+      answer("photo", file);
+    }
+
+    function openButtons() {
+      const { page, draft, draw } = kit.form() || {};
+      if (page) openWindow("staff-msg-buttons", "دکمه‌های زیر پیام", S.buttonsHtml(page, draft.buttons), { reopen: openButtons, back: draw });
+    }
+
+    function toggleButton(id) {
+      const { page, draft } = kit.form() || {};
+      if (!page) return;
+      const has = draft.buttons.includes(id);
+      if (!has && draft.buttons.length >= page.buttons_max) {
+        core.toast(`حداکثر ${num(page.buttons_max)} دکمه`, "err");
+        return;
+      }
+      draft.buttons = has ? draft.buttons.filter((key) => key !== id) : [...draft.buttons, id];
+      openButtons();
+    }
+
+    /** The name the server gave the photo; kept with the draft, so a second try sends the same message. */
+    async function uploadPhoto(draft) {
+      if (!draft.photo) return "";
+      if (draft.sentPhoto !== draft.photo) {
+        draft.photoName = (await core.api(`${BASE}broadcasts/photo`, { method: "POST", raw: draft.photo })).photo;
+        draft.sentPhoto = draft.photo;
+      }
+      return draft.photoName;
+    }
+
+    async function submitBroadcast(form, trigger) {
       const { count, draft } = kit.form();
       const text = String(draft.text || "").trim();
-      if (!text) return core.toast("متن پیام را بنویسید", "err");
+      if (!text && !draft.photo) return core.toast("متن پیام را بنویسید", "err");
       if (count === 0) return core.toast("کسی در این گروه نیست", "err");
       if (count === null) return core.toast("تعداد گیرنده هنوز شمرده نشده؛ یک لحظه صبر کنید", "err");
+      if (!(await core.confirmAction(`این پیام برای ${num(count)} نفر فرستاده شود؟ تا ۴۸ ساعت می‌توانید پاکش کنید.`))) return undefined;
+      let photo;
+      try {
+        photo = await withButton(trigger, () => uploadPhoto(draft));
+      } catch (err) {
+        return core.toast(err.message, "err");
+      }
       return ask({
-        question: `این پیام برای ${num(count)} نفر فرستاده شود؟ تا ۴۸ ساعت می‌توانید پاکش کنید.`, path: "broadcasts", body: { text, segment: draft.segment }, keyed: true, trigger, done: "پیام در صف ارسال رفت",
+        path: "broadcasts", body: { text, segment: draft.segment, buttons: draft.buttons, photo }, keyed: true, trigger, done: "پیام در صف ارسال رفت",
       });
     }
 
@@ -367,6 +425,10 @@
       "staff-broadcast-new": () => openNewBroadcast(),
       "staff-segment": () => openSegments(),
       "staff-segment-pick": (el) => pickSegment(pickOf(el)),
+      "staff-photo-drop": () => answer("photo", null),
+      "staff-msg-buttons": () => openButtons(),
+      "staff-msg-button": (el) => toggleButton(pickOf(el)),
+      "staff-msg-buttons-done": () => kit.form() && kit.form().draw(),
       "staff-broadcast-take-back": (el) => takeBackBroadcast(idOf(el), el),
       "staff-broadcast-stop": (el) => stopBroadcast(idOf(el), el),
       "staff-node": (el) => openItem(ITEMS.node, idOf(el), opener()),
@@ -376,7 +438,9 @@
       "staff-plan": submitPlan, "staff-code": submitCode, "staff-discount": submitDiscount, "staff-broadcast": submitBroadcast,
     };
 
-    return Object.freeze({ actions, forms, storeHtml, settingsHtml, pageHtml, addButtonHtml, forget });
+    const inputs = { "staff-photo": pickPhoto };
+
+    return Object.freeze({ actions, forms, inputs, storeHtml, settingsHtml, pageHtml, addButtonHtml, forget });
   }
 
   /** The screens below «فروشگاه», with their titles. */
