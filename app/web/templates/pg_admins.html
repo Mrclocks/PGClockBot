@@ -165,6 +165,10 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
             {% if uname %}
             <button type="button" class="btn btn-sm btn-ghost" data-modal-open="modal-pg-admin-usage"
               data-modal-load="/pg/admins/{{ uname | urlencode }}/usage" data-modal-load-target="modal-pg-admin-usage-body">{{ icon('sales', 'btn-ico') }}نمودار مصرف</button>
+            {% if can_hand_over_admins and may_change_row %}
+            <button type="button" class="btn btn-sm btn-danger" data-modal-open="modal-pg-admin-handover"
+              data-modal-load="/pg/admins/{{ uname | urlencode }}/handover" data-modal-load-target="modal-pg-admin-handover-body">{{ icon('users', 'btn-ico') }}حذف و انتقال کاربران</button>
+            {% endif %}
             <form method="post" action="/pg/admins/{{ uname }}/delete"
               {% if src == 'reseller' %}
               data-confirm="ادمین «{{ uname }}» و نمایندگی و ربات فروشگاهش حذف شوند؟ مشتری‌ها، سرویس‌ها و کیف پولشان بدون تغییر به فروشگاه اصلی می‌آیند (مشتری‌های زیرمجموعه به نمایندهٔ بالادستش)."
@@ -205,6 +209,7 @@ data-modal-open="modal-pg-admin-edit" data-modal-load="/pg/admins/{{ uname | url
 {{ ds_fragment_modal('modal-pg-admin-usage', 'sales', 'مصرف ادمین') }}
 <script src="/static/sales-chart.js?v={{ asset_v('sales-chart.js') if asset_v is defined else app_version }}"{% if csp_nonce %} nonce="{{ csp_nonce }}"{% endif %} defer></script>
 {% if can_edit_admins %}{{ ds_fragment_modal('modal-pg-admin-edit', 'edit', 'ویرایش ادمین') }}{% endif %}
+{% if can_hand_over_admins %}{{ ds_fragment_modal('modal-pg-admin-handover', 'users', 'حذف و انتقال کاربران') }}{% endif %}
 
 {% for a in admins or [] %}
 {% set uname = (a.get('username') or '')|string %}

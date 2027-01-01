@@ -1,0 +1,26 @@
+{% from "_ds.html" import ds_sec, ds_foot, ico %}
+{#- Body of «حذف و انتقال کاربران» (pg_admin_handover_pages.py). ``handover`` is a Handover. -#}
+<form method="post" action="/pg/admins/{{ handover.username | urlencode }}/handover" class="form-stack ds-body" id="pg-admin-handover-form"
+  data-window-gone data-confirm="ادمین «{{ handover.username }}» حذف شود و {{ handover.user_count | num }} کاربرش به ادمین انتخاب‌شده برسد؟ برگشت ندارد."
+  data-confirm-title="حذف و انتقال کاربران" data-confirm-danger="1" data-confirm-label="حذف و انتقال">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+  {% call ds_sec('انتقال', extra_class='ds-sec-first') %}
+    <ul class="bc-lines">
+      <li><span class="bc-line-copy"><strong>ادمینی که حذف می‌شود</strong></span><span class="bc-line-value"><bdi dir="ltr">{{ handover.username }}</bdi></span></li>
+      <li><span class="bc-line-copy"><strong>کاربران</strong></span><span class="bc-line-value">{{ handover.user_count | num }}</span></li>
+      <li><span class="bc-line-copy"><strong>مصرفی که منتقل می‌شود</strong></span><span class="bc-line-value">{{ handover.traffic_text }}</span></li>
+    </ul>
+    <label class="form-field">ادمین مقصد
+      <select name="target_id" required>
+        <option value="">— انتخاب ادمین —</option>
+        {% for target in handover.targets %}<option value="{{ target.admin_id }}">{{ target.username }} · {{ target.room_text }}</option>{% endfor %}
+      </select>
+      <small class="muted">نماینده‌ها و ادمین‌هایی که سقف حجمشان جا ندارد در این فهرست نیستند.</small>
+    </label>
+    <label class="form-field">علت
+      <input name="reason" required minlength="3" maxlength="200" autocomplete="off" />
+    </label>
+    <div class="ds-note" data-tone="warn">{{ ico('info') }}<span>مصرف این کاربران به مصرف ادمین مقصد اضافه می‌شود و از سقف او کم می‌کند.</span></div>
+  {% endcall %}
+  {{ ds_foot('حذف و انتقال', primary_class='btn btn-danger') }}
+</form>

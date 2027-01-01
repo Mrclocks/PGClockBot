@@ -1379,6 +1379,16 @@ class PasarGuardClient:
             404,
         )
 
+    async def delete_admin_moving_users(self, username: str, target_id: int) -> None:
+        """Delete an admin and give its users to another one in one transaction (PasarGuard 6 and later).
+
+        An older panel ignores the parameters and only deletes the admin, so the caller checks the version first.
+        """
+        await self.request(
+            "DELETE", f"/api/admin/by-username/{quote(username, safe='')}",
+            params={"users_action": "transfer", "transfer_to": int(target_id)},
+        )
+
     async def get_system_probe(self, *, timeout: httpx.Timeout) -> httpx.Response:
         """Authenticated GET /api/system for a manual reconnect health probe."""
         await self._ensure_safe_target(protected=True)

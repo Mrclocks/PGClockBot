@@ -26,16 +26,26 @@ from app.services.pg_admin_edit import (
     reset_admin_traffic,
 )
 from app.services.pg_access import staff_may_change_pg_admins
+from app.services.pg_admin_handover import (
+    BAD_TARGET,
+    Handover,
+    delete_admin_moving_users,
+    handover_reason,
+    load_handover,
+)
 from app.services.pg_admin_lifecycle import delete_plain_admin, load_deletable_admin
 from app.services.pg_admin_visibility import admins_visible_to_client
 from app.services.pg_role_admin import NOT_FOUND as ROLE_NOT_FOUND
 from app.services.pg_role_admin import delete_role, list_roles
+from app.services.pg_user_owner import may_change_owner
 from app.services.pg_usage_chart import read_admin_usage
 
 router = Router(name="pg_admin_roles_bot")
 router.callback_query.middleware(PgContextMiddleware())
 
 ADMINS_PAGE = 30
+# Telegram takes at most 100 buttons under one message.
+HANDOVER_TARGETS = 90
 
 
 async def _admins(ctx: PgContext) -> tuple[PgActor, list[Mapping[str, Any]]]:
@@ -94,6 +104,8 @@ async def admin_screen(ctx: PgContext, admin_id: int) -> Screen:
         (target is not None and target.can_reset, "🧹 ریست مصرف", f"{ROOT}:ar:{admin_id}"),
         (True, "📊 مصرف روزانه", f"{ROOT}:au:{admin_id}"),
         (target is not None and staff_may_change_pg_admins(actor.staff, "delete"), "🗑 حذف ادمین", f"{ROOT}:ad:{admin_id}"),
+        (target is not None and may_change_owner(actor.staff) and staff_may_change_pg_admins(actor.staff, "delete"),
+         "🔁 حذف و انتقال کاربران", f"{ROOT}:ah:{admin_id}"),
     ]
     rows = [[button(label, data)] for allowed, label, data in entries if allowed]
     return Screen(titled(f"🛡 {username}", [*lines, *(["", refusal] if refusal else [])]), rows, PG_ADMINS_CALLBACK)
@@ -140,6 +152,42 @@ async def _delete_admin(ctx: PgContext, admin_id: int, reason: str) -> str:
         reason=f"{name}: {reason}"[:REASON_MAX],
     )
     return f"ادمین «{name}» از پاسارگارد حذف شد"
+
+
+async def _handover(ctx: PgContext, admin_id: int) -> tuple[PgActor, Handover]:
+    actor = await ctx.page("pg_admins", owner_only=True)
+    username = await admin_username(actor.client, admin_id)
+    return actor, await load_handover(ctx.session, actor.client, actor.staff, username)
+
+
+async def handover_screen(ctx: PgContext, admin_id: int) -> Screen:
+    _actor, handover = await _handover(ctx, admin_id)
+    lines = [
+        line("کاربران", to_fa_digits(handover.user_count)), line("مصرفی که منتقل می‌شود", handover.traffic_text), "",
+        "ادمین مقصد را انتخاب کنید. مصرف این کاربران به مصرف او اضافه می‌شود و از سقفش کم می‌کند.",
+    ]
+    rows = [
+        [button(f"{target.username} · {target.room_text}", f"{ROOT}:ht:{admin_id}:{target.admin_id}")]
+        for target in handover.targets[:HANDOVER_TARGETS]
+    ]
+    return Screen(titled(f"🔁 حذف {handover.username} و انتقال کاربران", lines), rows, admin_card(admin_id))
+
+
+async def _may_hand_over(ctx: PgContext, admin_id: int, target_id: int) -> None:
+    _actor, handover = await _handover(ctx, admin_id)
+    if all(target.admin_id != target_id for target in handover.targets):
+        raise ValueError(BAD_TARGET)
+
+
+async def _hand_over(ctx: PgContext, admin_id: int, target_id: int, reason: str) -> str:
+    actor = await ctx.page("pg_admins", owner_only=True)
+    username = await admin_username(actor.client, admin_id)
+    handover, target = await delete_admin_moving_users(ctx.session, actor.client, actor.staff, username, target_id)
+    await log_reasoned_action_as(
+        ctx.session, ctx.log_actor, action="pg_admin_delete", target_type="pg_admin", target_id=admin_id,
+        reason=handover_reason(handover, target, reason)[:REASON_MAX],
+    )
+    return f"ادمین «{handover.username}» حذف شد و {to_fa_digits(handover.user_count)} کاربرش به «{target.username}» رسید"
 
 
 async def roles_screen(ctx: PgContext) -> Screen:
@@ -229,6 +277,19 @@ async def roles_open(callback: CallbackQuery, ctx: PgContext) -> None:
 @router.callback_query(F.data.startswith(f"{ROOT}:r:"))
 async def role_open(callback: CallbackQuery, ctx: PgContext) -> None:
     await show(callback, ctx, 1, role_screen)
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:ah:"))
+async def admin_handover_open(callback: CallbackQuery, ctx: PgContext) -> None:
+    await show(callback, ctx, 1, handover_screen)
+
+
+@router.callback_query(F.data.startswith(f"{ROOT}:ht:"))
+async def admin_handover(callback: CallbackQuery, ctx: PgContext) -> None:
+    await act_with_reason(
+        callback, ctx, 2, label="علت حذف ادمین و انتقال کاربرانش", back=lambda _admin_id, _target_id: PG_ADMINS_CALLBACK,
+        check=_may_hand_over, act=_hand_over,
+    )
 
 
 @router.callback_query(F.data.startswith(f"{ROOT}:rd:"))
