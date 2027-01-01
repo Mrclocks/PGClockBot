@@ -1,4 +1,5 @@
 {% from "_message_buttons.html" import button_list %}
+{% from "_upload_box.html" import upload_face %}
 {# A customer's name in any panel table opens the read-only user card. Import with context, because whether the
    name is a link depends on the signed-in staff:
      {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
@@ -55,7 +56,7 @@
   <div class="ui-modal-backdrop" data-modal-close></div>
   <div class="ui-modal-panel" role="dialog" aria-modal="true" aria-labelledby="user-msg-title">
     {{ ds_modal_head('users', 'پیام به کاربر', 'user-msg-title') }}
-    <form method="post" action="/users/0/message" class="form-stack ds-body" id="user-msg-form">
+    <form method="post" action="/users/0/message" class="form-stack ds-body" id="user-msg-form" enctype="multipart/form-data">
       {% if return_page %}<input type="hidden" name="return_page" value="{{ return_page }}" />{% endif %}
       {% if return_filter %}<input type="hidden" name="return_filter" value="{{ return_filter }}" />{% endif %}
       {% if return_q %}<input type="hidden" name="return_q" value="{{ return_q }}" />{% endif %}
@@ -64,6 +65,11 @@
         <label class="form-field"><span>متن پیام <span class="ds-req" aria-hidden="true">*</span></span>
           <textarea name="body" rows="6" required maxlength="2000" data-template-key="staff_message" data-msg-editor="staff_message" placeholder="پیام کوتاه پشتیبانی…"></textarea>
         </label>
+        <label class="upload-box is-row">
+          <input type="file" name="photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" />
+          {{ upload_face('عکس', 'اختیاری؛ تا ۱۰ مگابایت', 'انتخاب') }}
+        </label>
+        <small class="muted">با عکس، متن حداکثر ۹۰۰ حرف است.</small>
         <div class="form-field">
           <span>دکمه‌های زیر پیام (اختیاری، تا ۴ دکمه)</span>
           {{ button_list(message_button_dm_groups, message_button_styles) }}
