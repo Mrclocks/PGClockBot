@@ -18,6 +18,7 @@ from app.services.miniapp_auth import ForceJoinCheck, is_gated_customer, mini_fo
 from app.services.miniapp_shop import MiniScope
 from app.services.referral_registration import ReferralRequired
 from app.services.rich_text import visible_text
+from app.services.telegram_html import without_tags
 from app.services.terms import build_prompt, needs_entry_gate, record_acceptance, shop_scope_id
 from app.services.users import DEFAULT_SETTINGS, force_join_channel_url, get_all_settings
 
@@ -91,7 +92,8 @@ def throttle_referral_try(telegram_id: int) -> None:
 
 
 def _plain(raw: str | None, *, limit: int, default: str = "") -> str:
-    return (visible_text(raw).strip() or default)[:limit]
+    # The Mini App shows words only: a tag Telegram does not know is dropped here, not shown as typed.
+    return (without_tags(visible_text(raw)).strip() or default)[:limit]
 
 
 def referral_step(exc: ReferralRequired) -> dict[str, Any]:
