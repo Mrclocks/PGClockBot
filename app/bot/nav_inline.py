@@ -1433,6 +1433,7 @@ class ServiceCardOptions:
     """
 
     wireguard: bool = False
+    telegram_proxy: bool = False
     emergency: bool = False
     link_reset: bool = False
     freeze: str | None = None
@@ -1448,6 +1449,10 @@ def _service_option_buttons(sid: int, ui: dict | None, options: ServiceCardOptio
         buttons.append(_service_button(ui, "btn_svc_reserve", "📌 رزرو پلن", f"svc:rsv:{sid}", "svc_reserve"))
     if options.wireguard:
         buttons.append(_service_button(ui, "btn_svc_wireguard", "🔐 فایل WireGuard", f"svc:wg:{sid}", "svc_wireguard"))
+    if options.telegram_proxy:
+        buttons.append(
+            _service_button(ui, "btn_svc_telegram_proxy", "✈️ پروکسی تلگرام", f"svc:tgp:{sid}", "svc_telegram_proxy")
+        )
     if options.emergency:
         buttons.append(_service_button(ui, "btn_svc_emergency", "🆘 سرویس اضطراری", f"svc:emg:{sid}", "svc_emergency"))
     if options.link_reset:
