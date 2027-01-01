@@ -2918,6 +2918,12 @@
 
   function onChange(event) {
     const el = event.target;
+    // A chosen file is announced by "change"; not every phone sends "input" for it.
+    const picked = el.getAttribute && el.getAttribute("data-input");
+    if (picked && Object.prototype.hasOwnProperty.call(desk.files, picked)) {
+      desk.files[picked](el);
+      return;
+    }
     if (el.matches && el.matches(".topup-form input[name=preset]")) {
       syncTopupAmount(el);
       return;
@@ -2934,8 +2940,8 @@
       return;
     }
     if (!el.matches || !el.matches("input[data-action=select-plan]")) return;
-    const picked = el.getAttribute("data-id");
-    state.selectedPlanId = R.isCustomKey(picked) ? picked : intAttr(el, "data-id");
+    const planId = el.getAttribute("data-id");
+    state.selectedPlanId = R.isCustomKey(planId) ? planId : intAttr(el, "data-id");
     core.haptic("select");
     doc.querySelectorAll(".plan-card").forEach((label) => {
       label.classList.toggle("is-selected", label.contains(el));

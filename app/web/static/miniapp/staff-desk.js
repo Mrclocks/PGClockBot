@@ -886,7 +886,7 @@
       ...Object.fromEntries(Object.entries({ ...store.forms, ...children.forms, ...childPlans.forms, ...childRequests.forms }).map(([name, submit]) => [name, withButton(submit)])),
     };
 
-    const inputs = { "staff-search": typeSearch, "staff-form": typeForm, ...store.inputs };
+    const inputs = { "staff-search": typeSearch, "staff-form": typeForm };
 
     function retry() {
       if (host.state.view === "finance" && desk.moneyTab === "report") desk.report = null;
@@ -924,7 +924,7 @@
       return rights().customers && desk.peopleTab === "users" ? R.headButtonHtml("plus", "کاربر جدید", "staff-customer-new") : "";
     }
 
-    return Object.freeze({ actions, forms, inputs, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed,
+    return Object.freeze({ actions, forms, inputs, files: store.files, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed,
       storeHtml: store.storeHtml, settingsHtml: store.settingsHtml, storePageHtml: store.pageHtml, storeAddHtml: store.addButtonHtml });
   }
 

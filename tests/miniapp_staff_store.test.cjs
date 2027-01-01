@@ -435,7 +435,7 @@ test("a photo goes up only with the message, and its name and the chosen buttons
     onPost: (url) => ({ status: 200, body: url.endsWith("/photo") ? { photo: "a".repeat(32) + ".jpg" } : { changed: true } }) });
   await act("staff-broadcast-new");
   const photo = { name: HOSTILE, type: "image/jpeg", size: 10 };
-  env.dispatch("input", { ...trigger({ "data-input": "staff-photo" }), files: [photo] });
+  env.dispatch("change", { ...trigger({ "data-input": "staff-photo" }), files: [photo] });
   assert.ok(isSafe(sheet()) && sheet().includes('maxlength="1024"'));
   await act("staff-msg-buttons");
   assert.ok(isSafe(sheet()));
@@ -453,10 +453,10 @@ test("a file that is no photo is not taken, and a refused photo sends nothing", 
   const { env, act, sheet, posts } = await boot({ pages: { broadcasts: BROADCAST_PAGE }, onPost: () => ({ status: 400, body: { detail: "عکس نیست" } }) });
   await act("staff-broadcast-new");
   for (const file of [{ name: "a.pdf", type: "application/pdf", size: 1 }, { name: "b.jpg", type: "image/jpeg", size: 11 * 1024 * 1024 }]) {
-    env.dispatch("input", { ...trigger({ "data-input": "staff-photo" }), files: [file], value: "x" });
+    env.dispatch("change", { ...trigger({ "data-input": "staff-photo" }), files: [file], value: "x" });
     assert.ok(sheet().includes('type="file"'));
   }
-  env.dispatch("input", { ...trigger({ "data-input": "staff-photo" }), files: [{ name: "c.jpg", type: "image/jpeg", size: 1 }] });
+  env.dispatch("change", { ...trigger({ "data-input": "staff-photo" }), files: [{ name: "c.jpg", type: "image/jpeg", size: 1 }] });
   await submit(env, "staff-broadcast");
   assert.deepEqual(posts().map(([, url]) => url), ["/api/mini/staff/broadcasts/photo"]);
 });

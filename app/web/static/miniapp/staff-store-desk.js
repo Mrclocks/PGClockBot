@@ -438,9 +438,9 @@
       "staff-plan": submitPlan, "staff-code": submitCode, "staff-discount": submitDiscount, "staff-broadcast": submitBroadcast,
     };
 
-    const inputs = { "staff-photo": pickPhoto };
+    const files = { "staff-photo": pickPhoto };
 
-    return Object.freeze({ actions, forms, inputs, storeHtml, settingsHtml, pageHtml, addButtonHtml, forget });
+    return Object.freeze({ actions, forms, files, storeHtml, settingsHtml, pageHtml, addButtonHtml, forget });
   }
 
   /** The screens below «فروشگاه», with their titles. */
