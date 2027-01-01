@@ -205,7 +205,7 @@ class ServicePageTests(unittest.IsolatedAsyncioTestCase):
         from app.bot.handlers import services
 
         callback = MagicMock(data="svc:more:7", answer=AsyncMock(), message=MagicMock())
-        svc = MagicMock(id=7, pg_user_id=7, pg_username="u1")
+        svc = MagicMock(id=7, pg_user_id=7, pg_username="u1", subscription_url=None)
         panel = MagicMock(get_user_by_id=AsyncMock(return_value=panel_user))
         with (
             patch.object(services, "customer_may_use_service", AsyncMock(return_value=True)),

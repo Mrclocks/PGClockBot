@@ -77,6 +77,12 @@ async def delete_plain_admin(session: AsyncSession, client: Any, staff: dict[str
     """Delete the admin on the panel, then its web login here."""
     name = await load_deletable_admin(session, client, staff, username)
     await client.delete_admin(name)
+    await forget_deleted_admin(session, name)
+    return name
+
+
+async def forget_deleted_admin(session: AsyncSession, name: str) -> None:
+    """Remove what is kept here about an admin the panel no longer has, its web login included."""
     try:
         await forget_admin_creation(session, pg_username=name)
         await session.commit()
@@ -84,4 +90,3 @@ async def delete_plain_admin(session: AsyncSession, client: Any, staff: dict[str
     except SQLAlchemyError:
         logger.warning("could not clean up after the deleted PasarGuard admin %s", name, exc_info=True)
         await rollback_quiet(session)
-    return name

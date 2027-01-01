@@ -287,6 +287,7 @@ BTN_ADMIN_REWARDS_MORE: list[Field] = [
 BTN_SERVICE_MORE: list[Field] = [
     ("btn_svc_more", "بیشتر", "text"),
     ("btn_svc_wireguard", "فایل WireGuard", "text"),
+    ("btn_svc_telegram_proxy", "پروکسی تلگرام", "text"),
     ("btn_svc_auto", "تمدید خودکار", "text"),
     ("btn_svc_cancel", "درخواست لغو سرویس", "text"),
     ("btn_svc_delete", "حذف سرویس", "text"),

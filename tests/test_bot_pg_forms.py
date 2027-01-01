@@ -49,11 +49,44 @@ class OwnerFormTests(BotPgCase):
         await self.tap("⬅️", "✅ ذخیره")
         self.assertEqual(self.panel.writes, [("modify_node", 3, {"api_key": "typed-secret-key"})])
 
+    async def _fill_node_without_certificate(self) -> None:
+        await self.press("pgf:o:node:0")
+        await self.tap("📍 نشانی")
+        await self.answer("نام", "NL")
+        await self.answer("آدرس", "192.0.2.9")
+        await self.tap("⬅️", "🔌 اتصال", "هسته", "⬅️", "🔑 کلید")
+        await self.answer("کلید API نود", "typed-secret-key")
+
+    async def test_a_node_without_certificate_is_created_only_where_the_panel_takes_one(self) -> None:
+        await self._fill_node_without_certificate()
+        await self.tap("⬅️", "✅ ساخت نود")
+        self.assertEqual(self.panel.writes, [])
+
+    async def test_a_node_is_trusted_by_its_fingerprint_on_pasarguard_6(self) -> None:
+        self.panel.version = "6.0.0"
+        await self._fill_node_without_certificate()
+        await self.answer("اثر انگشت گواهی", ":".join(["AB"] * 32))
+        await self.tap("⬅️", "✅ ساخت نود")
+        ((_call, sent),) = self.panel.writes
+        self.assertEqual(sent["certificate_sha256"], "ab" * 32)
+        self.assertNotIn("server_ca", sent)
+
     async def test_a_host_edit_keeps_what_the_form_does_not_show(self) -> None:
         await self.press("pgf:o:host:5")
         await self.tap("🔒 امنیت", "📋 ALPN", "⬜ h2", "⬅️", "⬅️", "✅ ذخیره")
         ((_call, host_id, sent),) = self.panel.writes
         self.assertEqual((host_id, sent["alpn"], sent["future_field"], sent["sni"]), (5, ["h2"], {"a": 1}, HOST["sni"]))
+
+    async def test_settings_the_panel_refused_are_erased_only_after_a_yes(self) -> None:
+        refused = {**HOST, "invalid_settings": ["final_mask_settings"]}
+        self.start("tests.bot_pg_case.BotPanel.get_host", AsyncMock(return_value=refused))
+        self.start("tests.bot_pg_case.BotPanel.get_hosts", AsyncMock(return_value=[refused]))
+        await self.press("pgf:o:host:5")
+        self.assertIn("FinalMask", self.text)
+        await self.tap("✅ ذخیره")
+        self.assertEqual(self.panel.writes, [])
+        await self.tap("⚠️ تنظیم‌های نامعتبر", "پاک شدن", "⬅️", "✅ ذخیره")
+        self.assertEqual([call[:2] for call in self.panel.writes], [("modify_host", 5)])
 
     async def test_a_host_is_created_on_a_chosen_inbound(self) -> None:
         await self.press("pgf:o:host:0")

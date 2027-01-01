@@ -7,6 +7,7 @@ from collections.abc import Callable
 from fastapi import FastAPI
 
 from app.api.pg_admin_edit_pages import register_pg_admin_edit_pages
+from app.api.pg_admin_handover_pages import register_pg_admin_handover_pages
 from app.api.pg_host_form_pages import register_pg_host_form_pages
 from app.api.pg_node_form_pages import register_pg_node_form_pages
 from app.api.pg_role_pages import register_pg_role_pages
@@ -21,6 +22,7 @@ from app.api.pg_user_renew_pages import register_pg_user_renew_pages
 
 REGISTRARS = (
     register_pg_admin_edit_pages,
+    register_pg_admin_handover_pages,
     register_pg_role_pages,
     register_pg_user_owner_pages,
     register_pg_user_customer_pages,

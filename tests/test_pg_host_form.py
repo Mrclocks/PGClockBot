@@ -7,7 +7,14 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock
 
 from app.services.pasarguard import PasarGuardError
-from app.services.pg_host_form import host_changes, host_create_payload, host_edit_payload
+from app.services.pg_host_form import (
+    DROP_INVALID_LABEL,
+    DROP_INVALID_MARKER,
+    INVALID_SETTINGS,
+    host_changes,
+    host_create_payload,
+    host_edit_payload,
+)
 from app.services.pg_inbound_list import InboundRow, load_inbounds
 from tests.pg_platform_account import OWNER_ROLE, PlatformAccountCase
 from tests.test_pg_role_page_access import ListingPanel, PgRoleCase
@@ -125,6 +132,37 @@ class OwnerHostFormTests(PlatformAccountCase):
     async def test_an_inbound_the_panel_does_not_list_is_refused(self) -> None:
         self.assertIn("err", await self.post("/pg/hosts/1/edit", {**UNCHANGED, "inbound_tag": "other"}))
         self.assertEqual(self.panel.sent_bodies(), [])
+
+
+class RefusedSettingsPanel(OwnerHostPanel):
+    """PasarGuard 6 with a host whose stored FinalMask it no longer reads."""
+
+    async def get_host(self, host_id: int, *_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        host = await super().get_host(host_id)
+        return {**host, "final_mask_settings": None, INVALID_SETTINGS: ["final_mask_settings", "<new>"]}
+
+
+class RefusedSettingsTests(PlatformAccountCase):
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.use_platform_account(RefusedSettingsPanel(), {"id": 1, "username": "root", "role": OWNER_ROLE})
+
+    async def test_the_form_names_the_settings_that_a_save_erases(self) -> None:
+        page = await self.get_page("/pg/hosts/1/edit")
+        self.assertIn("FinalMask", page.text)
+        self.assertIn("&lt;new&gt;", page.text)
+        self.assertIn(f'name="{DROP_INVALID_MARKER}"', page.text)
+
+    async def test_nothing_is_written_until_the_loss_is_accepted(self) -> None:
+        self.assertIn("err", await self.post("/pg/hosts/1/edit", UNCHANGED))
+        self.assertEqual(self.panel.sent_bodies(), [])
+        self.assertIn("ok", await self.post("/pg/hosts/1/edit", {**UNCHANGED, DROP_INVALID_MARKER: "1"}))
+        ((_host_id, sent),) = self.panel.sent_bodies()
+        self.assertNotIn(INVALID_SETTINGS, sent)
+
+    async def test_a_readable_host_has_no_such_question(self) -> None:
+        self.use_platform_account(OwnerHostPanel(), {"id": 1, "username": "root", "role": OWNER_ROLE})
+        self.assertNotIn(DROP_INVALID_LABEL, (await self.get_page("/pg/hosts/1/edit")).text)
 
 
 class RoleHostFormTests(PgRoleCase):
