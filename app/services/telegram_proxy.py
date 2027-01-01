@@ -57,7 +57,8 @@ async def service_telegram_proxies(subscription_url: str | None) -> tuple[str, .
     call = get_pg().subscription_page(token, subscription_url=subscription_url)
     try:
         return telegram_proxy_links(await asyncio.wait_for(call, timeout=READ_TIMEOUT_SEC))
-    except (asyncio.TimeoutError, httpx.HTTPError, PasarGuardError) as exc:
+    # ValueError: an answer that says it is JSON and is not.
+    except (asyncio.TimeoutError, httpx.HTTPError, PasarGuardError, ValueError) as exc:
         # The request's address carries the subscription token, so only the kind of failure is logged.
         logger.warning("telegram proxy links are not available: %s", type(exc).__name__)
         return ()

@@ -13,7 +13,7 @@ import httpx
 from app.bot.handlers import service_telegram_proxy as screen
 from app.bot.handlers import services
 from app.services import telegram_proxy
-from app.services.pasarguard import PasarGuardError
+from app.services.pasarguard import PasarGuardClient, PasarGuardError
 from app.services.telegram_proxy import MAX_PROXIES, service_telegram_proxies, telegram_proxy_links
 
 SECRET = "ee" + "ab" * 16 + "www.example.org".encode().hex()
@@ -69,10 +69,25 @@ class PanelReadTests(unittest.IsolatedAsyncioTestCase):
         client.subscription_page.assert_awaited_once_with("TOKEN1234567", subscription_url=SUB_URL)
 
     async def test_a_failing_panel_offers_nothing_and_the_token_is_not_logged(self) -> None:
-        for error in (PasarGuardError("no TOKEN1234567", 404), httpx.ReadTimeout("TOKEN1234567"), TimeoutError()):
+        for error in (PasarGuardError("no TOKEN1234567", 404), httpx.ReadTimeout("TOKEN1234567"), TimeoutError(), ValueError("TOKEN1234567")):
             with self.assertLogs(telegram_proxy.logger) as logs:
                 self.assertEqual(await self._read(panel(side_effect=error)), ())
             self.assertNotIn("TOKEN1234567", "".join(logs.output))
+
+    async def test_a_public_domain_with_its_own_path_is_read_from_the_panels_path(self) -> None:
+        asked: list[str] = []
+
+        async def answer(_client: PasarGuardClient, _method: str, url: str, **_kwargs: Any) -> dict[str, Any]:
+            asked.append(urlsplit(url).path)
+            if asked[-1].startswith("/shop/"):
+                raise PasarGuardError("not here", 404)
+            return page(PROXY)
+
+        client = PasarGuardClient()
+        client.base_url, client.settings = "https://panel.example", SimpleNamespace(pg_subscription_path="/sub")
+        with patch.object(PasarGuardClient, "request", answer):
+            self.assertEqual(await self._read(client, "https://sub.example/shop/sub/TOKEN1234567"), (SHARED,))
+        self.assertEqual(asked, ["/shop/sub/TOKEN1234567/raw", "/sub/TOKEN1234567/raw"])
 
     async def test_a_service_without_a_link_asks_nothing(self) -> None:
         client = panel(return_value=page(PROXY))
