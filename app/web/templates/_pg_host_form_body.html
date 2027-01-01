@@ -1,4 +1,4 @@
-{% from "_ds.html" import ds_sec, ds_switch, ds_foot %}
+{% from "_ds.html" import ds_sec, ds_switch, ds_foot, ico %}
 {% from "_list_input.html" import list_input %}
 {% from "macros.html" import switch_chip %}
 {#- Body of «ساخت هاست» and «ویرایش هاست» (pg_host_form_pages.py). ``values`` is a HostValues, ``options`` its module. -#}
@@ -10,7 +10,13 @@
 <form method="post" action="{{ '/pg/hosts/%d/edit' | format(host_id) if editing else '/pg/hosts' }}" class="form-stack ds-body" id="pg-host-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
   <input type="hidden" name="full_form" value="1" />
-  {% call ds_sec('مشخصات', extra_class='ds-sec-first') %}
+  {% if values.invalid_settings %}
+  {% call ds_sec('تنظیم‌های نامعتبر', extra_class='ds-sec-first') %}
+    <div class="ds-note" data-tone="danger" role="alert">{{ ico('shield-alert') }}<span>{{ options.invalid_settings_text(values.invalid_settings) }}</span></div>
+    {{ ds_switch(options.DROP_INVALID_MARKER, options.DROP_INVALID_LABEL, help='بدون روشن کردن آن، هاست ذخیره نمی‌شود') }}
+  {% endcall %}
+  {% endif %}
+  {% call ds_sec('مشخصات', extra_class='' if values.invalid_settings else 'ds-sec-first') %}
     <label class="form-field">عنوان
       <input name="remark" required maxlength="256" autocomplete="off" value="{{ values.remark }}" />
       <small class="muted">نامی که مشتری در برنامه‌اش می‌بیند</small>

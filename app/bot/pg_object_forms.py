@@ -134,6 +134,12 @@ def host_form_values(shown: hosts.HostValues) -> dict[str, str]:
     }
 
 
+def _invalid_settings_section(shown: hosts.HostValues) -> tuple[Section, ...]:
+    if not shown.invalid_settings:
+        return ()
+    return (Section("⚠️ تنظیم‌های نامعتبر", (Field(hosts.DROP_INVALID_MARKER, hosts.DROP_INVALID_LABEL, TOGGLE),)),)
+
+
 def _host_fields(tags: list[str]) -> tuple[Section, ...]:
     default = Option("", "پیش‌فرض")
     return (
@@ -177,7 +183,9 @@ async def _load_host(ctx: PgContext, host_id: int) -> FormView:
         shown = hosts.HostValues()
     fields = _host_fields(await inbound_tags(actor.client))
     if host_id:
-        return FormView("ویرایش هاست", host_form_values(shown), fields, f"adm:pg:h:{host_id}")
+        note = hosts.invalid_settings_text(shown.invalid_settings) if shown.invalid_settings else ""
+        return FormView("ویرایش هاست", host_form_values(shown), (*_invalid_settings_section(shown), *fields),
+                        f"adm:pg:h:{host_id}", note=note)
     return FormView("هاست تازه", host_form_values(shown), fields, PG_HOSTS_CALLBACK, save_label="✅ ساخت هاست")
 
 

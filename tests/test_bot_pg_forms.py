@@ -55,6 +55,17 @@ class OwnerFormTests(BotPgCase):
         ((_call, host_id, sent),) = self.panel.writes
         self.assertEqual((host_id, sent["alpn"], sent["future_field"], sent["sni"]), (5, ["h2"], {"a": 1}, HOST["sni"]))
 
+    async def test_settings_the_panel_refused_are_erased_only_after_a_yes(self) -> None:
+        refused = {**HOST, "invalid_settings": ["final_mask_settings"]}
+        self.start("tests.bot_pg_case.BotPanel.get_host", AsyncMock(return_value=refused))
+        self.start("tests.bot_pg_case.BotPanel.get_hosts", AsyncMock(return_value=[refused]))
+        await self.press("pgf:o:host:5")
+        self.assertIn("FinalMask", self.text)
+        await self.tap("✅ ذخیره")
+        self.assertEqual(self.panel.writes, [])
+        await self.tap("⚠️ تنظیم‌های نامعتبر", "پاک شدن", "⬅️", "✅ ذخیره")
+        self.assertEqual([call[:2] for call in self.panel.writes], [("modify_host", 5)])
+
     async def test_a_host_is_created_on_a_chosen_inbound(self) -> None:
         await self.press("pgf:o:host:0")
         await self.tap("✅ ساخت هاست")
