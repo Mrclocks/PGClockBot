@@ -55,8 +55,10 @@ class PhotoMessageTests(PhotoCase):
         )
 
     async def test_a_text_longer_than_a_caption_or_empty_opens_no_ticket(self) -> None:
-        with self.assertRaisesRegex(ValueError, TEXT_TOO_LONG):
-            await self.send("x" * (CAPTION_TEXT_MAX + 1))
+        # Telegram counts an emoji as two characters.
+        for text in ("x" * (CAPTION_TEXT_MAX + 1), "😀" * (CAPTION_TEXT_MAX // 2 + 1)):
+            with self.assertRaisesRegex(ValueError, TEXT_TOO_LONG):
+                await self.send(text)
         with self.assertRaises(ValueError):
             await self.send(" ")
         self.assertEqual(await self.session.scalar(select(func.count()).select_from(TicketMessage)), 0)
