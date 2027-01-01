@@ -37,6 +37,23 @@ def validate_config_key(value: object) -> str:
     return value
 
 
+def serialized_outbound(outbound: dict) -> str:
+    try:
+        return json.dumps(outbound, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        raise MonitorConfigError(MonitorIssue.INVALID_CATALOG) from None
+
+
+def _identity(name: str, serialized: str) -> str:
+    return json.dumps([name, serialized], ensure_ascii=True, separators=(",", ":"))
+
+
+def config_key(name: str, serialized: str, occurrence: int = 0) -> str:
+    """The stored identity of a config. Changing how it is made would lose every saved selection."""
+    digest = hashlib.sha256(f"subscription-v1:{_identity(name, serialized)}:{occurrence}".encode()).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+
 def _entry(config: object, position: int, occurrences: Counter[str]) -> MonitorConfigEntry:
     if not isinstance(config, dict):
         raise MonitorConfigError(MonitorIssue.INVALID_CATALOG)
@@ -46,15 +63,11 @@ def _entry(config: object, position: int, occurrences: Counter[str]) -> MonitorC
             or not isinstance(outbounds[0], dict) or not isinstance(name, str) or len(name) > 4096):
         raise MonitorConfigError(MonitorIssue.INVALID_CATALOG)
     outbound = nested_outbound(outbounds[0])
-    try:
-        serialized = json.dumps(outbound, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    except (TypeError, ValueError, RecursionError):
-        raise MonitorConfigError(MonitorIssue.INVALID_CATALOG) from None
-    identity = json.dumps([name, serialized], ensure_ascii=True, separators=(",", ":"))
+    serialized = serialized_outbound(outbound)
+    identity = _identity(name, serialized)
     occurrence = occurrences[identity]
     occurrences[identity] += 1
-    digest = hashlib.sha256(f"subscription-v1:{identity}:{occurrence}".encode()).digest()
-    key = base64.urlsafe_b64encode(digest).decode().rstrip("=")
+    key = config_key(name, serialized, occurrence)
     issue = None
     try:
         validate_subscription_outbound(outbound)

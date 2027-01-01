@@ -1,0 +1,177 @@
+{
+ "before": [
+  {
+   "remarks": "m-kcp",
+   "outbounds": [
+    {
+     "protocol": "vmess",
+     "tag": "proxy",
+     "settings": {
+      "vnext": [
+       {
+        "address": "1.2.3.4",
+        "port": 1006,
+        "users": [
+         {
+          "id": "00000000-0000-4000-8000-000000000000",
+          "security": "auto"
+         }
+        ]
+       }
+      ]
+     },
+     "streamSettings": {
+      "network": "kcp",
+      "kcpSettings": {
+       "mtu": 1350,
+       "tti": 50,
+       "uplinkCapacity": 5,
+       "downlinkCapacity": 20,
+       "readBufferSize": 2,
+       "writeBufferSize": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "remarks": "v-mux",
+   "outbounds": [
+    {
+     "protocol": "vless",
+     "tag": "proxy",
+     "settings": {
+      "vnext": [
+       {
+        "address": "1.2.3.4",
+        "port": 1010,
+        "users": [
+         {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "encryption": "none"
+         }
+        ]
+       }
+      ]
+     },
+     "streamSettings": {
+      "network": "ws",
+      "wsSettings": {
+       "path": "/a"
+      }
+     },
+     "mux": {
+      "enabled": true,
+      "concurrency": 8,
+      "xudpConcurrency": 16,
+      "xudpProxyUDP443": "reject"
+     }
+    }
+   ]
+  },
+  {
+   "remarks": "v-ws",
+   "outbounds": [
+    {
+     "protocol": "vless",
+     "tag": "proxy",
+     "settings": {
+      "vnext": [
+       {
+        "address": "1.2.3.4",
+        "port": 1001,
+        "users": [
+         {
+          "id": "00000000-0000-4000-8000-000000000001",
+          "encryption": "none"
+         }
+        ]
+       }
+      ]
+     },
+     "streamSettings": {
+      "network": "ws",
+      "wsSettings": {
+       "path": "/a"
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "after": [
+  {
+   "remarks": "m-kcp",
+   "outbounds": [
+    {
+     "protocol": "vmess",
+     "tag": "proxy",
+     "settings": {
+      "address": "1.2.3.4",
+      "port": 1006,
+      "id": "00000000-0000-4000-8000-000000000000",
+      "security": "auto"
+     },
+     "streamSettings": {
+      "network": "kcp",
+      "kcpSettings": {
+       "mtu": 1350,
+       "tti": 50,
+       "uplinkCapacity": 5,
+       "downlinkCapacity": 20,
+       "cwndMultiplier": 1,
+       "maxSendingWindow": 2097152
+      }
+     }
+    }
+   ]
+  },
+  {
+   "remarks": "v-mux",
+   "outbounds": [
+    {
+     "protocol": "vless",
+     "tag": "proxy",
+     "settings": {
+      "address": "1.2.3.4",
+      "port": 1010,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "encryption": "none",
+      "multiplex": {
+       "maxInnerConns": 128,
+       "xudpMaxInnerConns": 16,
+       "xudpProxyUDP443": "reject"
+      }
+     },
+     "streamSettings": {
+      "network": "ws",
+      "wsSettings": {
+       "path": "/a"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "remarks": "v-ws",
+   "outbounds": [
+    {
+     "protocol": "vless",
+     "tag": "proxy",
+     "settings": {
+      "address": "1.2.3.4",
+      "port": 1001,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "encryption": "none"
+     },
+     "streamSettings": {
+      "network": "ws",
+      "wsSettings": {
+       "path": "/a"
+      }
+     }
+    }
+   ]
+  }
+ ]
+}
