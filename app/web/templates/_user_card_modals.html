@@ -11,7 +11,6 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import modal_title, wait_lines %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
-{% from "_message_text.html" import tags_hint %}
 {% from "_edit_window.html" import edit_window %}
 {% macro user_card_link(user_id, name, page, title=false, context=none) -%}
 {%- if user_id and staff is defined and can_open_user_card is defined and can_open_user_card(staff) -%}
@@ -63,8 +62,7 @@
       {% call ds_sec('پیام', extra_class='ds-sec-first') %}
         <p class="ds-desc">گیرنده: <b id="user-msg-target">—</b></p>
         <label class="form-field"><span>متن پیام <span class="ds-req" aria-hidden="true">*</span></span>
-          <textarea name="body" rows="6" required maxlength="2000" data-template-key="staff_message" placeholder="پیام کوتاه پشتیبانی…"></textarea>
-          {{ tags_hint() }}
+          <textarea name="body" rows="6" required maxlength="2000" data-template-key="staff_message" data-msg-editor="staff_message" placeholder="پیام کوتاه پشتیبانی…"></textarea>
         </label>
         <div class="form-field">
           <span>دکمه‌های زیر پیام (اختیاری، تا ۴ دکمه)</span>

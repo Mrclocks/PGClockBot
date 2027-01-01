@@ -2,7 +2,6 @@
 {% from "_icons.html" import icon %}
 {% from "macros.html" import person_tag, page_header, act_label, table_select_head, table_select_cell, list_select_button, table_bulk_bar, empty_state, search_submit, nav_tabs, filter_menu, page_links %}
 {% from "_ds.html" import ds_modal_head, ds_sec, ds_foot %}
-{% from "_message_text.html" import tags_hint %}
 {% from "_edit_window.html" import edit_window_start %}
 {% from "_user_card_modals.html" import user_card_link, user_card_modals with context %}
 {#- Declared at template top level (outside any block) so both {% block content %}
@@ -181,8 +180,7 @@ data-list-sort-label="{{ label }}" data-list-sort-dir="{{ direction }}" data-lis
       {% call ds_sec('پیام', extra_class='ds-sec-first') %}
         <p class="ds-desc">فیلتر: <strong>{{ (status_options | selectattr('active') | map(attribute='label') | first) if status_options is defined else flt }}</strong> · تا {{ bulk_count | num }} گیرنده (سقف ۴۰)</p>
         <label class="form-field"><span>متن پیام <span class="ds-req" aria-hidden="true">*</span></span>
-          <textarea name="body" rows="6" required maxlength="2000" data-template-key="staff_message" placeholder="مثلاً سرویس شما به‌زودی منقضی می‌شود…"></textarea>
-          {{ tags_hint() }}
+          <textarea name="body" rows="6" required maxlength="2000" data-template-key="staff_message" data-msg-editor="staff_message" placeholder="مثلاً سرویس شما به‌زودی منقضی می‌شود…"></textarea>
         </label>
       {% endcall %}
       {{ ds_foot('ارسال گروهی') }}

@@ -3,7 +3,6 @@
 {% from "_icons.html" import icon %}
 {% from "_ds.html" import ds_sec, ds_switch, ds_modal, ico %}
 {% from "_message_buttons.html" import button_list, preset_chips, message_preview, presets_modal %}
-{% from "_message_text.html" import tags_hint %}
 {% from "_upload_box.html" import upload_face %}
 {% from "_dial.html" import dial_css %}
 {% from "_broadcast_result.html" import sent_bubble, sent_result %}
@@ -169,8 +168,7 @@
 
     {% call ds_sec('متن پیام') %}
       <label class="form-field">
-        <textarea name="text" id="bc-text" rows="7" required maxlength="4000" dir="auto" placeholder="متن پیام…" aria-label="متن پیام" data-bc-text data-template-key="staff_message"></textarea>
-        {{ tags_hint() }}
+        <textarea name="text" id="bc-text" rows="7" required maxlength="4000" dir="auto" placeholder="متن پیام…" aria-label="متن پیام" data-bc-text data-template-key="staff_message" data-msg-editor="staff_message" data-msg-beside></textarea>
       </label>
     {% endcall %}
 
