@@ -25,6 +25,7 @@ from app.services.message_buttons import (
 from app.services.message_html import html_visible_text
 from app.services.numbers import to_fa_digits
 from app.services.personal_texts import personal_bodies
+from app.services.rich_text import utf16_len
 from app.services.service_scope import list_customer_services
 from app.services.staff_dm_photo import CAPTION_TEXT_MAX, TEXT_TOO_LONG, send_photo_message
 from app.services.ticket_answer_message import AnswerUpload
@@ -61,7 +62,8 @@ def staff_message_text(raw: str, *, allow_links: bool, with_photo: bool = False)
         raise ValueError("متن پیام خالی است")
     if len(plain) > MAX_STAFF_MESSAGE_LEN:
         raise ValueError(f"متن پیام حداکثر {to_fa_digits(MAX_STAFF_MESSAGE_LEN)} کاراکتر باشد")
-    if with_photo and len(plain) > CAPTION_TEXT_MAX:
+    # Telegram counts an emoji as two, and refuses the photo when its caption is over the limit.
+    if with_photo and utf16_len(plain) > CAPTION_TEXT_MAX:
         raise ValueError(TEXT_TOO_LONG)
     return StaffMessageText(body, plain)
 
