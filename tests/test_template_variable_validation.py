@@ -82,10 +82,12 @@ class TemplateVariableSpecsTests(unittest.TestCase):
         self.assertIn("order_id", self.specs["psp_pay_text"])
 
     def test_aliases_are_resolved_per_field(self):
-        self.assertEqual(self.specs["welcome_text"]["name"], self.specs["welcome_text"]["user_name"])
-        self.assertEqual(self.specs["gateway_pay_text"]["name"], self.specs["gateway_pay_text"]["gateway_name"])
-        self.assertNotEqual(self.specs["welcome_text"]["name"], self.specs["gateway_pay_text"]["name"])
-        self.assertEqual(set(self.specs["qr_caption"]), {"url", "sub_link"})
+        # An older name is accepted but has no title, so an editor does not offer it beside the current one.
+        self.assertEqual(self.specs["welcome_text"]["name"], "")
+        self.assertEqual(self.specs["gateway_pay_text"]["name"], "")
+        self.assertTrue(self.specs["welcome_text"]["user_name"])
+        self.assertEqual({key for key, title in self.specs["qr_caption"].items() if title}, {"url"})
+        self.assertIn("sub_link", self.specs["qr_caption"])
         self.assertIn("sub_link", self.specs["purchase_success_text"])
         self.assertNotIn("name", self.specs["card_pay_text"])
 

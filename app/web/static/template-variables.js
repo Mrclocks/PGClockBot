@@ -29,7 +29,7 @@
         valid: !!match && has(allowed, match[1]),
         used: true,
         malformed: !match,
-        title: match && allowed[match[1]],
+        title: (match && allowed[match[1]]) || 'نام قدیمی یک متغیر',
       });
     }
     // Keep nested or incomplete braces together so they cannot appear valid.
@@ -47,7 +47,8 @@
     if (depth > 0) add(text.slice(start));
     Object.entries(allowed).forEach(([name, title]) => {
       const token = '{' + name + '}';
-      if (!tokens.has(token)) tokens.set(token, { token: token, valid: true, used: false, title: title });
+      // A name without a title is an older spelling: accepted in a stored text, never offered.
+      if (title && !tokens.has(token)) tokens.set(token, { token: token, valid: true, used: false, title: title });
     });
     return Array.from(tokens.values());
   }

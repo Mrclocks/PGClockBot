@@ -685,17 +685,10 @@ def render_daily_report_outbound(
     *,
     enabled_keys: list[str],
 ) -> tuple[str, dict]:
-    """Fill template; preserve packed custom-emoji entities when present."""
-    from app.services.rich_text import (
-        rich_plain_text,
-        substitute_preserving_entities,
-        unpack_rich_text,
-    )
+    """Fill the template; its formatting and premium emoji stay, and the values are escaped."""
+    from app.services.rich_text import rich_setting_html
 
-    plain, ents = unpack_rich_text(template)
-    raw = (plain or "").strip() or DEFAULT_REPORT_TEMPLATE
-    if not rich_plain_text(template).strip():
-        ents = None
+    raw = rich_setting_html(template).strip() or DEFAULT_REPORT_TEMPLATE
     fill: dict[str, Any] = {}
     enabled = set(enabled_keys)
     for m in _METRICS:
@@ -703,13 +696,8 @@ def render_daily_report_outbound(
             fill[m.key] = values.get(m.key, "")
         else:
             fill[m.key] = ""
-    if ents:
-        text, out_ents = substitute_preserving_entities(raw, ents, fill)
-        text = (text or "").strip()
-        if out_ents:
-            return text, {"entities": out_ents, "parse_mode": None}
-        return text, {}
-    text = safe_format(raw, fill).strip()
+    # The staff lines are already HTML; the name is the only other value someone typed.
+    text = safe_format(raw, {**fill, "admin_name": html.escape(str(fill["admin_name"]), quote=False)}).strip()
     if raw.strip() == DEFAULT_REPORT_TEMPLATE.strip():
         # The text stays the fallback for a chat or client that refuses the rich message.
         return text, {"rich_message": build_rich_report(REPORT_TITLE, _rich_sections(fill, enabled))}

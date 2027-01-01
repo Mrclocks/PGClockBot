@@ -11,7 +11,7 @@ from typing import Any
 from aiogram.types import InputRichBlockParagraph, InputRichBlockSectionHeading, InputRichMessage
 
 from app.services.catalog_pricing import PriceQuote
-from app.services.delivery_card import right_to_left_lines
+from app.services.rich_markup import right_to_left_lines
 from app.services.formatting import format_toman
 from app.services.gift_codes import expiry_input
 from app.services.rich_report import TITLE_SIZE, RichValue, Verbatim, edge_aligned_table

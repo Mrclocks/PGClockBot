@@ -112,7 +112,7 @@ class CustomTextFallbackTests(unittest.IsolatedAsyncioTestCase):
         result = await send_alert_with_default_fallback(bot, 1, ui, self._build, note="", markup=None)
         self.assertEqual(result, "sent")
         first, second = (call.args[1] for call in bot.send_message.await_args_list)
-        self.assertIn("<b>ali", first)
+        self.assertIn("ali", first)
         self.assertEqual(second, self._build({}))
 
     async def test_a_refusal_without_a_custom_text_is_raised(self) -> None:

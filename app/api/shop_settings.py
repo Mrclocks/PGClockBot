@@ -69,6 +69,7 @@ from app.services.settings_tab_groups import (
     tabs_with_page_tabs,
 )
 from app.services.rich_text import merge_rich_settings_on_save, prepare_settings_values_for_web
+from app.services.setting_text_check import check_changed_texts
 from app.services.screen_titles import SCREEN_TEXT_TAB, platform_only_screen_text_keys, validate_screen_text_settings
 from app.services.alert_thresholds import normalize_threshold_form
 from app.services.plan_scope import normalize_plan_scopes, scope_selection
@@ -607,6 +608,10 @@ def register_shop_settings(app, *, render, require_staff, get_db, require_shop_s
                 return RedirectResponse(f"/shop-settings?tab={tab}&err=" + quote(str(exc)), status_code=303)
         # Unchanged text keeps the premium emoji it was saved with in the bot.
         existing = await get_all_settings(session, reseller_id=rid)
+        try:
+            check_changed_texts(existing, payload)
+        except ValueError as exc:
+            return RedirectResponse(f"/shop-settings?tab={tab}&err=" + quote(str(exc)), status_code=303)
         payload = merge_rich_settings_on_save(existing, payload)
         await set_settings_bulk(session, payload, reseller_id=rid)
         if "connection_guides" in payload:

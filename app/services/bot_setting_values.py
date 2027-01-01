@@ -243,7 +243,7 @@ def text_template_hint(key: str, *, actor: str = "owner") -> str:
     names = template_variable_specs(actor).get(key) or {}
     lines = []
     if names:
-        tokens = " ".join(f"<code>{{{name}}}</code>" for name in sorted(names))
+        tokens = " ".join(f"<code>{{{name}}}</code>" for name, title in sorted(names.items()) if title)
         lines.append(f"متغیرها: {tokens}")
     if key in EMPTY_MEANS_DEFAULT_KEYS:
         lines.append("برای برگشت به متن پیش‌فرض بنویسید: «پیش‌فرض»")

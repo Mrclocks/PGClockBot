@@ -2314,7 +2314,7 @@ async def pay_card_cb(
             f"مبلغ {amount} را کارت به کارت کنید و رسید بفرستید.{append}",
         )
         send_kw = {}
-    text, send_kw = append_rich_setting(text, send_kw, auto_hint_raw)
+    text = append_rich_setting(text, auto_hint_raw)
     await _await_order_receipt(
         callback,
         session,

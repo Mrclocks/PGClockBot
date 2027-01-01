@@ -59,7 +59,7 @@ class OutboundSettingTextTests(unittest.TestCase):
         self.assertIn("سلام", text)
         self.assertEqual(kw, {})
 
-    def test_packed_custom_emoji_returns_entities(self):
+    def test_packed_custom_emoji_is_sent_as_html(self):
         # "Hi😀" with custom emoji on the emoji (UTF-16 length 2)
         body = "Hi😀"
         ent = MessageEntity(
@@ -67,32 +67,29 @@ class OutboundSettingTextTests(unittest.TestCase):
         )
         packed = pack_rich_text(body, [ent])
         text, kw = outbound_setting_text(packed, title="T")
-        self.assertTrue(text.startswith("T\n"))
-        self.assertIn("entities", kw)
-        self.assertEqual(kw.get("parse_mode"), None)
-        self.assertEqual(kw["entities"][0].custom_emoji_id, "99")
-        # Title prefix shifts entity offsets
-        self.assertGreater(kw["entities"][0].offset, 2)
+        self.assertEqual(kw, {})
+        self.assertIn("<b>T</b>", text)
+        self.assertIn('Hi<tg-emoji emoji-id="99">😀</tg-emoji>', text)
 
     def test_shop_title_raw_preserves_premium_emoji_no_hardcoded_prefix(self):
         title_body = "کلاک🐸"
         ent = MessageEntity(
-            type="custom_emoji", offset=4, length=2, custom_emoji_id="pepe1"
+            type="custom_emoji", offset=4, length=2, custom_emoji_id="71"
         )
         packed = pack_rich_text(title_body, [ent])
         text, kw = outbound_setting_text("<b>بدنه</b> پیام", title_raw=packed)
         # Only the title is premium: the card stays HTML so the body's own tags still render.
         self.assertEqual(kw, {})
-        self.assertIn('کلاک<tg-emoji emoji-id="pepe1">🐸</tg-emoji>', text)
+        self.assertIn('کلاک<tg-emoji emoji-id="71">🐸</tg-emoji>', text)
         self.assertIn("<b>بدنه</b> پیام", text)
 
-    def test_premium_title_and_body_are_sent_as_entities(self):
-        title = pack_rich_text("T🐸", [MessageEntity(type="custom_emoji", offset=1, length=2, custom_emoji_id="t1")])
-        body = pack_rich_text("B😀", [MessageEntity(type="custom_emoji", offset=1, length=2, custom_emoji_id="b1")])
+    def test_premium_title_and_body_both_keep_their_emoji(self):
+        title = pack_rich_text("T🐸", [MessageEntity(type="custom_emoji", offset=1, length=2, custom_emoji_id="81")])
+        body = pack_rich_text("B😀", [MessageEntity(type="custom_emoji", offset=1, length=2, custom_emoji_id="82")])
         text, kw = outbound_setting_text(body, title_raw=title)
-        self.assertIsNone(kw["parse_mode"])
-        self.assertEqual([e.custom_emoji_id for e in kw["entities"]], ["t1", "b1"])
-        self.assertTrue(text.startswith("T🐸\n"))
+        self.assertEqual(kw, {})
+        self.assertIn('T<tg-emoji emoji-id="81">🐸</tg-emoji>', text)
+        self.assertIn('B<tg-emoji emoji-id="82">😀</tg-emoji>', text)
 
     def test_plain_shop_title_is_exact_setting(self):
         from app.services.formatting import format_message

@@ -67,6 +67,7 @@ from app.services.service_scope import list_customer_services
 from app.services.message_buttons import sender_miniapp_url
 from app.services.users import current_shop_reseller_id, get_all_settings, get_setting, on, set_setting
 from app.services.redact import user_safe_error
+from app.services.user_errors import domain_error_text
 from app.services.rich_screens import CLUB, shows_rich
 from app.services import bot_feedback_texts as feedback
 from app.services.button_color_editor import PLATFORM_SCOPE
@@ -180,7 +181,6 @@ async def build_referral_text(
     from app.services.rich_text import (
         outbound_setting_text,
         rich_plain_text,
-        unpack_rich_text,
     )
 
     ui = await get_all_settings(session)
@@ -190,27 +190,15 @@ async def build_referral_text(
     except Exception:
         logger.debug("build_referral_text: ignored failure", exc_info=True)
     stats = await referral_stats(session, db_user.id, shop_id=current_shop_reseller_id())
-    _, packed_ents = unpack_rich_text(ui.get("referral_text"))
-    if packed_ents:
-        extra = "\n".join(
-            [
-                "",
-                f"👥 دعوت‌های موفق: {stats['qualified'] or stats['total']}",
-                f"⭐ امتیاز از دعوت: {stats['earned_points']}",
-                "",
-                f"لینک دعوت:\n{link}",
-            ]
-        )
-    else:
-        extra = "\n".join(
-            [
-                "",
-                kv_line("👥", "دعوت‌های موفق", str(stats["qualified"] or stats["total"])),
-                kv_line("⭐", "امتیاز از دعوت", str(stats["earned_points"])),
-                "",
-                f"لینک دعوت:\n<code>{link}</code>",
-            ]
-        )
+    extra = "\n".join(
+        [
+            "",
+            kv_line("👥", "دعوت‌های موفق", str(stats["qualified"] or stats["total"])),
+            kv_line("⭐", "امتیاز از دعوت", str(stats["earned_points"])),
+            "",
+            f"لینک دعوت:\n<code>{link}</code>",
+        ]
+    )
     try:
         text, send_kw = outbound_setting_text(
             ui.get("referral_text") or "",
@@ -1903,7 +1891,11 @@ async def staff_save_referral_text(
         return
     from app.services.rich_text import pack_setting_from_message
 
-    packed = pack_setting_from_message("referral_text", message)
+    try:
+        packed = pack_setting_from_message("referral_text", message)
+    except ValueError as exc:
+        await message.answer(domain_error_text(exc))
+        return
     await set_setting(session, "referral_text", packed, reseller_id=scope)
     await state.clear()
     await _staff_loyalty_answer(

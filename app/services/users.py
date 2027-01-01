@@ -2064,7 +2064,7 @@ SETTING_GROUPS = {
     "QR اشتراک": [
         ("qr_enabled", "ارسال خودکار QR", "toggle", "بعد از تحویل سرویس، QR لینک اشتراک فرستاده می‌شود"),
         ("show_sub_link_in_text", "نمایش لینک در کپشن QR", "toggle", "لینک متنی هم در کپشن QR باشد"),
-        ("qr_caption", "کپشن عکس QR", "textarea", "مشخصات سرویس خودکار اضافه می‌شود. متغیر: {url} {sub_link}"),
+        ("qr_caption", "کپشن عکس QR", "textarea", "مشخصات سرویس خودکار اضافه می‌شود. متغیر: {url}"),
         ("qr_background", "عکس پس‌زمینه QR", "image", "اختیاری — PNG/JPG"),
         (
             "qr_size",
