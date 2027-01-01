@@ -138,6 +138,11 @@ class MoneyTests(unittest.TestCase):
         with self.assertRaisesRegex(BundleError, OTHER_CURRENCY):
             self.paid_in(payment(1, BUYER, 600000, credit_amount=money(10)))
 
+    def test_a_dollar_bot_paid_only_in_crypto_is_refused_too(self) -> None:
+        for currency in ("USDT", "TRON_USDT", "USD"):
+            with self.subTest(currency=currency), self.assertRaisesRegex(BundleError, OTHER_CURRENCY):
+                self.paid_in(payment(1, BUYER, 10, currency=currency, credit_amount=money(9.8)))
+
     def test_payments_that_disagree_or_say_nothing_leave_a_warning(self) -> None:
         for rows in ((), (payment(1, BUYER, 5000), payment(2, BUYER, 5000, credit_amount=money(50000)))):
             with self.subTest(rows=len(rows)):
@@ -167,6 +172,14 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         reasons = {issue.subject: issue.kind for issue in plan.issues if issue.kind.startswith("plan_")}
         self.assertEqual(reasons, {
             "۱ گیگ ۲ روزه": "plan_off", "تمدید ارزان": "plan_off", "هلندی": "plan_other_panel", "ماهانه با ریست": "plan_resets"})
+
+    async def test_an_order_of_a_deleted_product_does_not_take_the_plan_of_a_later_renewal(self) -> None:
+        tables = ddbot_tables()
+        tables["product"] = [row for row in tables["product"] if row["id"] != 1]
+        plan = await plan_of(read(tables))
+        orders = {order.ref: plan.plan_of(order) for order in plan.orders}
+        self.assertIsNone(orders["1"])
+        self.assertEqual(plan.plans[orders["2"]].source.code, "2")
 
     def test_a_period_of_full_days_in_hours_is_exact(self) -> None:
         plan = read(with_rows("product", [product(1, "x", 1000, 1, 72, product_expiry_unit="hour")])).plans[0]
@@ -224,6 +237,25 @@ class LedgerTests(unittest.TestCase):
         services = {service.username: service for service in read().services}
         self.assertEqual((services["Buyer_1"].plan_code, services["Buyer_1"].volume_gb), ("2", 60.0))
         self.assertEqual((services["bulk_1"].plan_code, services["bulk_2"].plan_code, services["nl_1"].plan_code), ("1", "1", ""))
+
+    def test_a_renewal_of_one_bulk_service_does_not_change_the_others(self) -> None:
+        renewal = {"type": "subscription_renewal", "product_id": 2, "product_traffic": "60.000"}
+        for renewed, name in ((2, "bulk_1"), (3, "bulk_2")):
+            with self.subTest(renewed=name):
+                rows = ddbot_tables()["invoice"] + [invoice(20, BUYER, name, subscription_id=renewed, **renewal)]
+                services = {service.ref: service.plan_code for service in read(with_rows("invoice", rows)).services}
+                self.assertEqual((services[str(renewed)], services[str(5 - renewed)]), ("2", "1"))
+
+    def test_a_test_service_that_was_renewed_for_money_is_an_ordinary_one(self) -> None:
+        rows = [invoice(1, VIP_BUYER, "trial_1", subscription_id=5, type="subscription_renewal")]
+        data = read(with_rows("invoice", rows))
+        service = next(service for service in data.services if service.ref == "5")
+        self.assertEqual((service.is_trial, service.plan_code, data.users[VIP_BUYER].trial_used), (False, "1", True))
+
+    def test_a_hand_made_product_does_not_replace_the_plan_of_a_service(self) -> None:
+        bought = invoice(20, BUYER, "Buyer_1", subscription_id=1, type="custom_product", product_id=None, product_name="اپل آیدی")
+        services = {service.ref: service for service in read(with_rows("invoice", [*ddbot_tables()["invoice"], bought])).services}
+        self.assertEqual((services["1"].plan_code, services["1"].product_name), ("2", "یک ماهه"))
 
     def test_an_older_invoice_without_totals_counts_what_was_paid(self) -> None:
         old = {"total_amount": money(0), "balance_amount": money(0)}
@@ -310,6 +342,12 @@ class RepresentativeTests(unittest.IsolatedAsyncioTestCase):
         plan = await plan_of(read())
         self.assertEqual([rep.telegram_id for rep in plan.representatives], [REP])
         self.assertEqual([issue.subject for issue in plan.issues if issue.kind == "rep_has_admin"], [str(ADMIN_REP)])
+
+    def test_the_bot_of_a_panel_admin_is_named_in_the_report(self) -> None:
+        tables = ddbot_tables()
+        tables["reseller_bot"] = [{**tables["reseller_bot"][0], "owner_id": ADMIN_REP, "credit": "0", "balance": "0", "discount": 0}]
+        terms = [issue.detail for issue in read(tables).issues if issue.kind == "rep_terms" and issue.subject == str(ADMIN_REP)]
+        self.assertTrue(any("@RepShopBot" in text for text in terms), terms)
 
     def test_a_second_bot_of_one_owner_and_a_bot_without_an_owner_are_listed(self) -> None:
         tables = ddbot_tables()

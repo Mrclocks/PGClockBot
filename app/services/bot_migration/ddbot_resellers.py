@@ -70,6 +70,7 @@ def _bots(rows: list[Row], money: Money, data: SourceData) -> dict[str, int]:
 
 
 def _panel_admins(rows: list[Row], money: Money, data: SourceData) -> None:
+    with_bot = dict.fromkeys(data.representatives)
     own_panels = {panel.code for panel in data.panels if panel.kind in {"pasarguard", "marzban"}}
     for row in rows:
         owner, admin = telegram_id(row.get("user_id")), clean(row.get("username"), limit=128)
@@ -80,6 +81,8 @@ def _panel_admins(rows: list[Row], money: Money, data: SourceData) -> None:
             data.report("bad_user", admin or "-", "آیدی یا ادمین این نماینده ثبت نشده بود")
             continue
         rep = data.representatives.setdefault(owner, SourceRepresentative(telegram_id=owner, label="نماینده با ادمین پنل"))
+        if owner in with_bot and not rep.panel_admins:
+            data.report("rep_terms", str(owner), f"ربات @{rep.bot_username or '-'} هم داشت؛ بعد از وصل‌کردن ادمینش، ربات را هم دستی وصل کنید")
         rep.panel_admins.append(admin)
         data.report("rep_terms", str(owner), _admin_terms(admin, row, money))
 

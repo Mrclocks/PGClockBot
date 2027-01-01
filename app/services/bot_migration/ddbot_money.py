@@ -25,6 +25,7 @@ _TOMAN_RATE = (Decimal("0.4"), Decimal("2.5"))
 _RIAL_RATE = (Decimal("0.04"), Decimal("0.25"))
 # Money of the payment -> how many of it make one Toman.
 _LOCAL = {"irt": 1, "irr": _RIALS_IN_TOMAN}
+_DOLLARS = ("usd", "usdt", "usdc")  # also at the end of a currency named with its network
 
 
 def decimal_value(raw: object) -> Decimal:
@@ -64,11 +65,16 @@ class Money:
 
 def _vote(row: Row) -> str | None:
     """What one payment says about the bot's currency; None when it says nothing."""
-    per_toman = _LOCAL.get(clean(row.get("currency")).lower())
+    currency = clean(row.get("currency")).lower()
     amount, credit = decimal_value(row.get("amount")), decimal_value(row.get("credit_amount"))
-    if per_toman is None or amount <= 0 or credit <= 0 or clean(row.get("payment_status")).lower() != "paid":
+    if amount <= 0 or credit <= 0 or clean(row.get("payment_status")).lower() != "paid":
         return None
-    rate = amount / per_toman / credit
+    if currency.endswith(_DOLLARS):
+        # Credit near the dollars paid is counted in dollars; a much larger one may be Toman or Rial.
+        return "foreign" if _TOMAN_RATE[0] <= credit / amount <= _TOMAN_RATE[1] else None
+    if currency not in _LOCAL:
+        return None
+    rate = amount / _LOCAL[currency] / credit
     if _TOMAN_RATE[0] <= rate <= _TOMAN_RATE[1]:
         return "toman"
     if _RIAL_RATE[0] <= rate <= _RIAL_RATE[1]:

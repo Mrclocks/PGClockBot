@@ -29,7 +29,9 @@ from app.services.bot_migration.source_data import (
 _Rows = Mapping[str, list[Row]]
 
 _PAID = "paid"
-_SALES = {"subscription_purchase": "purchase", "subscription_renewal": "renewal", "custom_product": "addon"}
+_PURCHASE = "subscription_purchase"
+_PLAN_SALES = {_PURCHASE: "purchase", "subscription_renewal": "renewal"}
+_SALES = {**_PLAN_SALES, "custom_product": "addon"}
 _REWARDS = frozenset({"commission_reward", "luck_prize"})
 _TOPUP = "wallet_topup"
 _OF_REPRESENTATIVES = "reseller_"  # every invoice of a reseller's bot or panel starts with this
@@ -105,7 +107,8 @@ class _Invoices:
     money: Money
     services: _Services
     settled: set[str]  # invoices a finished payment belongs to
-    newest: dict[str, Row] = field(default_factory=dict)  # service -> the newest paid invoice
+    newest: dict[str, Row] = field(default_factory=dict)  # service -> the newest paid invoice of a plan
+    first: dict[str, Row] = field(default_factory=dict)  # service -> the paid invoice it was bought with
     gone: set[tuple[str, str]] = field(default_factory=set)
     bought: set[str] = field(default_factory=set)  # services with an invoice of any kind
 
@@ -163,9 +166,11 @@ def _read_invoices(rows: list[Row], invoices: _Invoices, data: SourceData) -> No
             continue
         if service := invoices.services.of(row):
             invoices.bought.add(service.ref)
-            # A reward of extra traffic is no new plan.
-            if kind in _SALES or clean(row.get("product_id")):
+            # A reward of extra traffic and a product delivered by hand are no new plan.
+            if kind in _PLAN_SALES or clean(row.get("product_id")):
                 invoices.newest[service.ref] = row
+            if kind == _PURCHASE:
+                invoices.first.setdefault(service.ref, row)
         _paid_invoice(row, kind, invoices, data)
     data.report_many("removed_services", len(invoices.gone), "در ربات قبلی حذف شده بود؛ فقط سابقهٔ خریدش می‌آید")
 
@@ -175,14 +180,15 @@ def _bulk_code(row: Row) -> str:
 
 
 def _sold_terms(subscriptions: list[Row], invoices: _Invoices, data: SourceData) -> None:
-    """What each service was sold as. Services bought together share the one invoice of their purchase."""
-    bulks = {_bulk_code(row): clean(row.get("id")) for row in subscriptions if clean(row.get("id")) in invoices.newest}
-    siblings = {clean(row.get("id")): bulks.get(_bulk_code(row), "") for row in subscriptions if _bulk_code(row)}
+    """What each service was sold as. Services bought together share the one invoice of their purchase, not a renewal."""
+    bulks = {_bulk_code(row): invoices.first[ref] for row in subscriptions if (ref := clean(row.get("id"))) in invoices.first}
+    siblings = {clean(row.get("id")): bulks.get(_bulk_code(row)) for row in subscriptions if _bulk_code(row)}
     unpriced = 0
     for service in data.services:
-        sibling = siblings.get(service.ref, "")
-        row = invoices.newest.get(service.ref) or invoices.newest.get(sibling)
+        row = invoices.newest.get(service.ref) or siblings.get(service.ref)
         if row is not None:
+            # A test account somebody paid for later is an ordinary service.
+            service.is_trial = service.is_trial and _invoice_amount(row, invoices.money) == 0
             service.plan_code = clean(row.get("product_id"), limit=64)
             service.product_name = clean(row.get("product_name"), limit=200)
             if row.get("product_traffic") is not None:
