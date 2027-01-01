@@ -205,7 +205,7 @@
     {% else %}
     <div class="auth-form auth-form--card">
       <h2 class="setup-title">روش خودکار</h2>
-      <p class="muted setup-hint">برای میرزا، فاکسیما و <span dir="ltr">PasarguardBot</span>. این دستور را روی سرور ربات قبلی با کاربر root اجرا کنید. صفحه خودش ادامه می‌دهد.</p>
+      <p class="muted setup-hint">سرور میرزا، فاکسیما یا <span dir="ltr">PasarguardBot</span>، با کاربر root.</p>
       <div class="magic-link-field has-copy" dir="ltr">
         <input class="magic-link-input" type="text" readonly value="{{ command }}" id="setup-migrate-command" aria-label="دستور سرور قبلی" />
         <button type="button" class="magic-link-copy" id="setup-migrate-copy" aria-label="کپی دستور">{{ icon('copy', 'btn-ico') }}<span>کپی</span></button>
@@ -213,12 +213,13 @@
       <ul class="setup-hint">
         <li>گزینهٔ ۱: فقط امتحان؛ ربات قبلی روشن می‌ماند.</li>
         <li>گزینهٔ ۲: انتقال نهایی؛ ربات قبلی با مینی‌اپ و درگاه‌هایش خاموش می‌شود. برگشت با <code dir="ltr">--undo</code></li>
+        <li>صفحه بعد از اجرا خودش ادامه می‌دهد.</li>
         <li>یک‌بارمصرف و ۳ ساعته؛ به کسی ندهید.</li>
       </ul>
     </div>
     <form class="auth-form auth-form--card" method="post" action="/setup/migrate/upload" enctype="multipart/form-data" data-migrate-busy="در حال آپلود…">
       <h2 class="setup-title">آپلود دستی</h2>
-      <p class="muted setup-hint">برای <span dir="ltr">ddbot</span> فقط همین روش هست: ربات را خاموش کنید و خروجی کامل دیتابیس <span dir="ltr">MySQL</span> آن را بدهید.</p>
+      <p class="muted setup-hint"><span dir="ltr">ddbot</span>: ربات را خاموش کنید و خروجی کامل دیتابیسش را بدهید.</p>
       <label class="upload-box">
         <input type="file" name="file" accept=".sql,.gz,.zip,.tar,.tgz" required data-migrate-file />
         {{ upload_face('فایل ربات قبلی', '<span dir="ltr">.zip</span>، <span dir="ltr">.sql</span> یا <span dir="ltr">.tar.gz</span> تا ۵۰۰ مگابایت' | safe, 'انتخاب فایل', kind='file') }}
