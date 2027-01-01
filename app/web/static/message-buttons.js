@@ -9,7 +9,6 @@
   const PER_ROW = 2;
   const NEW_TITLE = "دکمهٔ تازه";
   const PICK_KIND = "کارش را انتخاب کنید";
-  const ENTITIES = { "&lt;": "<", "&gt;": ">", "&amp;": "&", "&quot;": '"', "&#39;": "'", "&nbsp;": " " };
 
   /** Whether another row may be added. */
   function canAdd(count, max) {
@@ -38,14 +37,6 @@
     const rows = [];
     for (let i = 0; i < buttons.length; i += size) rows.push(buttons.slice(i, i + size));
     return rows;
-  }
-
-  /** The text a customer reads: Telegram tags dropped, common entities decoded. Shown with textContent only. */
-  function plainText(html) {
-    return String(html || "")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<[^>]*>/g, "")
-      .replace(/&(lt|gt|amp|quot|#39|nbsp);/g, (m) => ENTITIES[m] || m);
   }
 
   /** The buttons a list starts with (``data-initial``, e.g. an FAQ answer's saved buttons), at most ``max``. */
@@ -223,10 +214,12 @@
     const textEl = preview.querySelector("[data-msg-preview-text]");
     if (!source || !textEl) return;
     const empty = preview.getAttribute("data-empty") || "";
+    const samplesFrom = document.getElementById("template-variable-samples");
+    const samples = samplesFrom ? JSON.parse(samplesFrom.textContent) : {};
     const sync = () => {
-      const text = plainText(source.value).trim();
-      textEl.textContent = text || empty;
-      textEl.classList.toggle("is-empty", !text);
+      const filled = root.MessageHtml.draw(textEl, source.value, samples);
+      if (!filled) textEl.textContent = empty;
+      textEl.classList.toggle("is-empty", !filled);
     };
     source.addEventListener("input", sync);
     sync();
@@ -245,7 +238,7 @@
     });
   }
 
-  const api = { canAdd, needsUrl, needsPlan, presetButtons, initialButtons, previewRows, plainText, bind, bindAll };
+  const api = { canAdd, needsUrl, needsPlan, presetButtons, initialButtons, previewRows, bind, bindAll };
   if (typeof module === "object" && module.exports) {
     module.exports = api;
   } else {

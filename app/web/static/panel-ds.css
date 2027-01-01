@@ -1138,6 +1138,11 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .tg-bubble:has(+ .tg-keys:not(:empty)) { border-radius: var(--inner-radius); }
 .ds .tg-bubble .tg-text { padding: var(--space-1_5) var(--space-2); }
 .ds .tg-text { margin: 0; font-size: var(--fs-3); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+.ds .tg-text .tg-link { color: var(--brand); }
+.ds .tg-text code, .ds .tg-text pre { margin: 0; font-size: inherit; color: var(--brand); white-space: pre-wrap; }
+.ds .tg-text blockquote { margin: 0; padding: var(--space-0) var(--space-1); border: 0; border-radius: var(--space-1); background: var(--fill); }
+/* Hidden until it is touched in Telegram; here the words stay readable under a veil. */
+.ds .tg-text .tg-spoiler { border-radius: var(--space-0); background: var(--fill-strong); text-decoration: underline dotted var(--muted-fg); }
 .ds .tg-text.is-empty { color: var(--muted-fg); }
 .ds .tg-keys { display: flex; flex-direction: column; gap: var(--space-0); }
 .ds .tg-keys:empty { display: none; }
@@ -1161,10 +1166,26 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 @media (prefers-reduced-motion: reduce) { .ds .tg-key { transition: none; } }
 
 /* Saved button sets in their modal. */
+/* The writing bar over a message text, and the two buttons under it (message-editor.js). */
+.ds .msg-bar { display: flex; gap: var(--space-0); min-width: 0; }
+.ds .msg-bar-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: var(--ctl-h); height: var(--ctl-h); padding: 0;
+  border: 0; border-radius: var(--control-radius); background: var(--fill); color: var(--foreground); cursor: pointer;
+}
+.ds .msg-bar-btn > svg { width: var(--ico-md); height: var(--ico-md); }
+.ds .msg-bar-btn:active { transform: scale(0.96); }
+/* The parts of a field are ordered by panel.css: the help line, the field, then what belongs under it. */
+.ds .msg-tools { order: 5; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+/* A settings field has no gap of its own between its parts. */
+.ds label:not(.form-field) > .msg-bar { margin-bottom: var(--space-1); }
+.ds label:not(.form-field) > .msg-tools { margin-top: var(--space-1); }
+.ds .msg-look-note { margin: 0; font-size: var(--fs-2); }
+.ds .msg-text-pick { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .ds .msg-preset-list { list-style: none; margin: 0; padding: 0; }
 .ds .msg-preset-row { display: flex; align-items: center; gap: var(--space-1_5); min-height: 56px; padding: var(--space-1) var(--space-2); }
 .ds .msg-preset-row + .msg-preset-row { border-top: 1px solid var(--line); }
 .ds .msg-preset-row form { margin: 0; }
+.ds .msg-preset-row .ds-del { flex: 0 0 auto; }
 .ds .msg-preset-copy { flex: 1 1 auto; display: flex; flex-direction: column; gap: var(--space-0); min-width: 0; }
 .ds .msg-preset-copy strong { font-size: var(--fs-3); font-weight: 600; }
 .ds .msg-preset-copy small { font-size: var(--fs-2); color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

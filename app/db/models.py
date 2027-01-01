@@ -1498,6 +1498,19 @@ class MessageButtonPreset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class MessageTextPreset(Base):
+    """A ready text staff put into a message to customers; one shop's own (0 = platform)."""
+
+    __tablename__ = "message_text_presets"
+    __table_args__ = (UniqueConstraint("shop_key", "name", name="uq_message_text_presets_shop_name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    shop_key: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    name: Mapped[str] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class BroadcastLog(Base):
     __tablename__ = "broadcast_logs"
     __table_args__ = (

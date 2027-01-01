@@ -113,7 +113,8 @@ from app.services.csp_nonce import ScriptNonceExtension, set_request_nonce
 from app.services.guide_links import guide_topic_id
 from app.services.marketing_nav import marketing_tabs
 from app.services.message_buttons import target_groups as message_button_target_groups
-from app.services.message_variables import template_variable_specs
+from app.services.message_variables import template_variable_specs, variable_samples
+from app.services.rich_text import HTML_TEXT_KEYS
 from app.services.miniapp_branding import ACCENT_PRESETS
 from app.services.assistant_settings import button_visible as assistant_button_visible
 from app.services.mobile_bar import DEFAULT_LOOK, load_bar_look
@@ -268,6 +269,8 @@ templates.env.globals["feature_perm_groups"] = feature_perm_groups
 templates.env.globals["can_open_user_card"] = can_open_user_card
 templates.env.globals["ticket_status_fa"] = ticket_status_fa
 templates.env.globals["template_variable_specs"] = template_variable_specs
+templates.env.globals["variable_samples"] = variable_samples()
+templates.env.globals["html_text_keys"] = HTML_TEXT_KEYS
 
 
 def render_panel_status(
@@ -1719,10 +1722,12 @@ def create_api_app(lifespan=None) -> FastAPI:
     register_broadcast_queue_pages(app, require_admin=require_admin, get_db=get_db)
     register_platform_broadcast_pages(app, render=render, require_admin=require_admin, get_db=get_db)
     from app.api.message_button_pages import register_message_button_pages
+    from app.api.message_text_pages import register_message_text_pages
     from app.api.shop_broadcast_pages import register_shop_broadcast_pages
 
     register_shop_broadcast_pages(app, render=render, require_staff=require_staff, get_db=get_db)
     register_message_button_pages(app, require_staff=require_staff, get_db=get_db)
+    register_message_text_pages(app, require_staff=require_staff, get_db=get_db)
     from app.api.channel_routes import register_channel_pages
 
     register_channel_pages(app, render=render, require_admin=require_admin, require_staff=require_staff, get_db=get_db)

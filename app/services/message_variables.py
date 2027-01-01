@@ -559,6 +559,11 @@ def staff_message_keys() -> tuple[str, ...]:
     return tuple(var.key for var in vars_for_domain(DOMAIN_STAFF_MESSAGE))
 
 
+def variable_samples() -> dict[str, str]:
+    """The sample value of every variable, older names included, for the previews of the panel."""
+    return {name: var.example for var in _VARS for name in (*var.aliases, var.key)}
+
+
 def sample_values(keys: Iterable[str]) -> dict[str, str]:
     """The sample value of each variable, as «متغیرهای پیام» shows it."""
     return {key: _BY_KEY[key].example for key in keys}

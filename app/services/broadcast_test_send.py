@@ -153,15 +153,35 @@ async def send_test_broadcast(
     Raises ``ValueError`` with a safe message when the text is invalid or nobody could get it.
     """
     message = await build_test_message(session, shop_id=shop_id, text=text, buttons=buttons, media=media)
+    return await _send_to_sender(
+        session, message, shop_id=shop_id, open_bot=open_bot, share=buttons if share_buttons else None
+    )
+
+
+async def send_test_text(
+    session: AsyncSession, *, shop_id: int | None, body: str, open_bot: BotOpener | None = None
+) -> int:
+    """Send one ready HTML text to the sender's own account(s); returns how many got it."""
+    return await _send_to_sender(session, TestMessage(body, None), shop_id=shop_id, open_bot=open_bot)
+
+
+async def _send_to_sender(
+    session: AsyncSession,
+    message: TestMessage,
+    *,
+    shop_id: int | None,
+    open_bot: BotOpener | None,
+    share: str | None = None,
+) -> int:
     recipients = await test_recipients(session, shop_id=shop_id)
     if not recipients:
         raise ValueError(NO_RECIPIENT)
     async with (open_bot or tenant_bot)(session, shop_id) as bot:
         if bot is None:
             raise ValueError(SHOP_NO_BOT_MESSAGE)
-        if share_buttons:
+        if share:
             # The links name the bot, so the shareable buttons are built once it is known.
-            keyboard = await broadcast_keyboard(session, bot, buttons, shop_id=shop_id, share=True)
+            keyboard = await broadcast_keyboard(session, bot, share, shop_id=shop_id, share=True)
             message = replace(message, markup=InlineKeyboardMarkup(inline_keyboard=keyboard) if keyboard else None)
         # Only reads happened; end the transaction so no database work waits on Telegram.
         await session.commit()
