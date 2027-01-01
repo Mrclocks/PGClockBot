@@ -35,6 +35,7 @@ KEEP_ALIVE_MSG = "زمان زنده نگه‌داشتن باید بین ۰ تا 
 COEFFICIENT_MSG = "ضریب مصرف باید بین ۰ تا ۱۰۰۰ باشد"
 DATA_LIMIT_MSG = "سقف مصرف نامعتبر است"
 FINGERPRINT_MSG = "اثر انگشت گواهی باید ۶۴ رقم هگز (SHA-256) باشد"
+FINGERPRINT_VERSION_MSG = "اثر انگشت گواهی فقط در پاسارگارد ۶ یا تازه‌تر کار می‌کند و پنل شما چنین نسخه‌ای نشان نداد؛ نود ساخته نشد"
 
 # From this major version PasarGuard trusts a node by PEM, by fingerprint, or by the system's own authorities.
 OPTIONAL_CERTIFICATE_MAJOR = 6
@@ -146,9 +147,9 @@ def node_create_payload(values: Mapping[str, Any], *, certificate_optional: bool
     if missing:
         raise ValueError(f"برای ساخت نود این موارد لازم است: {'، '.join(missing)}")
     filled = {name: form_text(values, name) for name in _FIELDS if form_text(values, name)}
-    if not certificate_optional:
+    if FINGERPRINT in filled and not certificate_optional:
         # An older panel ignores it without a word, and the operator would believe it is checked.
-        filled.pop(FINGERPRINT, None)
+        raise ValueError(FINGERPRINT_VERSION_MSG)
     filled.setdefault("connection_type", CONNECTION_TYPES[0])
     filled.setdefault("keep_alive", str(DEFAULT_KEEP_ALIVE_SECONDS))
     return {_FIELDS[name][0]: _FIELDS[name][1](text) for name, text in filled.items()}
