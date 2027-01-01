@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import tempfile
 import unittest
-from app.services.numbers import to_fa_digits
+from app.services.web_numbers import WEB_NUMBER_FILTERS
 from pathlib import Path
 from unittest import mock
 
@@ -72,7 +72,7 @@ class UpdateWiringTests(unittest.TestCase):
         self.assertIn("/health/detail", paths)
 
         env = Environment(loader=FileSystemLoader("app/web/templates"), autoescape=True)
-        env.filters["fa"] = to_fa_digits
+        env.filters.update(WEB_NUMBER_FILTERS)
         html = env.get_template("_settings_update.html").render(
             update_info={"update_available": True, "remote_version": "9.9.9", "checked": True, "label": ""},
             status={"state": "idle"},

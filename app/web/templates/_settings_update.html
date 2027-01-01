@@ -1,7 +1,7 @@
 {# The update page (DESIGN_SYSTEM.md §6-4). panel.js drives the same elements while an update runs and after a channel
    change; panel-update.css shows one part or the other by data-show-ops and the card's data-tone. #}
 {% from "_icons.html" import icon, icon_tile %}
-{% from "_dial.html" import clock, job_stages %}
+{% from "_progress.html" import job_stages, steps_bar %}
 {% from "_settings_hub.html" import status_hub %}
 {% set available = update_info.update_available %}
 {% set running = status.state == 'running' %}
@@ -24,6 +24,9 @@
 {% set go_dev = migration_blocked and preflight.get('checked') and preflight.get('db_revision') and update_channel != 'dev' %}
 {% set shown_version = ((status.to_version or update_info.remote_version) if show_ops else (update_info.remote_version if available else none)) or local_version %}
 {% set percent = (status.percent or 0) if show_ops else 0 %}
+{# Where the run is, also once it failed there. The server backs up after it fetched, though that step has the smaller percent. #}
+{% set stage_names = ['گرفتن نسخهٔ تازه', 'بکاپ', 'نصب نسخهٔ تازه', 'راه‌اندازی دوباره'] %}
+{% set stage = {'backup': 1, 'deps': 2, 'pull': 2, 'restart': 3, 'done': 4}.get(status.step_key, 0) if not awaiting else 3 %}
 {% set cl = changelog if changelog is defined and changelog else {} %}
 {% set total = cl.get('total') or 0 %}
 {% set note_limit = 5 %}
@@ -57,21 +60,20 @@
         {%- elif update_info.checked %}روی آخرین نسخه هستید
         {%- else %}بررسی نشد{% endif -%}
       </span>
-      <strong class="upd-num upd-busy-hide" id="upd-remote-ver" dir="ltr">{{ shown_version }}</strong>
-      <p class="state-note upd-busy-hide">
+      <strong class="job-num upd-busy-hide" id="upd-remote-ver" dir="ltr">{{ shown_version }}</strong>
+      <strong class="job-num upd-busy-only" id="upd-percent" data-shown="{{ percent }}">{{ percent | fa }}٪</strong>
+      {{ steps_bar([(0, 35), (35, 55), (55, 95), (95, 100)], stage, percent, 'پیشرفت نصب', 'err' if has_error else '', 'upd-fill') }}
+      <p class="state-note upd-stop">در «<span id="upd-stop-stage">{{ stage_names[[stage, 3] | min] }}</span>» متوقف شد</p>
+      <p class="state-note upd-busy-hide upd-still">
         <span id="upd-local-box"{% if not (available or show_ops) %} hidden{% endif %}>نسخهٔ شما <bdi id="upd-local-ver" dir="ltr">{{ local_version }}</bdi></span>
         <span id="upd-channel-line"{% if available or show_ops %} hidden{% endif %}>کانال <span id="upd-channel-label">{{ ch_label }}</span></span>
       </p>
 
-      <p class="job-foot upd-busy-hide" id="upd-idle-note"{% if not upgrading and not has_error %} hidden{% endif %}>چند دقیقه طول می‌کشد</p>
+      <p class="job-foot upd-busy-hide upd-still" id="upd-idle-note"{% if not upgrading and not has_error %} hidden{% endif %}>چند دقیقه طول می‌کشد</p>
 
-      <div id="upd-ops" class="job-ops upd-busy-only"{% if not show_ops %} hidden{% endif %}>
-        {{ clock('upd-fill', percent, 'پیشرفت نصب') }}
-        <strong class="job-percent" id="upd-percent">{{ percent | fa }}٪</strong>
-        <p class="state-note">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
-        <p class="job-foot" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
-        <span class="sr-only" id="upd-step" role="status">{% if show_ops and not has_error %}{{ status.step or 'در حال اعمال…' }}{% endif %}</span>
-      </div>
+      <p class="state-note upd-busy-only">در حال نصب <bdi id="upd-to" dir="ltr">{{ status.to_version or update_info.remote_version or '—' }}</bdi></p>
+      <p class="job-foot upd-busy-only" id="upd-stay-warn">تا پایان کار، صفحه را نبندید و تازه نکنید.</p>
+      <span class="sr-only" id="upd-step" role="status">{% if show_ops and not has_error %}{{ status.step or 'در حال اعمال…' }}{% endif %}</span>
 
       <div class="state-acts upd-busy-hide">
         <button type="button" class="btn" id="upd-start"
@@ -89,7 +91,6 @@
     {% set unchecked = not show_ops and not migration_blocked and not available and not update_info.checked %}
     {{ upd_flash('upd-version-flash', 'warn' if unchecked else 'err', update_info.label if unchecked else parts[0], parts[2]) }}
 
-    {% set stage = {'backup': 1, 'deps': 2, 'pull': 2, 'restart': 3, 'done': 4}.get(status.step_key, 0) if not awaiting else 3 %}
     {% call job_stages('upd-stages', [('fetch', 'گرفتن نسخهٔ تازه'), ('backup', 'بکاپ'), ('install', 'نصب نسخهٔ تازه'), ('restart', 'راه‌اندازی دوباره')], stage, extra_class='upd-busy-only') %}<p id="upd-wait" hidden></p>{% endcall %}
 
     <div class="hub-list upd-channel-box upd-busy-hide"><div class="hub-row upd-channel" id="upd-channel-row">

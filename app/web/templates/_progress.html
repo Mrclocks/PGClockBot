@@ -1,0 +1,78 @@
+{# The one bar (DESIGN_SYSTEM.md §6-4; progress.css, progress-bar.js) for everything that is a share of something. #}
+{% from "_icons.html" import icon %}
+
+{# One value of a hundred. ``role`` is progressbar for a job that runs and meter for how much of something is used. #}
+{% macro share_bar(percent, label, tone='', role='meter', id='', live=false) -%}
+{% set value = [[percent or 0, 0] | max, 100] | min %}
+<div class="share-bar{% if live %} is-live{% endif %}"{% if id %} id="{{ id }}"{% endif %} role="{{ role }}" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ value | round | int }}" data-tone="{{ tone }}" style="--p: {{ value | round(1) }}"><i></i></div>
+{%- endmacro %}
+
+{# The stages of a job: one piece each. ``steps`` are (from, to) percents the stage covers; ``now`` is the index of the one it is in.
+   ``tone`` is empty while it runs, ok once it ended, err when it stopped there. #}
+{% macro steps_bar(steps, now=0, percent=0, label='پیشرفت', tone='', id='', extra_class='') -%}
+<div class="share-bar is-steps{% if not tone %} is-live{% endif %}{% if extra_class %} {{ extra_class }}{% endif %}"{% if id %} id="{{ id }}"{% endif %} role="progressbar" aria-label="{{ label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ percent }}" data-tone="{{ tone }}" style="--p: {{ percent }}">
+  {%- for start, end in steps %}<i data-state="{{ 'done' if tone == 'ok' or loop.index0 < now else ('next' if loop.index0 > now else ('stop' if tone == 'err' else 'now')) }}" style="--from: {{ start }}; --to: {{ end }}"></i>{% endfor -%}
+</div>
+{%- endmacro %}
+
+{# A result with its bar: «۳۸ از ۴۰ نفر · ارسال شد». The caller draws the bar and what stands under it. #}
+{% macro bar_read(value, unit, state, tone='') -%}
+<div class="bar-read" data-tone="{{ tone }}">
+  <div class="bar-top"><b>{{ value }}</b>{% if unit %}<small>{{ unit }}</small>{% endif %}<span class="bar-state">{{ state }}</span></div>
+  {{ caller() }}
+</div>
+{%- endmacro %}
+
+{# The parts of a whole: {label, count, tone}; what is left over is the last, grey piece. Empty parts are neither drawn nor told. #}
+{% macro split_bar(parts, total, rest_label='مانده', live=false) -%}
+{% set seen = parts | selectattr('count') | list %}
+{% set rest = [(total or 0) - (seen | sum(attribute='count')), 0] | max %}
+<div class="share-bar is-split{% if live %} is-live{% endif %}" role="img" aria-label="{% for part in seen %}{{ part.label }} {{ part.count | num }}{% if not loop.last or rest %}، {% endif %}{% endfor %}{% if rest %}{{ rest_label }} {{ rest | num }}{% endif %}">
+  {%- for part in seen %}<i class="tile--{{ part.tone }}" style="--w: {{ part.count }}"></i>{% endfor %}{% if rest or not seen %}<i class="is-rest" style="--w: {{ rest or 1 }}"></i>{% endif -%}
+</div>
+{% if seen | length + (1 if rest else 0) > 1 %}<div class="bar-keys" aria-hidden="true">{% for part in seen %}<span class="tile--{{ part.tone }}">{{ part.label }} <b>{{ part.count | num }}</b></span>{% endfor %}{% if rest %}<span>{{ rest_label }} <b>{{ rest | num }}</b></span>{% endif %}</div>{% endif %}
+{%- endmacro %}
+
+{# The delivery of an order that is stuck (delivery_stages.py): which of its stages are over and the one it stopped in. #}
+{% macro delivery_bar(stage) -%}
+{% call bar_read(stage.at | num, 'از ' ~ (stage.names | length | num) ~ ' مرحله', 'گیر کرده', 'err') %}
+  {%- set pieces = [] %}{% for _ in stage.names %}{% set _ = pieces.append((loop.index0, loop.index)) %}{% endfor %}
+  {{ steps_bar(pieces, stage.at, stage.at, 'تحویل در «' ~ stage.names[stage.at] ~ '» گیر کرده', 'err') }}
+  <div class="bar-names" aria-hidden="true">{% for name in stage.names %}<span{% if loop.index0 == stage.at %} class="is-stop"{% endif %}>{{ name }}</span>{% endfor %}</div>
+{% endcall %}
+{%- endmacro %}
+
+{# What a long job goes through, in words: ``steps`` are (key, label) pairs; ``now`` is the index of the running one. #}
+{% macro job_stages(id, steps, now=0, label='مرحله‌ها', extra_class='') -%}
+<section class="card job-stages{% if extra_class %} {{ extra_class }}{% endif %}" id="{{ id }}" aria-label="{{ label }}">
+  {% for key, text in steps %}
+  <div data-step="{{ key }}" data-state="{{ 'done' if loop.index0 < now else ('now' if loop.index0 == now else 'next') }}"><i aria-hidden="true">{{ icon('check') }}</i>{{ text }}</div>
+  {% endfor %}
+  {{ caller() if caller else '' }}
+</section>
+{%- endmacro %}
+
+{# A long job that runs now: its percent, one bar and the step in words. ``data-tone`` (ok, warn, err) is its state; the same bar turns green
+   or red with it. ``steps`` are the (from, to) percents of its stages, drawn as one piece each. ``hook`` names the card for the page's
+   script (data-<hook>-hero), which moves it with PanelProgress.showCard(). ``has_list``: the stages stand in words under it. #}
+{% macro run_card(hook, label, percent=0, tone='', meta='', steps=none, has_list=false) -%}
+{% set words = {'ok': 'تمام شد', 'warn': 'منتظر', 'err': 'متوقف شد'} %}
+<div class="run-card run-card--job bar-read" data-{{ hook }}-hero data-tone="{{ tone }}">
+  <div class="bar-top"><b data-run-percent data-shown="{{ percent }}">{{ percent | fa }}٪</b><span class="bar-state" data-run-state>{{ words.get(tone, 'در حال انجام') }}</span></div>
+  {% if steps %}{{ steps_bar(steps, percent=percent, tone=tone) }}{% else %}{{ share_bar(percent, 'پیشرفت', tone, 'progressbar', live=not tone) }}{% endif %}
+  <span class="bar-step{% if has_list %} sr-only{% endif %}" data-run-label aria-live="polite">{{ label }}</span>
+  {% if meta %}<small class="bar-note">{{ meta }}</small>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Waiting for a panel restart (restart-wait.js): the stage in words and a bar that follows /health/detail.
+   ``boot_id`` is the process the restart was asked from; the page reloads when a newer one answers. #}
+{% macro restart_progress(boot_id, text) -%}
+<div class="ds-note restart-wait" role="status" data-restart-wait="{{ boot_id }}">
+  <span class="restart-wait-text">{{ text }}</span>
+  <div class="run-prog">
+    {{ steps_bar([(0, 35), (35, 100)], percent=5, label='پیشرفت راه‌اندازی مجدد') }}
+    <div class="run-line" aria-live="polite"><b data-restart-stage>در حال توقف پنل…</b><span data-restart-percent data-shown="5">۵٪</span></div>
+  </div>
+</div>
+{%- endmacro %}

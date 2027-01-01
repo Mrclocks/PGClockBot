@@ -16,7 +16,7 @@
     if (!answer.open) return { ended: true };
     var percent = Math.max(0, Math.min(100, Math.round(Number(answer.percent) || 0)));
     return {
-      ended: false, percent: percent, percentText: faNumber(percent) + '٪', label: String(answer.label || ''),
+      ended: false, percent: percent, label: String(answer.label || ''),
       tone: answer.waiting ? 'warn' : '', handled: faNumber(answer.handled), total: faNumber(answer.total),
     };
   }
@@ -28,18 +28,13 @@
 
   var card = document.querySelector('[data-bulk-status]');
   if (!card) return;
-  var fill = card.querySelector('[data-bulk-fill]');
 
   function text(name, value) {
     card.querySelector('[data-bulk-' + name + ']').textContent = value;
   }
 
   function draw(view) {
-    fill.style.setProperty('--p', String(view.percent));
-    card.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', String(view.percent));
-    card.querySelector('[data-bulk-hero]').setAttribute('data-tone', view.tone);
-    text('label', view.label);
-    text('percent', view.percentText);
+    window.PanelProgress.showCard(card.querySelector('[data-bulk-hero]'), view);
     text('handled', view.handled);
     text('total', view.total);
   }
@@ -59,6 +54,5 @@
       });
   }
 
-  fill.style.setProperty('--p', fill.getAttribute('data-percent') || '0');
   window.setTimeout(tick, POLL_MS);
 })();

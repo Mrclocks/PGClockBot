@@ -11,17 +11,7 @@
   var RESTART_LABEL = 'پنل دوباره راه‌اندازی می‌شود…';
   var TOO_LONG = 'پنل هنوز پاسخ نداده است؛ چند دقیقهٔ دیگر صفحه را تازه کنید';
   var RESTART_PERCENT = 97;
-  var FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
-
-  function faPercent(value) {
-    return String(value).replace(/[0-9]/g, function (d) { return FA_DIGITS[Number(d)]; }) + '٪';
-  }
-
-  function boundedPercent(value) {
-    var n = Number(value);
-    if (typeof value === 'boolean' || !isFinite(n)) return 0;
-    return Math.max(0, Math.min(100, Math.round(n)));
-  }
+  var progress = typeof require === 'function' ? require('./progress-bar.js') : window.PanelProgress;
 
   /* What the dialog shows next. ``answer`` is the status JSON or null when the panel did not answer;
      ``watch`` holds the boot id first seen, whether the update step was reached, and the last view. */
@@ -37,7 +27,7 @@
     if (answer.state === 'idle') return last;
     return {
       state: answer.state === 'done' || answer.state === 'error' ? answer.state : 'running',
-      percent: Math.max(answer.state === 'error' ? 0 : last.percent, boundedPercent(answer.percent)),
+      percent: Math.max(last.percent, progress.bounded(answer.percent)),
       label: String(answer.label || last.label || ''),
     };
   }
@@ -49,7 +39,7 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { nextView: nextView, afterDone: afterDone, faPercent: faPercent, boundedPercent: boundedPercent };
+    module.exports = { nextView: nextView, afterDone: afterDone };
     return;
   }
 
@@ -58,20 +48,14 @@
   var statusUrl = modal.getAttribute('data-repair-status');
   var actionPath = modal.getAttribute('data-repair-action');
   var hero = modal.querySelector('[data-repair-hero]');
-  var bar = modal.querySelector('[role="progressbar"]');
-  var fill = modal.querySelector('[data-repair-fill]');
-  var labelEl = modal.querySelector('[data-repair-label]');
-  var percentEl = modal.querySelector('[data-repair-percent]');
   var noteEl = modal.querySelector('[data-repair-note]');
   var watch = null;
   var timer = 0;
 
   function render(view) {
-    hero.setAttribute('data-tone', view.state === 'done' ? 'ok' : (view.state === 'error' ? 'err' : ''));
-    fill.style.setProperty('--p', String(view.percent));
-    bar.setAttribute('aria-valuenow', String(view.percent));
-    labelEl.textContent = view.label;
-    percentEl.textContent = faPercent(view.percent);
+    progress.showCard(hero, {
+      percent: view.percent, label: view.label, tone: view.state === 'done' ? 'ok' : (view.state === 'error' ? 'err' : ''),
+    });
     noteEl.hidden = view.state !== 'running';
   }
 
@@ -118,7 +102,7 @@
   function fail(message) {
     window.clearTimeout(timer);
     if (watch) watch.stopped = true;
-    render({ state: 'error', percent: 0, label: message });
+    render({ state: 'error', percent: watch ? watch.last.percent : 0, label: message });
   }
 
   function csrfToken(form) {
@@ -171,7 +155,7 @@
 
   readStatus().then(function (answer) {
     if (answer && answer.state === 'running') {
-      show({ state: 'running', percent: boundedPercent(answer.percent), label: String(answer.label || '') });
+      show({ state: 'running', percent: progress.bounded(answer.percent), label: String(answer.label || '') });
       tick();
     }
   });

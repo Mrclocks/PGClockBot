@@ -378,6 +378,8 @@
 .user-card { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 /* The buttons of a card: capsules, two equal halves in a row, a third one alone over the whole width. A pair whose
    whole labels do not fit beside each other stands one under the other. */
+/* What an item's card opens with (row-card.js): the card spaces its own blocks. */
+.card.card-lead { margin: 0; }
 .card-buttons, .card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 :is(.card-buttons, .card-actions) > * { flex: 1 1 calc(50% - var(--space-1)); min-width: max-content; margin: 0; }
 :is(.card-buttons, .card-actions) > form { display: flex; }

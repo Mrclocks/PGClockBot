@@ -1,9 +1,8 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, switch_chip, empty_state %}
-{% from "_ds.html" import ds_sec, ico, run_card %}
-{% from "_dial.html" import dial_css %}
+{% from "_ds.html" import ds_sec, ico %}
+{% from "_progress.html" import run_card %}
 {% block title %}عملیات گروهی کاربران{% endblock %}
-{% block head %}{{ super() }}{% if job %}{{ dial_css() }}{% endif %}{% endblock %}
 {% macro seg(name, id, label, options) -%}
 <div class="form-field">
   <span id="{{ id }}-label">{{ label }}</span>
@@ -22,7 +21,7 @@
 <div class="card ds" data-bulk-status="/pg/users/bulk/status">
   <div class="form-stack">
     {% set handled_line %}<span data-bulk-handled>{{ progress.handled | num }}</span> از <span data-bulk-total>{{ progress.total | num }}</span> کاربر بررسی شد{% endset %}
-    {% call run_card('bulk', progress.label, progress.percent, 'warn' if progress.waiting else '', handled_line) %}{{ progress.percent | fa }}٪{% endcall %}
+    {{ run_card('bulk', progress.label, progress.percent, 'warn' if progress.waiting else '', handled_line) }}
     <p class="ds-note">{{ ico('info') }}<span>{{ job.summary | fa }}. می‌توانید صفحه را ببندید؛ کار ادامه دارد.</span></p>
     <form method="post" action="/pg/users/bulk/{{ job.id }}/stop" data-confirm="بقیهٔ کاربران تغییر نمی‌کنند و تغییرهای انجام‌شده برنمی‌گردند." data-confirm-title="توقف عملیات" data-confirm-danger="1" data-confirm-label="توقف">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />

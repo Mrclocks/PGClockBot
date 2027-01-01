@@ -14,6 +14,7 @@ from app.services import pg_host_form
 from app.services.setup_wizard import parse_admin_ids
 from app.services.state_cards import StateCard
 from app.services.users import SETTING_GROUPS
+from app.services.web_numbers import WEB_NUMBER_FILTERS
 
 
 class RenderedControls(HTMLParser):
@@ -31,13 +32,15 @@ class RenderedControls(HTMLParser):
 
 @pytest.fixture
 def template_env() -> Environment:
-    return Environment(
+    env = Environment(
         loader=ChoiceLoader([
             DictLoader({"base.html": "{% block content %}{% endblock %}{% block auth %}{% endblock %}"}),
             FileSystemLoader(str(Path(__file__).resolve().parents[1] / "app/web/templates")),
         ]),
         autoescape=select_autoescape(),
     )
+    env.filters.update(WEB_NUMBER_FILTERS)
+    return env
 
 
 def test_wallet_presets_render_an_editable_money_list(template_env: Environment) -> None:

@@ -15,6 +15,7 @@ from app.api.miniapp_pages import _enrich_services, _serialize_service
 from app.config import Settings, normalize_pg_subscription_path
 from app.services.formatting import service_card
 from app.services.panel_match import PanelMatch
+from app.services.web_numbers import WEB_NUMBER_FILTERS
 from app.services.pasarguard import (
     PasarGuardClient,
     PasarGuardError,
@@ -508,6 +509,7 @@ def test_panel_settings_template_keeps_password_out_of_html():
         loader=FileSystemLoader(templates),
         autoescape=select_autoescape(["html", "xml"]),
     )
+    env.filters.update(WEB_NUMBER_FILTERS)
     env.globals["modal_title"] = lambda *a, **k: ""
     html = env.get_template("_settings_bot.html").render(
         env_values={

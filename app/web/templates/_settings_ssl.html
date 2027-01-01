@@ -1,4 +1,5 @@
 {% from "_icons.html" import icon %}
+{% from "_progress.html" import run_card %}
 {# دامنه‌ها — دامنهٔ پنل وب، دامنهٔ مینی‌اپ و گواهی SSL مشترک آن‌ها #}
 {% from "macros.html" import modal_title %}
 
@@ -31,14 +32,7 @@
     </div>
 
     <div class="ssl-progress" id="ssl-progress" {% if not st.running and (not st.progress or st.progress.done) %}hidden{% endif %}>
-      <div class="ssl-progress-label">
-        پیشرفت:
-        <span id="ssl-progress-msg">{{ st.progress.message if st.progress else 'در حال آماده‌سازی…' }}</span>
-        <span class="muted" id="ssl-progress-pct" >{{ (st.progress.pct if st.progress else 0) | fa }}٪</span>
-      </div>
-      <div class="ssl-progress-track" aria-hidden="true">
-        <i id="ssl-progress-bar" style="--p: {{ st.progress.pct if st.progress else 0 }}"></i>
-      </div>
+      {{ run_card('ssl', st.progress.message if st.progress else 'در حال آماده‌سازی…', st.progress.pct if st.progress else 0, steps=[(0, 22), (22, 82), (82, 90), (90, 100)]) }}
     </div>
 
     <div class="settings-grid">
@@ -225,9 +219,7 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
 (function(){
   const form = document.getElementById('ssl-form');
   const box = document.getElementById('ssl-progress');
-  const bar = document.getElementById('ssl-progress-bar');
-  const msg = document.getElementById('ssl-progress-msg');
-  const pctEl = document.getElementById('ssl-progress-pct');
+  const card = box && box.querySelector('[data-ssl-hero]');
   const doneModal = document.getElementById('ssl-done-modal');
   const doneUrlEl = document.getElementById('ssl-done-url');
   const openPanelBtn = document.getElementById('ssl-open-panel');
@@ -236,6 +228,7 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
   let timer = null;
   let finished = false;
   let restartTimer = null;
+  let shownPercent = 0;
 
   function setBusy(v){ btns.forEach(b => b.disabled = v); }
 
@@ -301,31 +294,34 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
     }, 800);
   }
 
+  // A failure is told with 100 percent; the bar stays where the work stopped.
+  function show(percent, label, tone){
+    if (tone !== 'err') shownPercent = percent;
+    window.PanelProgress.showCard(card, { percent: shownPercent, label: label, tone: tone || '' });
+  }
+
   function poll(){
     fetch('/settings/ssl/progress', {credentials:'same-origin', cache:'no-store'})
       .then(r => r.json())
       .then(d => {
         if (!box) return;
         box.hidden = false;
-        if (bar) bar.style.setProperty('--p', String((d.pct || 0)));
-        if (msg) msg.textContent = d.message || '';
-        if (pctEl) pctEl.textContent = PanelNumbers.faNumber(d.pct || 0) + '٪';
+        show(d.restarting ? 95 : (d.pct || 0), d.message || '', d.done && !d.restarting ? (d.ok ? 'ok' : 'err') : '');
         if (d.done && !finished) {
           finished = true;
           clearInterval(timer);
           if (d.restarting) {
             setBusy(true);
-            if (msg) msg.textContent = d.message || 'HTTPS فعال شد — در حال ری‌استارت…';
+            show(95, d.message || 'HTTPS فعال شد — در حال ری‌استارت…');
             waitForHttpsReady(d.https_url || '', function (base) {
               setBusy(false);
-              if (msg) msg.textContent = 'HTTPS آماده است';
+              show(100, 'HTTPS آماده است', 'ok');
               openSslModal(base);
             });
             return;
           }
           setBusy(false);
           if (d.ok) {
-            if (msg) msg.textContent = d.message || 'موفق';
             setTimeout(function () {
               location.href = '/settings?tab=ssl&ok=' + encodeURIComponent(d.message || 'گواهی آماده شد');
             }, 700);
@@ -342,9 +338,7 @@ letsencrypt live: {{ st.letsencrypt_live }}{% endif %}</pre>
         finished = false;
         setBusy(true);
         if (box) box.hidden = false;
-        if (msg) msg.textContent = action === 'renew' ? 'در حال تمدید…' : 'در حال دریافت گواهی…';
-        if (bar) bar.style.setProperty('--p', '6');
-        if (pctEl) pctEl.textContent = '۶٪';
+        show(6, action === 'renew' ? 'در حال تمدید…' : 'در حال دریافت گواهی…');
         timer = setInterval(function () { if (!document.hidden) poll(); }, 800);
       }
     });

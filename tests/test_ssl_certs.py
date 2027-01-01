@@ -135,7 +135,7 @@ class UpdateCopyTests(unittest.TestCase):
         src = Path("app/web/templates/_settings_update.html").read_text(encoding="utf-8")
         self.assertIn("upd-start", src)
         self.assertNotIn("rollback-version", src)
-        self.assertIn('id="upd-ops"', src)
+        self.assertIn("'upd-fill'", src)
         self.assertNotIn("update-details", src)
         self.assertNotIn("get.sh", src)
 

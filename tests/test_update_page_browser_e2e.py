@@ -66,11 +66,12 @@ class UpdatePageScriptTests(unittest.TestCase):
         browser = _launch(playwright)
         page = browser.new_page()
         page.goto(page_file.as_uri())
-        for sheet in ("panel.css", "panel-ds.css", "panel-look.css", "state-card.css", "dial.css", "panel-update.css"):
+        for sheet in ("panel.css", "panel-ds.css", "panel-look.css", "state-card.css", "progress.css", "panel-update.css"):
             # The sheet begins with a byte order mark, which would void its first rule when it is put inline.
             page.add_style_tag(content=(STATIC / sheet).read_text(encoding="utf-8-sig"))
         page.evaluate(STUB, DEV_ANSWER)
-        page.add_script_tag(path=str(STATIC / "panel.js"))
+        for script in ("fa-number.js", "progress-bar.js", "panel.js"):
+            page.add_script_tag(path=str(STATIC / script))
         return browser, page
 
     def test_tapping_a_channel_checks_it_and_recolours_the_card(self) -> None:
@@ -164,12 +165,12 @@ class UpdatePageScriptTests(unittest.TestCase):
                     self.assertEqual(len({height for height, _fits in heights.values()}), 1, heights)
                     self.assertTrue(all(fits for _height, fits in heights.values()), heights)
 
-    def test_the_running_clock_stands_in_the_middle_of_its_card(self) -> None:
-        # The note about an unread channel is told before the install, not beside its clock.
+    def test_the_running_percent_stands_in_the_middle_of_its_card(self) -> None:
+        # The note about an unread channel is told before the install, not beside its percent.
         note = {"tone": "warn", "label": "بررسی مایگریشن کانال ناموفق", "message": "فهرست خوانده نشد"}
         room = """() => { const card = document.getElementById('upd-hero').getBoundingClientRect();
-          const clock = document.getElementById('upd-ops').getBoundingClientRect();
-          return [clock.top - card.top, card.bottom - clock.bottom]; }"""
+          const top = document.getElementById('upd-percent').getBoundingClientRect().top;
+          return [top - card.top, card.bottom - document.getElementById('upd-stay-warn').getBoundingClientRect().bottom]; }"""
         is_told = "() => document.getElementById('upd-migration-flash').checkVisibility()"
         with _browser() as (playwright, tmp):
             for width in (320, 390, 1280):
@@ -180,7 +181,7 @@ class UpdatePageScriptTests(unittest.TestCase):
                     page.evaluate(STUB, {"ok": True, "state": "running", "percent": 5, "step_key": "fetch",
                                          "status": {"state": "running", "percent": 5, "step_key": "fetch"}})
                     page.click("#upd-start")
-                    page.wait_for_function("document.getElementById('upd-ops').checkVisibility()")
+                    page.wait_for_function("document.getElementById('upd-percent').checkVisibility()")
                     above, below = page.evaluate(room)
                     with self.subTest(width=width):
                         self.assertAlmostEqual(above, below, delta=1)
@@ -189,11 +190,12 @@ class UpdatePageScriptTests(unittest.TestCase):
                 finally:
                     browser.close()
 
-    def test_the_clock_never_turns_back_and_a_failure_stops_it(self) -> None:
-        clock = """() => ({ now: document.getElementById('upd-fill').getAttribute('aria-valuenow'),
+    def test_the_bar_never_goes_back_and_a_failure_turns_its_stage_red(self) -> None:
+        bar = """() => ({ now: document.getElementById('upd-fill').getAttribute('aria-valuenow'),
           stages: [...document.querySelectorAll('#upd-stages [data-state]')].map((row) => row.dataset.state).join(),
           tone: document.getElementById('upd-hero').dataset.tone, start: document.getElementById('upd-start').textContent.trim(),
-          reason: document.querySelector('#upd-version-flash [data-text]').textContent, clock: document.querySelector('.dial').checkVisibility() })"""
+          reason: document.querySelector('#upd-version-flash [data-text]').textContent, bar: document.getElementById('upd-fill').checkVisibility(),
+          pieces: [...document.getElementById('upd-fill').children].map((el) => el.dataset.state).join(), stop: document.querySelector('.upd-stop').checkVisibility() ? document.querySelector('.upd-stop').innerText : '' })"""
         with _browser() as (playwright, tmp):
             browser, page = self._open(playwright, tmp, available=True)
             def report(**status: object) -> None:
@@ -203,18 +205,19 @@ class UpdatePageScriptTests(unittest.TestCase):
                 report(status={"state": "running", "percent": 35, "step_key": "fetch"}, state="running", percent=35, step_key="fetch")
                 page.click("#upd-start")
                 page.wait_for_function("document.getElementById('upd-fill').getAttribute('aria-valuenow') === '35'")
-                fetched = page.evaluate(clock)
+                fetched = page.evaluate(bar)
                 report(state="running", percent=15, step_key="backup")
                 page.wait_for_function("document.querySelectorAll('#upd-stages [data-state=done]').length === 1")
-                backup = page.evaluate(clock)
+                backup = page.evaluate(bar)
                 report(state="error", percent=15, step_key="backup", message="آپدیت ناموفق بود؛ دیسک پر است")
                 page.wait_for_function("document.getElementById('upd-hero').dataset.tone === 'err'")
-                failed = page.evaluate(clock)
+                failed = page.evaluate(bar)
             finally:
                 browser.close()
-        self.assertEqual((fetched["now"], fetched["stages"], fetched["clock"]), ("35", "now,next,next,next", True))
+        self.assertEqual((fetched["now"], fetched["stages"], fetched["bar"], fetched["stop"]), ("35", "now,next,next,next", True, ""))
         self.assertEqual((backup["now"], backup["stages"]), ("35", "done,now,next,next"))
-        self.assertEqual((failed["start"], failed["reason"], failed["clock"]), ("تلاش دوباره", "دیسک پر است", False))
+        self.assertEqual((failed["start"], failed["reason"], failed["now"], failed["bar"]), ("تلاش دوباره", "دیسک پر است", "35", True))
+        self.assertEqual((failed["pieces"], failed["stop"]), ("done,stop,next,next", "در «بکاپ» متوقف شد"))
 
 
 if __name__ == "__main__":

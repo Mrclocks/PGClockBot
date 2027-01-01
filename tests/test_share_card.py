@@ -52,7 +52,8 @@ class ShareCardTests(unittest.TestCase):
 
     def test_a_limit_in_use_is_one_piece(self) -> None:
         html = _card(meter={"pct": 32, "tone": "blue", "label": "مصرف"})
-        self.assertEqual(_pieces(html), [("blue", "32")])
+        self.assertIn("--p: 32", html)
+        self.assertEqual(html.count("<i></i>"), 1)
         self.assertIn('aria-valuenow="32"', html)
 
 
@@ -112,9 +113,12 @@ class AssistantUsageCardTests(unittest.TestCase):
         return page.split('aria-label="مصرف این ماه"', 1)[1].split("</section>", 1)[0]
 
     def test_the_bar_turns_orange_near_the_limit_and_red_at_it(self) -> None:
-        self.assertEqual(_pieces(self._card()), [("blue", "32")])
-        self.assertEqual(_pieces(self._card(percent=85, is_near_full=True)), [("orange", "85")])
-        self.assertEqual(_pieces(self._card(percent=100, is_near_full=True, is_full=True)), [("red", "100")])
+        def bar(html: str) -> list[tuple[str, str]]:
+            return re.findall(r'data-tone="(\w*)" style="--p: (\d+)', html)
+
+        self.assertEqual(bar(self._card()), [("", "32")])
+        self.assertEqual(bar(self._card(percent=85, is_near_full=True)), [("warn", "85")])
+        self.assertEqual(bar(self._card(percent=100, is_near_full=True, is_full=True)), [("err", "100")])
 
 
 if __name__ == "__main__":

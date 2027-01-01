@@ -51,9 +51,8 @@
 }
 .upload-chosen-drop::before { content: ""; position: absolute; width: 28px; height: 28px; border-radius: 50%; background: color-mix(in srgb, var(--tint) 18%, transparent); }
 .upload-chosen-drop svg { position: relative; }
-.upload-box-progress { display: block; height: 6px; margin-top: var(--space-1_5); border-radius: var(--control-radius); background: color-mix(in srgb, var(--tint) 20%, transparent); overflow: hidden; }
+.upload-box-progress { margin-top: var(--space-1_5); }
 .upload-box-progress[hidden] { display: none; }
-.upload-box-progress-bar { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
 .upload-box.is-uploading { pointer-events: none; }
 .upload-box.is-uploading :is(.upload-chosen-swap, .upload-chosen-drop) { visibility: hidden; }
 /* The box is the whole field: nothing is drawn around it. */

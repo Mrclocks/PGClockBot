@@ -36,7 +36,7 @@ class _Elements(HTMLParser):
             self._open.append(found["id"])
         if "upd-note-row" in (found.get("class") or ""):
             self.rows.append(found)
-        if "data-state" in found:
+        if "data-step" in found:
             self.stages.append(found["data-state"])
 
     def handle_data(self, data: str) -> None:
@@ -100,7 +100,7 @@ class VersionCardTests(unittest.TestCase):
     def test_a_running_update_shows_its_step_and_progress(self) -> None:
         page = render_update(available=True, state="running")
         self.assertEqual(page.by_id["upd-hero"]["data-tone"], "brand")
-        self.assertNotIn("hidden", page.by_id["upd-ops"])
+        self.assertEqual(page.by_id["upd-fill"]["aria-valuenow"], "40")
         self.assertIn("نصب وابستگی‌ها", page.text["upd-step"])
         self.assertIn("۴۰", page.text["upd-percent"])
         self.assertIn("disabled", page.by_id["upd-start"])

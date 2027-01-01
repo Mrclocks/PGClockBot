@@ -68,10 +68,11 @@
   }
 
   function render(card, status) {
-    const fill = document.getElementById("setup-restore-fill");
     const message = document.getElementById("setup-restore-message");
-    const pct = Math.max(0, Math.min(100, Number(status.percent || 0)));
-    if (fill) fill.style.setProperty("--p", String(Math.max(8, pct)));
+    // Undoing a failed restore has no stage of its own: the bar turns red where it stopped.
+    const isUndone = status.step_key === "rollback";
+    const bar = document.getElementById("setup-restore-fill");
+    root.PanelProgress.show(bar, { percent: isUndone ? bar.getAttribute("aria-valuenow") : status.percent, tone: isUndone ? "err" : "" });
     if (message) message.textContent = status.message || status.step || "در حال ریستور…";
     card.querySelectorAll("li[data-step]").forEach(function (li) {
       li.classList.remove("is-done", "is-on");
