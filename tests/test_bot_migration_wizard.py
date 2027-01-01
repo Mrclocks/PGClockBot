@@ -226,6 +226,9 @@ class WizardFlowTests(WizardCase):
         with patch.object(runner, "old_bot_listens", AsyncMock(side_effect=lambda token: token == MAIN_TOKEN)):
             await self.start(confirm_stopped="1")
         self.assertEqual((progress.load_state()["error"], await self.people()), (runner.STILL_ON, 0))
+        page = (await self.client.get(PAGE)).text
+        self.assertIn("/deleteWebhook", page, "a stopped bot keeps its webhook, so the page says how to remove it")
+        self.assertNotIn(MAIN_TOKEN, page)
 
     async def test_a_ddbot_database_goes_through_the_whole_wizard(self) -> None:
         write_zip(self.export, {"ddbot.sql": dump(ddbot_tables())})
