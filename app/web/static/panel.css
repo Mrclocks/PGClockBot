@@ -152,8 +152,9 @@
   --scrim-blur: blur(9px); /* the page behind an open window */
   --dock-glass-line: rgb(255 255 255 / 0.14);
   --dock-glass-highlight: inset 1px 1px 0.5px -0.5px rgb(255 255 255 / 0.3), inset -1px -1px 0.5px -0.5px rgb(255 255 255 / 0.16), inset 0 0 6px rgb(255 255 255 / 0.04);
-  /* Two soft lights behind the pages before entry: the brand's blue at one corner and orange at the other. */
-  --auth-glow: radial-gradient(360px 360px at 0% 0%, rgb(0 113 227 / 0.2), transparent 72%), radial-gradient(360px 360px at 100% 94%, rgb(255 96 10 / 0.18), transparent 72%);
+  /* Two soft lights behind the pages before entry, the brand's blue and orange. Each ends before the edge of the page
+     (360 × 72% from its centre), so nothing is cut where the page stops short of the screen. */
+  --auth-glow: radial-gradient(360px 360px at 0% 260px, rgb(0 113 227 / 0.2), transparent 72%), radial-gradient(360px 360px at 100% calc(100% - 260px), rgb(255 96 10 / 0.18), transparent 72%);
   /* A matte tint for a small round control on glass or a card (help «؟», list search, back on desktop): a nested
      blur inside a glass shape would see only that shape. */
   --dock-tint: color-mix(in srgb, var(--tint) 8%, transparent);
@@ -1294,6 +1295,13 @@ input[type="number"]::placeholder {
   text-align: right;
   color: var(--placeholder);
   -webkit-text-fill-color: var(--placeholder);
+}
+/* What the browser filled in by itself keeps the field's own colours, not the browser's yellow: its background cannot be
+   set, only covered. */
+:is(input, select, textarea):-webkit-autofill {
+  -webkit-text-fill-color: var(--foreground);
+  caret-color: var(--foreground);
+  box-shadow: inset 0 0 0 var(--btn-h) var(--control-bg);
 }
 /* Firefox */
 input::-moz-placeholder,
@@ -3028,12 +3036,26 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
 
 /* Pages without the panel's frame (login, sign-out, setup): the brand above one card, in the middle of the screen. */
 .auth-wrap {
+  /* Not the live height: the toolbar and the keyboard change that one, and the card would move with them. */
   min-height: 100vh;
-  min-height: 100dvh;
+  min-height: 100svh;
   display: grid;
   place-items: center;
   padding: calc(var(--space-3) + var(--safe-top)) calc(var(--space-2) + var(--safe-right)) calc(var(--space-3) + var(--safe-bottom)) calc(var(--space-2) + var(--safe-left));
   background: var(--auth-glow), var(--background);
+}
+/* The page itself is what scrolls, like the panel's pages: a second scroller inside it moves the field twice. */
+html:has(.auth-wrap), html:has(.auth-wrap) body { overflow: visible; }
+/* An installed panel on an iPhone: the small unit leaves out the clock's row, which left a plain strip at the bottom. */
+@media (display-mode: standalone) {
+  @supports (min-height: 100lvh) {
+    .auth-wrap { min-height: 100lvh; }
+  }
+}
+/* A phone may open its keyboard by itself when a password is saved. The card stands high enough to stay above it, so
+   the browser has nothing to scroll. */
+@media (max-width: 900px) {
+  .auth-wrap:has(input:not([type="hidden"])) { align-items: start; }
 }
 .auth-panel {
   width: min(420px, 100%);
@@ -3041,7 +3063,9 @@ input.mono, textarea.mono, select.mono { font-size: var(--control-fs); }
   flex-direction: column;
   gap: var(--section-gap);
 }
-.auth-panel--stage { animation: panel-status-in var(--motion-slow) var(--ease-out, ease) both; }
+.auth-panel--stage { animation: auth-in var(--motion-slow) var(--ease-out, ease) both; }
+/* It only fades: a field that still moves while the keyboard opens makes the browser scroll after it. */
+@keyframes auth-in { from { opacity: 0; } }
 .auth-brand { text-align: center; }
 .auth-brand .brand-logo {
   width: 72px;
