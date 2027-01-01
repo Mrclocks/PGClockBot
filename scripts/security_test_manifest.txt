@@ -391,6 +391,7 @@ tests/test_group_message_tags.py
 tests/test_personal_texts.py
 tests/test_message_text_pages.py
 tests/test_broadcast_changes.py
+tests/test_staff_dm_photo.py
 # Buttons under staff messages: link permission per shop, presets per shop, renewal of own services only.
 tests/test_message_buttons.py
 tests/test_message_button_colors.py

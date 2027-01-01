@@ -26,6 +26,8 @@ from app.services.message_html import html_visible_text
 from app.services.numbers import to_fa_digits
 from app.services.personal_texts import personal_bodies
 from app.services.service_scope import list_customer_services
+from app.services.staff_dm_photo import CAPTION_TEXT_MAX, TEXT_TOO_LONG, send_photo_message
+from app.services.ticket_answer_message import AnswerUpload
 from app.services.users_ops import (
     approx_expire_at,
     load_services_by_user_ids,
@@ -47,8 +49,11 @@ class StaffMessageText:
     plain: str
 
 
-def staff_message_text(raw: str, *, allow_links: bool) -> StaffMessageText:
-    """Staff text with the tags Telegram supports; ``ValueError`` when empty, too long or with broken tags."""
+def staff_message_text(raw: str, *, allow_links: bool, with_photo: bool = False) -> StaffMessageText:
+    """Staff text with the tags Telegram supports; ``ValueError`` when empty, too long or with broken tags.
+
+    With a photo it is the photo's caption: shorter, and it may not be left empty either.
+    """
     text = (raw or "").replace("\r\n", "\n").replace("\r", "\n")
     body = checked_message_html(text, allow_links=allow_links)
     plain = html_visible_text(body).strip()
@@ -56,15 +61,18 @@ def staff_message_text(raw: str, *, allow_links: bool) -> StaffMessageText:
         raise ValueError("متن پیام خالی است")
     if len(plain) > MAX_STAFF_MESSAGE_LEN:
         raise ValueError(f"متن پیام حداکثر {to_fa_digits(MAX_STAFF_MESSAGE_LEN)} کاراکتر باشد")
+    if with_photo and len(plain) > CAPTION_TEXT_MAX:
+        raise ValueError(TEXT_TOO_LONG)
     return StaffMessageText(body, plain)
 
 
 async def _personal_messages(
-    session: AsyncSession, message: StaffMessageText, users: list[BotUser], *, shop_id: int | None
+    session: AsyncSession, message: StaffMessageText, users: list[BotUser], *, shop_id: int | None,
+    limit: int = FILLED_MESSAGE_LEN,
 ) -> dict[int, StaffMessageText]:
     """The message as each of these people gets it, with its variables filled."""
     bodies = await personal_bodies(
-        session, message.body_html, [int(user.id) for user in users], shop_id=shop_id, limit=FILLED_MESSAGE_LEN
+        session, message.body_html, [int(user.id) for user in users], shop_id=shop_id, limit=limit
     )
     return {user_id: StaffMessageText(body, html_visible_text(body).strip()) for user_id, body in bodies.items()}
 
@@ -87,20 +95,24 @@ async def send_staff_dm(
     actor: str | None = None,
     sender_tg: int | None = None,
     buttons: list[ButtonInput] | None = None,
+    photo: AnswerUpload | None = None,
 ) -> None:
     """Send a scoped staff DM through the acting shop's bot (None = platform bot).
 
     Opens a ticket so the delivered message carries پاسخ / بستن like ticket notices. ``buttons`` (one
     to four, see ``message_buttons``) go above those two; they are checked before anything is stored,
     so a refused button leaves no ticket behind. «تمدید» renews the customer's most urgent service.
+    With ``photo`` the message goes as its caption.
     """
     if user.is_blocked:
         raise ValueError("کاربر مسدود است — ابتدا مسدودی را بردارید")
     if not user.telegram_id:
         raise ValueError("شناسه تلگرام کاربر مشخص نیست")
-    checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id))
+    checked = staff_message_text(text, allow_links=await shop_may_link(session, shop_id), with_photo=photo is not None)
     extra_rows = await _dm_button_rows(session, user, shop_id, buttons)
-    checked = (await _personal_messages(session, checked, [user], shop_id=shop_id))[int(user.id)]
+    checked = (await _personal_messages(
+        session, checked, [user], shop_id=shop_id, limit=CAPTION_TEXT_MAX if photo is not None else FILLED_MESSAGE_LEN
+    ))[int(user.id)]
     payload = wrap_staff_dm(checked.body_html, actor=actor)
 
     from app.services.notifications import ticket_action_markup
@@ -120,13 +132,14 @@ async def send_staff_dm(
         markup = InlineKeyboardMarkup(inline_keyboard=[*extra_rows, *markup.inline_keyboard])
 
     bot, should_close = await open_notify_bot_for_user(session, user, shop_id=shop_id)
+    chat_id = int(user.telegram_id)
     try:
-        await bot.send_message(
-            int(user.telegram_id),
-            payload,
-            parse_mode="HTML",
-            reply_markup=markup,
-        )
+        if photo is None:
+            await bot.send_message(chat_id, payload, parse_mode="HTML", reply_markup=markup)
+        else:
+            await send_photo_message(
+                bot, session, chat_id, caption=payload, photo=photo, markup=markup, ticket_id=int(ticket.id)
+            )
     finally:
         if should_close:
             await bot.session.close()

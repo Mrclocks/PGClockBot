@@ -27,5 +27,10 @@
     if (target) target.textContent = picked.label;
     var body = form.querySelector('textarea[name="body"]');
     if (body) body.value = '';
+    var photo = form.querySelector('input[type="file"]');
+    if (photo) {
+      photo.value = '';
+      photo.dispatchEvent(new Event('change', { bubbles: true }));
+    }
   });
 })();
