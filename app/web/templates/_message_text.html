@@ -19,9 +19,7 @@
 {% call ds_modal('modal-msg-look', 'eye', 'پیش‌نمایش پیام') %}
 <div class="ds-body form-stack">
   {% call ds_sec('در تلگرام', extra_class='ds-sec-first', flush=true) %}
-  <div class="tg-preview" role="img" aria-label="پیش‌نمایش پیام در تلگرام">
-    <div class="tg-bubble"><p class="tg-text" dir="auto" data-msg-look-text></p></div>
-  </div>
+  <div role="img" aria-label="پیش‌نمایش پیام در تلگرام" data-msg-look></div>
   {% endcall %}
   <p class="muted msg-look-note">متغیرها با مقدار نمونه پر شده‌اند.</p>
   <button type="button" class="btn" data-msg-look-send>{{ icon_svg('send', 'btn-ico') }}ارسال آزمایشی</button>

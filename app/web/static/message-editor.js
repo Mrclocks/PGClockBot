@@ -85,8 +85,21 @@
   // What is sent when the field is empty: the text the product ships with.
   const textOf = (field) => field.value.trim() || field.getAttribute("data-shipped") || "";
 
+  /** The chat bubble of the preview window; made when it opens, so a settings page itself holds no preview. */
+  function bubble() {
+    const [frame, body, line] = ["div", "div", "p"].map((tag) => doc.createElement(tag));
+    frame.className = "tg-preview";
+    body.className = "tg-bubble";
+    line.className = "tg-text";
+    line.dir = "auto";
+    body.append(line);
+    frame.append(body);
+    look.querySelector("[data-msg-look]").replaceChildren(frame);
+    return line;
+  }
+
   function openLook(button) {
-    const box = look.querySelector("[data-msg-look-text]");
+    const box = bubble();
     const filled = html.draw(box, textOf(current), samples);
     if (!filled) box.textContent = "متن خالی است.";
     box.classList.toggle("is-empty", !filled);
