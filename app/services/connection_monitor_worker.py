@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.py_compat import gather_or_cancel, timeout as async_timeout
 from app.services.connection_monitor_accounts import MonitorAccountError
+from app.services.connection_monitor_rekey import upgraded_config_keys
 from app.services.connection_monitor_subscription import plan_monitor_configs
 from app.services.connection_monitor_config import MonitorBinding
 from app.services.connection_monitor_claims import (
@@ -137,12 +138,15 @@ async def _run_work(sessions: async_sessionmaker[AsyncSession], cycle: MonitorCy
     except TimeoutError:
         # Align mocked/direct timeouts with panel_account_error codes.
         raise MonitorAccountError("panel_timeout") from None
+    renamed = await asyncio.to_thread(
+        upgraded_config_keys, native_configs=catalog.native_configs, selected_keys=selected,
+    )
     plans = await asyncio.to_thread(
         plan_monitor_configs, native_configs=catalog.native_configs,
-        selected_keys=selected, account_revision=account.revision,
+        selected_keys=tuple(renamed.get(key, key) for key in selected), account_revision=account.revision,
     )
     async with sessions() as session:
-        if not await reconcile_monitor_plans(session, cycle, plans, now=datetime.now(timezone.utc)):
+        if not await reconcile_monitor_plans(session, cycle, plans, now=datetime.now(timezone.utc), renamed=renamed):
             return 0
         claims = await claim_due_targets(session, cycle, now=datetime.now(timezone.utc))
     if not claims:

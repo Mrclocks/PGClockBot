@@ -1076,6 +1076,8 @@ tests/test_trust_bot.py
 
 # Editing a PasarGuard admin or moving a user stays within the panel account's own role and off every shop
 tests/test_pg_admin_edit_pages.py
+# Deleting an admin with its users: platform only, never a shop or a customer's service, once after a lost answer
+tests/test_pg_admin_handover.py
 # Editing a PasarGuard node follows the role's own node permissions; its API key is never sent to a browser
 tests/test_pg_node_edit_pages.py
 # User list filters: a shop never lists another admin's users, whatever the address says

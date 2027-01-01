@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, or_, select, update
@@ -88,8 +89,24 @@ def initial_snapshots(target: ConnectionMonitorTarget, plan: MonitorConfigPlan) 
     )]
 
 
+async def _follow_renamed_configs(session: AsyncSession, targets: Sequence[ConnectionMonitorTarget],
+                                  renamed: Mapping[str, str]) -> None:
+    """Give each target its config's new key, unless another row, also a paused one, already has it."""
+    if not renamed:
+        return
+    taken = set((await session.scalars(select(ConnectionMonitorTarget.subscription_key).where(
+        ConnectionMonitorTarget.reseller_id.is_(None),
+        ConnectionMonitorTarget.subscription_key.in_(list(renamed.values())),
+    ).limit(MAX_MONITOR_ENDPOINTS))).all())
+    for target in targets:
+        new_key = renamed.get(target.subscription_key or "")
+        if new_key and new_key not in taken:
+            target.subscription_key = new_key
+
+
 async def reconcile_monitor_plans(session: AsyncSession, cycle: MonitorCycleClaim,
-                                  plans: tuple[MonitorConfigPlan, ...], *, now: datetime) -> bool:
+                                  plans: tuple[MonitorConfigPlan, ...], *, now: datetime,
+                                  renamed: Mapping[str, str] | None = None) -> bool:
     guard = await session.execute(update(ConnectionMonitorState).where(
         ConnectionMonitorState.id == cycle.state_id, ConnectionMonitorState.reseller_id.is_(None),
         current_monitor_cycle(cycle, now=now),
@@ -102,6 +119,7 @@ async def reconcile_monitor_plans(session: AsyncSession, cycle: MonitorCycleClai
     ).order_by(ConnectionMonitorTarget.id).limit(MAX_MONITOR_ENDPOINTS + 1))).all()
     if len(targets) > MAX_MONITOR_ENDPOINTS:
         raise MonitorConfigError(MonitorIssue.CAPACITY)
+    await _follow_renamed_configs(session, targets, renamed or {})
     by_config = {plan.config_key: plan for plan in plans}
     target_ids = [target.id for target in targets]
     diagnostic_reasons: dict[int, str | None] = {}

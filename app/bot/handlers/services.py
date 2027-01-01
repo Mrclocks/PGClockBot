@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import html
 from functools import partial
 
@@ -72,6 +73,7 @@ from app.services.catalog_descriptions import with_descriptions
 from app.services.plan_categories import shop_category_map
 from app.services.renewal_suggestion import renewal_suggestion
 from app.services.service_renewals import RenewalChoices, load_renewal_choices
+from app.services.telegram_proxy import service_telegram_proxies
 from app.services.wireguard_delivery import REASON_DISABLED, REASON_UNAVAILABLE, fetch_wireguard, service_has_wireguard
 from app.services.wireguard_send import send_wireguard_files
 from app.services import bot_feedback_texts as feedback
@@ -110,12 +112,13 @@ def more_callback(service_id: int) -> str:
 
 
 async def _more_options(
-    session: AsyncSession, svc: UserService, ui: dict, *, wireguard: bool
+    session: AsyncSession, svc: UserService, ui: dict, *, wireguard: bool, telegram_proxy: bool
 ) -> ServiceCardOptions:
     """Which optional actions this service's «⚙️ بیشتر» shows, each as its own service decides."""
     policy = await desk_policy(session, ui, current_shop_reseller_id())
     return ServiceCardOptions(
         wireguard=wireguard,
+        telegram_proxy=telegram_proxy,
         emergency=await emergency_shows_button(session, svc, policy),
         link_reset=await link_reset_button(session, svc, ui),
         freeze=await freeze_button(session, svc, ui),
@@ -1293,8 +1296,11 @@ async def svc_more(callback: CallbackQuery, session: AsyncSession, db_user: BotU
         return
     await callback.answer()
     ui = await get_all_settings(session)
-    has_wireguard = await service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username)
-    options = await _more_options(session, svc, ui, wireguard=has_wireguard)
+    has_wireguard, proxies = await asyncio.gather(
+        service_has_wireguard(pg_user_id=svc.pg_user_id, username=svc.pg_username),
+        service_telegram_proxies(svc.subscription_url),
+    )
+    options = await _more_options(session, svc, ui, wireguard=has_wireguard, telegram_proxy=bool(proxies))
     label = html.escape(service_label(svc) or f"#{svc_id}")
     if callback.message:
         await safe_edit_text(
