@@ -330,6 +330,7 @@
       beginWaitingRestart(page, status);
       return;
     }
+    if (status.stage_key in STAGE_OF_STEP) page.stage = STAGE_OF_STEP[status.stage_key];
     page.setPercent(Number(status.percent || 0));
     page.setStep(status.step || status.message || (status.state === "running" ? "در حال ریستور…" : "آماده"), status.message);
     if (status.step_key) page.markSteps(status.step_key);

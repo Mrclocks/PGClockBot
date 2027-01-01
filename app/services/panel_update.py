@@ -727,7 +727,6 @@ def resolve_stale_update_status() -> dict[str, Any]:
                     "finished_at": _now(),
                     "message": "عملیات آپدیت ناتمام ماند. دوباره تلاش کنید.",
                     "error": "عملیات آپدیت ناتمام ماند. دوباره تلاش کنید.",
-                    "step_key": "restart",
                 }
             )
         return st

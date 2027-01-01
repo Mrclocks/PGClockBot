@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
+import tempfile
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import httpx
 
+from app.services import backup
 from app.services.restore_preflight import BLOCK, OK, BackupFacts, Check, Preflight
 from tests.test_update_owner_only import OWNER_SESSION, RoutesHarness
 
@@ -120,6 +123,17 @@ class BackupRestorePageTests(RoutesHarness):
         self.assertIn('data-running="1"', response.text)
         self.assertIn('data-step-key="db"', response.text)
         self.assertNotIn("<i>db</i>", response.text)
+
+    async def test_a_failed_restore_still_shows_the_stage_it_stopped_in(self):
+        with tempfile.TemporaryDirectory() as folder, patch.multiple(
+            backup, DATA_DIR=Path(folder), RESTORE_STATUS_FILE=Path(folder) / "restore.json",
+        ):
+            for step in ("validate", "db", "rollback"):
+                backup._set_restore_step(step)
+            backup._finish_restore_error("دیسک پر است")
+            response = await self.client.get("/settings?tab=backup", headers=self._headers())
+        bar = response.text.split('id="backup-restore-fill"')[1].split("</div>")[0]
+        self.assertEqual(re.findall(r'data-state="(\w+)"', bar), ["done", "done", "stop", "next", "next"])
 
 
 del RoutesHarness

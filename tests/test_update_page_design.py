@@ -7,6 +7,7 @@ reason stands under the card. The changelog shows each note's topic with an icon
 
 from __future__ import annotations
 
+import re
 import unittest
 from html.parser import HTMLParser
 
@@ -112,6 +113,14 @@ class VersionCardTests(unittest.TestCase):
         }.items():
             with self.subTest(step=step):
                 self.assertEqual(render_update(available=True, state="running", step_key=step).stages, expected)
+
+    def test_a_failed_update_has_one_red_piece_also_when_only_the_restart_is_left(self) -> None:
+        for step, expected in {
+            "backup": ["done", "stop", "next", "next"], "restart": ["done", "done", "done", "stop"], "done": ["done", "done", "done", "stop"],
+        }.items():
+            with self.subTest(step=step):
+                bar = render_update(available=True, state="error", step_key=step).html.split('id="upd-fill"')[1].split("</div>")[0]
+                self.assertEqual(re.findall(r'data-state="(\w+)"', bar), expected)
 
     def test_a_long_failure_waits_behind_details_under_the_card(self) -> None:
         page = render_update(available=True, state="error", message="آپدیت ناموفق بود؛ کد قبلی برگردانده شد. <b>x</b>")

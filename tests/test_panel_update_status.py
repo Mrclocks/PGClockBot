@@ -177,6 +177,7 @@ class StaleUpdateStatusTests(unittest.TestCase):
         out = pu.resolve_stale_update_status()
         self.assertEqual(out["state"], "error")
         self.assertIn("ناتمام", out.get("error") or "")
+        self.assertEqual(out["step_key"], "pull")  # the page names the stage it stopped in
 
     def test_an_error_left_by_an_older_updater_clears_once_the_new_version_runs(self):
         # 0.9.1 and earlier switched the code first and then failed on pip, leaving this error behind.

@@ -215,7 +215,7 @@
 {% set failed = st.state == 'error' or st.restart_required %}
 {% set percent = ((st.percent or 0) | int) if restore_ops else 0 %}
 {% set stages = [('check', 'بررسی بکاپ'), ('safety', 'بکاپ ایمنی از وضع فعلی'), ('data', 'برگرداندن اطلاعات'), ('files', 'برگرداندن فایل‌ها'), ('restart', 'راه‌اندازی دوباره')] %}
-{% set stage = {'validate': 0, 'tools': 0, 'safety': 1, 'db': 2, 'migrate': 2, 'env': 3, 'uploads': 3, 'restart': 4, 'done': 5}.get(st.step_key or 'validate', 0) if not st.awaiting_restart else 4 %}
+{% set stage = {'validate': 0, 'tools': 0, 'safety': 1, 'db': 2, 'migrate': 2, 'env': 3, 'uploads': 3, 'restart': 4, 'done': 5}.get(st.stage_key or st.step_key, 0) if not st.awaiting_restart else 4 %}
 <div class="job-box" id="backup-restore-root"
      data-running="{{ '1' if st.state == 'running' else '0' }}"
      data-awaiting-restart="{{ '1' if st.awaiting_restart else '0' }}"
