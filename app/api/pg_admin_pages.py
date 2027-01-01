@@ -29,6 +29,7 @@ from app.services.pg_admin_visibility import (
     record_admin_creation,
     visible_admins,
 )
+from app.services.pg_user_owner import may_change_owner
 from app.services.package_fit import assert_not_a_shops_package_change
 from app.services.pg_connection_form import PgConnectionError, verify_admin_api_key
 from app.services.pg_role_ceiling import roles_within_creator
@@ -127,6 +128,7 @@ def register_pg_admin_pages(app: FastAPI, *, render, require_pg_perm, get_db) ->
                 feature_perms=FEATURE_PERMS,
                 owner_can_toggle_oversell=is_explicit_owner_staff(staff),
                 can_edit_admins=staff_may_change_pg_admins(staff, "update"),
+                can_hand_over_admins=may_change_owner(staff) and staff_may_change_pg_admins(staff, "delete"),
                 can_reset_admins=staff_may_change_pg_admins(staff, "reset_usage"),
                 viewer_admin=viewer_admin,
                 flash_err=err or (load_err if admins else None),
