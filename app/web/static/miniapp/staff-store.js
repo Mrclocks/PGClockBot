@@ -8,6 +8,8 @@
   const { rowHtml, listHtml, moneyHtml } = rows;
 
   const TEXT_MAX = 4000;
+  // Telegram's limit for the text under a photo.
+  const CAPTION_MAX = 1024;
 
   function sentence(...parts) {
     return parts.filter(Boolean).join(" · ");
@@ -256,10 +258,25 @@
     return listHtml("", [rowHtml({ title: "تعداد گیرنده", value: count == null ? "…" : `${num(count)} نفر`, fact: true })], "تعداد گیرنده");
   }
 
+  /** The photo of the message: the field to choose it, or its name and the way to drop it. */
+  function photoHtml(photo) {
+    if (photo) return listHtml("", [rowHtml({ title: "عکس", valueHtml: `<bdi dir="auto">${esc(photo.name)}</bdi>`, fact: true })], "عکس")
+      + `<div class="btn-row">${P.buttonHtml("staff-photo-drop", 0, "trash", "حذف عکس", "is-soft-danger")}</div>`;
+    return `<label class="file-field"><span class="file-field-label">افزودن عکس</span><span class="muted sm">اختیاری؛ JPG، PNG یا WebP تا ۱۰ مگابایت</span>
+        <input type="file" name="photo" class="visually-hidden" accept="image/jpeg,image/png,image/webp" data-input="staff-photo"></label>`;
+  }
+
+  function buttonsHtml(page, chosen) {
+    return `<p class="lead">تا ${num(page.buttons_max)} دکمه زیر پیام می‌آید.</p>${rows.choicesHtml("", page.buttons, chosen, "staff-msg-button")}`
+      + `<button type="button" class="btn block" data-action="staff-msg-buttons-done">تأیید</button>`;
+  }
+
   function broadcastFormHtml(draft, segment, count) {
+    const limit = draft.photo ? CAPTION_MAX : TEXT_MAX;
     return `<form data-form="staff-broadcast">${pickRowHtml("گیرنده‌ها", segment.label, "staff-segment")}
       <p class="lead">${esc(segment.days ? `${segment.hint} (${num(segment.days)} روز).` : `${segment.hint}.`)}</p>
-      <label class="form-field"><span>متن پیام</span><textarea name="text" rows="6" maxlength="${TEXT_MAX}" data-input="staff-form">${esc(draft.text || "")}</textarea><span class="muted sm">برای درشت کردن: <code dir="ltr">&lt;b&gt;متن&lt;/b&gt;</code></span></label>
+      <label class="form-field"><span>متن پیام</span><textarea name="text" rows="6" maxlength="${limit}" data-input="staff-form">${esc(draft.text || "")}</textarea><span class="muted sm">برای درشت کردن: <code dir="ltr">&lt;b&gt;متن&lt;/b&gt;</code></span></label>
+      ${photoHtml(draft.photo)}${pickRowHtml("دکمه‌های زیر پیام", draft.buttons.length ? `${num(draft.buttons.length)} دکمه` : "بدون دکمه", "staff-msg-buttons")}
       <div id="staff-after">${audienceHtml(count)}</div>${P.submitHtml("send", "فرستادن پیام")}</form>`;
   }
 
@@ -287,6 +304,6 @@
 
   root.PGMini.store = Object.freeze({
     storeHtml, settingsHtml, plansHtml, planHtml, planFormHtml, codesHtml, codeHtml, codeFormHtml, discountsHtml, discountHtml, discountFormHtml, targetLabel, targetsHtml,
-    broadcastsHtml, broadcastHtml, broadcastFormHtml, audienceHtml, segmentsHtml, nodesHtml, nodeHtml,
+    broadcastsHtml, broadcastHtml, broadcastFormHtml, buttonsHtml, audienceHtml, segmentsHtml, nodesHtml, nodeHtml,
   });
 })(typeof window === "object" ? window : globalThis);

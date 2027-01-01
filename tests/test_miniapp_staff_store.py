@@ -3,9 +3,14 @@ that one window makes one of each."""
 
 from __future__ import annotations
 
+import json
+import tempfile
 import time
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -22,6 +27,8 @@ from app.db.models import (
     ResellerProfile,
     ShopStaffAction,
 )
+from app.services.broadcast_media import delete_upload
+from app.services.guide_media import MAX_PHOTO_BYTES
 from app.services.home_shortcuts import load_home_shortcuts
 from app.services.miniapp_shop import PLATFORM_SCOPE, SHOP_ROUTES
 from app.services.miniapp_staff import mini_staff
@@ -30,6 +37,7 @@ from tests.test_miniapp_staff_customers import ADMIN, CUSTOMER, KEY, OTHER_OWNER
 
 PAGES = ("plans", "gift-codes", "discounts", "broadcasts", "broadcasts/audience?segment=all")
 CODE = {"kind": "wallet", "value": "5000", "key": KEY}
+JPEG = b"\xff\xd8\xff\xe0" + b"0" * 64
 DISCOUNT = {"title": "Winter", "kind": "percent", "value": "10", "scope": "fixed", "hours": "24", "key": "c" * 32}
 
 
@@ -203,6 +211,51 @@ class BroadcastTests(StaffStoreCase):
         self.caller = OWNER
         self.assertEqual((await self.post(f"broadcasts/{log.id}/take-back")).json(), {"chats": 1})
         self.assertEqual((await self.get("broadcasts")).json()["items"][0]["reachable"], 0)
+
+    async def upload(self, data: bytes) -> httpx.Response:
+        return await self.client.post("/api/mini/staff/broadcasts/photo", content=data, headers={**self._headers(), "content-type": "image/jpeg"})
+
+    @contextmanager
+    def media_folder(self) -> Iterator[Path]:
+        with tempfile.TemporaryDirectory() as folder, patch("app.services.broadcast_media.BROADCAST_MEDIA_DIR", Path(folder)):
+            yield Path(folder)
+
+    async def test_a_photo_and_buttons_go_with_the_message_once(self) -> None:
+        with self.media_folder():
+            name = (await self.upload(JPEG)).json()["photo"]
+            body = {"text": "", "segment": "all", "key": KEY, "photo": name, "buttons": ["shop", "wallet"]}
+            self.assertTrue(await self.ok("broadcasts", **body))
+            delete_upload(name, shop_id=OWNER)
+            self.assertFalse(await self.ok("broadcasts", **body), "a repeat after the photo went out")
+        log = await self.session.scalar(select(BroadcastLog))
+        self.assertEqual((log.media_kind, log.media_file), ("photo", name))
+        self.assertEqual([item["t"] for item in json.loads(log.buttons)], ["shop", "wallet"])
+
+    async def test_a_photo_of_another_shop_or_a_made_up_name_is_refused(self) -> None:
+        with self.media_folder():
+            name = (await self.upload(JPEG)).json()["photo"]
+            self.caller = OTHER_OWNER
+            for photo in (name, "../../.env", "a" * 32 + ".jpg", "a" * 32 + ".mp4"):
+                answer = await self.post("broadcasts", text="x", segment="all", key=KEY, photo=photo)
+                self.assertEqual(answer.status_code, 400, photo)
+        self.assertEqual(await self.count(BroadcastLog), 0)
+
+    async def test_only_a_photo_is_stored_and_only_for_who_may_send(self) -> None:
+        with self.media_folder() as folder:
+            for data in (b"", b"%PDF-1.7", b"\x00\x00\x00\x18ftypmp42" + b"0" * 32, JPEG + b"0" * MAX_PHOTO_BYTES):
+                self.assertEqual((await self.upload(data)).status_code, 400, data[:12])
+            self.caller = PLAIN_OWNER
+            self.assertEqual((await self.upload(JPEG)).status_code, 403)
+            self.assertEqual([path for path in folder.rglob("*") if path.is_file()], [])
+
+    async def test_a_button_outside_the_offered_screens_is_refused(self) -> None:
+        offered = [button["id"] for button in (await self.get("broadcasts")).json()["buttons"]]
+        self.assertIn("shop", offered)
+        for buttons in (["link"], ["renew"], ["plan"], ["nope"]):
+            answer = await self.post("broadcasts", text="x", segment="all", key=KEY, buttons=buttons)
+            self.assertEqual(answer.status_code, 400, buttons)
+        self.assertEqual((await self.post("broadcasts", text="x", segment="all", key=KEY, buttons=["shop"] * 5)).status_code, 422)
+        self.assertEqual(await self.count(BroadcastLog), 0)
 
     async def test_an_empty_message_or_an_unknown_group_is_refused(self) -> None:
         for body in ({"text": "  ", "segment": "all"}, {"text": "x", "segment": "nobody"}):

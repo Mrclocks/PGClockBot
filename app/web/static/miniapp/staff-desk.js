@@ -924,7 +924,7 @@
       return rights().customers && desk.peopleTab === "users" ? R.headButtonHtml("plus", "کاربر جدید", "staff-customer-new") : "";
     }
 
-    return Object.freeze({ actions, forms, inputs, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed,
+    return Object.freeze({ actions, forms, inputs, files: store.files, customersHtml, financeHtml, searchButtonHtml, addButtonHtml, retry, reset, showSupport, windowClosed,
       storeHtml: store.storeHtml, settingsHtml: store.settingsHtml, storePageHtml: store.pageHtml, storeAddHtml: store.addButtonHtml });
   }
 
