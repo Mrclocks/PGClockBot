@@ -167,12 +167,13 @@ class NodeCertificateTests(PlatformAccountCase):
                 self.assertNotIn("certificate_sha256", (await self.get_page("/pg/nodes/new")).text)
         self.assertEqual(self.panel.created_bodies(), [])
 
-    async def test_an_older_panel_never_gets_a_fingerprint_it_would_ignore(self) -> None:
-        self.panel.version = "5.6.0"
-        self.assertIn("err", await self.create(certificate_sha256=FINGERPRINT))
-        self.assertIn("ok", await self.create(server_ca="pem", certificate_sha256=FINGERPRINT))
-        (sent,) = self.panel.created_bodies()
-        self.assertNotIn("certificate_sha256", sent)
+    async def test_a_fingerprint_the_panel_would_ignore_is_refused_instead_of_dropped(self) -> None:
+        for version in ("5.6.0", httpx.ReadTimeout("slow")):
+            self.panel.version = version
+            self.assertIn("err", await self.create(certificate_sha256=FINGERPRINT))
+            self.assertIn("err", await self.create(server_ca="pem", certificate_sha256=FINGERPRINT))
+        self.assertEqual(self.panel.created_bodies(), [])
+        self.assertIn("ok", await self.create(server_ca="pem"))
 
     async def test_the_fingerprint_is_checked_and_normalized(self) -> None:
         for bad in ("ab", "zz" * 32, f"{FINGERPRINT}:"):
