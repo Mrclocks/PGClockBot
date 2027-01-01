@@ -169,11 +169,11 @@ class OfferTests(StaffStoreCase):
 class BroadcastTests(StaffStoreCase):
     async def test_a_message_is_queued_once_for_this_shops_people_only(self) -> None:
         self.assertEqual((await self.get("broadcasts/audience?segment=all")).json(), {"count": 1})
-        body = {"text": "سلام <b>", "segment": "all", "key": KEY}
+        body = {"text": "سلام <b>تو</b>", "segment": "all", "key": KEY}
         self.assertEqual([await self.ok("broadcasts", **body) for _ in range(2)], [True, False])
         self.assertEqual(await self.count(BroadcastLog), 1)
         item = (await self.get("broadcasts")).json()["items"][0]
-        self.assertEqual((item["text"], item["active"]), ("سلام <b>", True))
+        self.assertEqual((item["text"], item["active"]), ("سلام تو", True))
         self.caller = OTHER_OWNER
         self.assertEqual(await self.ids("broadcasts"), [])
         self.assertFalse(await self.ok(f"broadcasts/{item['id']}/stop"))
