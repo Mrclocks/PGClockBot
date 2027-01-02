@@ -361,30 +361,18 @@
 .ds .run-card[data-tone="ok"] { --tone: var(--ok); --tone-fg: var(--ok-text); }
 .ds .run-card[data-tone="warn"] { --tone: var(--warn); --tone-fg: var(--warn-text); }
 .ds .run-card[data-tone="err"] { --tone: var(--destructive); --tone-fg: var(--danger-text); }
-.ds .run-ring { --dial: var(--run-ring); --dial-ink: var(--tone); --dial-ink-soft: color-mix(in srgb, var(--tone) 18%, transparent); margin-bottom: var(--space-1_5); }
-.ds .run-ring > b { font-size: var(--fs-5); font-weight: 700; }
-.ds .run-ring > .run-ok, .ds .run-ring > .run-bad { display: none; color: var(--tone-fg); }
-.ds .run-ring > .run-ok { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.ds .run-ring > .run-bad { font-size: var(--fs-6); font-weight: 700; line-height: 1; }
-.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring > b { display: none; }
-.ds .run-card[data-tone="ok"] .run-ok { display: block; }
-.ds .run-card[data-tone="err"] .run-bad { display: block; }
-.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring { --p: 100 !important; }
-.ds .run-step { font-size: var(--fs-row); font-weight: 600; line-height: 1.6; }
-/* Once it ended the line about what was running goes. */
-.ds .run-card:is([data-tone="ok"], [data-tone="err"]) .run-ring ~ .run-meta { display: none; }
+/* A running job reads from the side like every other bar (progress.css), not from the middle. */
+.ds .run-card--job { display: grid; align-items: stretch; gap: var(--space-1_5); padding: var(--box-pad); text-align: start; }
+.ds .card .run-card--job { padding: 0; }
 .ds .run-num { font-size: var(--fs-6); font-weight: 700; line-height: 1.5; }
 .ds .run-meta { color: var(--muted-fg); font-size: var(--fs-2); line-height: 1.6; }
 .ds .run-state { color: var(--tone-fg); font-size: var(--fs-3); font-weight: 600; }
 .ds .run-prog { display: flex; flex-direction: column; gap: var(--space-1); }
-.ds .run-bar { height: 8px; border-radius: var(--control-radius); overflow: hidden; background: color-mix(in srgb, var(--tone, var(--brand)) 14%, transparent); }
-.ds .run-bar-fill { height: 100%; border-radius: inherit; background: var(--tone, var(--brand)); transform: translateX(calc((100 - var(--p, 0)) * 1%)); transition: transform var(--motion-med) var(--ease-standard); }
 .ds .run-line { display: flex; justify-content: space-between; gap: var(--space-1_5); font-size: var(--fs-2); color: var(--muted-fg); }
 .ds .run-line b { color: var(--foreground); font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .ds .run-bar-fill { transition: none; } }
 
 /* A restart in progress: the note's words over the bar (restart-wait.js). */
-.ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--space-1_5); --tone: var(--brand); }
+.ds .ds-note.restart-wait { flex-direction: column; align-items: stretch; gap: var(--space-1_5); }
 /* The page's forms are inert while the panel restarts; dimmed so they read as locked. */
 .ds form[inert] { opacity: 0.5; }
 /* A colour field is a plain field, never a box inside the card. */
@@ -1085,6 +1073,9 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .bc-test-status.is-error { color: var(--danger-text); }
 /* Detail of one sent message: divided lines of a label (with a one-line hint) and its count. */
 .ds .bc-lines { list-style: none; display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; }
+/* The facts of a sent message under its result. */
+.ds .bar-read + .bc-lines { margin-top: var(--space-2); border-top: 1px solid var(--line); }
+.ds .bar-read + .bc-lines > li:first-child { padding-top: var(--space-1_5); }
 .ds .bc-lines > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1_5); min-height: var(--ctl-h); margin: 0; padding: var(--space-1_5) 0; }
 .ds .bc-lines > li:first-child { padding-top: 0; }
 .ds .bc-lines > li:last-child { padding-bottom: 0; }

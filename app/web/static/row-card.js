@@ -290,7 +290,7 @@
     return copy.textContent.replace(/\s+/g, ' ').trim();
   }
 
-  /** The name of the row, or what the row keeps for its card instead of it: a ticket, a dial. */
+  /** The name of the row, or what the row keeps for its card instead of it: a ticket, a result with its bar. */
   function headOf(row, control) {
     var hero = row.querySelector('template[data-card-hero]');
     if (hero) return hero.content.cloneNode(true);
@@ -355,6 +355,8 @@
     var parts = isDecided ? { buttons: [], rest: decision.rest } : arrange(actions);
     doc.getElementById('item-card-title').textContent = isDecided ? placeOf(table, control, noun) : noun;
     body.replaceChildren(headOf(row, control));
+    var lead = row.querySelector('template[data-card-lead]');
+    if (lead) body.appendChild(lead.content.cloneNode(true));
     if (photo) body.appendChild(photo);
     if (parts.buttons.length) {
       var buttons = make('div', 'card-buttons');

@@ -53,7 +53,7 @@ SVG_TAG = re.compile(r'<svg\b(?=[^>]*viewBox="0 0 (?:24 24|16 16)")')
 ICON_SET = "app/web/templates/_icons.html"
 # Surfaces are flat: a gradient lives in a token, a mask or the fade at the screen's edge, and on the state card.
 GRADIENT = re.compile(r"(?<![\w-])(-?[a-z][a-z-]*)\s*:([^;}]*gradient\([^;}]*)")
-GRADIENT_HOMES = frozenset({"app/web/static/panel-update.css", "app/web/static/state-card.css", "app/web/static/dial.css", "app/web/static/shapes.css"})
+GRADIENT_HOMES = frozenset({"app/web/static/panel-update.css", "app/web/static/state-card.css", "app/web/static/progress.css", "app/web/static/shapes.css"})
 # Glass is only what floats at the edge of the screen; these files draw it.
 BLUR = re.compile(r"(?<![\w-])backdrop-filter\s*:\s*([^;}]*)")
 GLASS_TOKENS = ("var(--dock-glass-blur)", "var(--glass-blur)")
@@ -99,6 +99,7 @@ RULE_HELP = {
     "mixed-placeholder": "in a left-to-right field the hint is all Persian or all Latin; the rest goes in the label or the line under it (§9)",
     "cell-direction": "a table cell stays right to left; put a Latin value in <bdi dir=\"ltr\"> inside it (§2)",
     "scrollbar": "the scrollbar is drawn once for everything; a box may only have none (scrollbar-width: none) (§4)",
+    "bar": "a percent or a share is the one bar: share_bar(), split_bar() or steps_bar() of _progress.html (§6-4)",
     "layout-motion": "only transform, opacity and clip-path animate; a width, height or position transition lays out every frame (§7-1)",
 }
 
@@ -142,6 +143,8 @@ class _TemplateScanner(HTMLParser):
             self.findings.append(Finding("danger-in-fold", line, values.get("action", "")))
         if values.get("dir") == "ltr" and any(MIXED_WORDS.search(part) for part in JINJA_TAG.split(values.get("placeholder", ""))):
             self.findings.append(Finding("mixed-placeholder", line, values["placeholder"]))
+        if values.get("role") in ("progressbar", "meter") and "share-bar" not in classes:
+            self.findings.append(Finding("bar", line, values.get("class", "")))
         if tag in ("td", "th") and "dir" in values:
             # A left-to-right cell aligns to the left and reverses any Persian words in it («۳۹ روز»).
             self.findings.append(Finding("cell-direction", line, values["dir"]))

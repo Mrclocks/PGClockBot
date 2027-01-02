@@ -522,10 +522,7 @@ html.lite :is(.bottom-dock, .bottom-dock-bar, .bottom-dock-label, .bottom-dock-i
 .share-note[data-tone="ok"] { color: var(--ok-text); font-weight: 600; }
 .share-note[data-tone="warn"] { color: var(--warn-fg); font-weight: 600; }
 .share-note[data-tone="err"] { color: var(--danger-text); font-weight: 600; }
-.share-bar { display: flex; height: 12px; margin-top: var(--space-1_5); overflow: hidden; border-radius: var(--control-radius); background: var(--fill); }
-.share-bar.is-split { gap: var(--space-hair); overflow: visible; background: none; }
-.share-bar > i { flex: 0 0 calc(var(--w) * 1%); min-width: 12px; border-radius: var(--control-radius); background: var(--tile-bg, var(--tile-blue)); }
-.share-bar.is-split > i { flex: var(--w) 1 0; }
+.share-top > .share-bar { margin-top: var(--space-1_5); }
 .share-foot { margin: 0; padding: var(--space-1_5) 0; border-top: 1px solid var(--border); }
 .share-foot > p { margin: 0; font-size: var(--fs-2); }
 .share-foot > .actions { margin: 0 0 var(--space-1); }

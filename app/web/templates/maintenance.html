@@ -1,10 +1,8 @@
 {% extends "base.html" %}
 {% from "macros.html" import page_header, act_label %}
 {% from "_settings_hub.html" import status_hub %}
-{% from "_ds.html" import restart_progress %}
-{% from "_dial.html" import dial_css %}
+{% from "_progress.html" import restart_progress %}
 {% block title %}نگهداری سرور{% endblock %}
-{% block head %}{{ dial_css() }}{% endblock %}
 {% block content %}
 <div class="ds ds-settings">
 {% call(slot) page_header('sliders', 'نگهداری سرور', back='/tools', back_label='ابزار و پاکسازی') %}

@@ -639,6 +639,7 @@ def _default_restore_status() -> dict[str, Any]:
         "percent": 0,
         "step": "",
         "step_key": "",
+        "stage_key": "",  # the last step of the restore itself: still known after it was undone or failed
         "message": "",
         "started_at": None,
         "finished_at": None,
@@ -714,6 +715,8 @@ def _set_restore_step(key: str, message: str | None = None, **extra: Any) -> Non
         return
     # Mid-flight steps stay running; only done/restart finals use _finish_*.
     running = key not in {"done"}
+    if key != "rollback":
+        extra = {"stage_key": key, **extra}
     _set_restore_status(
         {
             "state": "running" if running else "done",
@@ -755,6 +758,7 @@ def _finish_restore_ok(
         {
             "state": state,
             "step_key": key,
+            "stage_key": key,
             "step": meta[1],
             "percent": meta[2],
             "message": message,
@@ -1030,10 +1034,10 @@ def restore_backup(
     """
     refusal, manifest = _refusal(zip_path)
     if refusal or not manifest:
-        _finish_restore_error(refusal or "بکاپ نامعتبر", actor=actor, source=str(zip_path))
+        _finish_restore_error(refusal or "بکاپ نامعتبر", actor=actor, source=str(zip_path), stage_key="validate")
         return {"ok": False, "error": refusal}
     if restore_pending():
-        _finish_restore_error(PENDING_RESTORE_MESSAGE, actor=actor, source=str(zip_path))
+        _finish_restore_error(PENDING_RESTORE_MESSAGE, actor=actor, source=str(zip_path), stage_key="validate")
         return {"ok": False, "error": PENDING_RESTORE_MESSAGE}
 
     with _lock:

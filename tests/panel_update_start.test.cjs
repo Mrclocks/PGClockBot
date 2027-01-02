@@ -34,6 +34,7 @@ test('the start button posts the CSRF token to /update/start', { skip: !chromium
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'stop' }) });
     });
     await page.goto('http://panel.test/');
+    for (const name of ['fa-number.js', 'progress-bar.js']) await page.addScriptTag({ path: path.join(__dirname, '../app/web/static', name) });
     await page.addScriptTag({ content: PANEL_JS });
     await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded')));
     await page.click('#upd-start');

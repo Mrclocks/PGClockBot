@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_progress.html" import steps_bar %}
 {% from "_list_input.html" import list_input %}
 {% from "macros.html" import switch %}
 {% block title %}راه‌اندازی اولیه{% endblock %}
@@ -12,12 +13,8 @@
       <p id="step-caption">راه‌اندازی اولیه پنل</p>
     </div>
 
-    <div class="setup-progress" id="setup-progress" aria-hidden="true"{% if show_done %} hidden{% endif %}>
-      <span data-dot="0"></span>
-      <span data-dot="1"></span>
-      <span data-dot="2"></span>
-      <span data-dot="3"></span>
-      <span data-dot="4"></span>
+    <div class="share-bar is-steps setup-progress" id="setup-progress" aria-hidden="true"{% if show_done %} hidden{% endif %}>
+      {%- for _ in range(3) %}<i data-state="next"></i>{% endfor -%}
     </div>
 
     {% if flash_err %}<div class="flash err" id="flash-err">{{ flash_err }}</div>{% endif %}
@@ -27,7 +24,7 @@
     <div class="auth-form auth-form--card setup-probe" id="setup-probe" hidden>
       <h2 class="setup-title">بررسی سطح دسترسی</h2>
       <p class="muted setup-lead">در حال خواندن دسترسی‌های پاسارگارد</p>
-      <div class="setup-probe-bar" aria-hidden="true"><i id="setup-probe-fill"></i></div>
+      {{ steps_bar([(0, 30), (30, 55), (55, 80), (80, 100)], label='بررسی سطح دسترسی', id='setup-probe-fill') }}
       <ol class="setup-probe-steps" id="setup-probe-steps">
         <li data-probe="0">اتصال به پاسارگارد</li>
         <li data-probe="1">خواندن نقش و مجوزها</li>
@@ -309,18 +306,14 @@
     const probe = document.getElementById('setup-probe');
     if (probe) probe.hidden = true;
     const progress = document.getElementById('setup-progress');
-    if (progress) progress.hidden = (n >= 4);
+    if (progress) progress.hidden = (n >= 4) || n < 1;
     document.querySelectorAll('.setup-step').forEach(el => {
       const s = parseInt(el.getAttribute('data-step'), 10);
       const on = s === n;
       el.hidden = !on;
       el.classList.toggle('is-active', on);
     });
-    document.querySelectorAll('#setup-progress [data-dot]').forEach(dot => {
-      const d = parseInt(dot.getAttribute('data-dot'), 10);
-      dot.classList.toggle('done', d < n);
-      dot.classList.toggle('current', d === n);
-    });
+    if (progress) window.PanelProgress.mark(progress, n - 1);
     const cap = document.getElementById('step-caption');
     if (cap) cap.textContent = captions[n] || '';
     showErr('');
@@ -445,8 +438,7 @@
       li.classList.toggle('is-done', i < n);
       li.classList.toggle('is-on', i === n);
     });
-    const bar = document.getElementById('setup-probe-fill');
-    if (bar) bar.style.setProperty('--p', String(Math.max(8, Math.min(100, fill))));
+    window.PanelProgress.show(document.getElementById('setup-probe-fill'), { percent: fill, at: n });
   }
 
   function runPgAccessProbe(form){

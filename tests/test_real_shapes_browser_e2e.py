@@ -62,18 +62,20 @@ class RealShapeTests(RoutesHarness):
                          [("c1", "6037991234567890", True), ("c2", "6104331234567891", False)])
         self.assertIn("6104 3312 3456 7891", got["shown"])
 
-    async def test_a_group_message_opens_with_its_dial_and_its_bubble(self) -> None:
+    async def test_a_group_message_opens_with_its_bar_and_its_bubble(self) -> None:
         def steps(page: Page) -> dict:
             page.locator(".li-tap tbody tr").first.click()
             card = page.locator("#item-card-body")
-            return {"dial": card.locator(".dial").evaluate("el => [el.style.getPropertyValue('--p'), el.dataset.tone, el.innerText.replace(/\\s+/g, ' ')]"),
+            return {"read": card.locator(".bar-read").evaluate("el => [el.dataset.tone, el.innerText.replace(/\\s+/g, ' ').trim()]"),
+                    "parts": card.locator(".share-bar > i").evaluate_all("els => els.map((el) => Number(el.style.getPropertyValue('--w')))"),
                     "bubble": card.locator(".tg-text").inner_text(), "rows": page.locator("#item-card-body .card-rows").inner_text()}
 
         await self.seed(BroadcastLog(text="<i>سلام</i> ۱ &lt; ۲", audience="all", total=40, ok_count=38, fail_count=2, status="done"))
         got = await asyncio.to_thread(_drive, await self.page("/broadcast"), steps)
-        self.assertEqual(got["dial"], ["95", "warn", "۳۸ از ۴۰ نفر"])
+        self.assertEqual(got["read"], ["ok", "۳۸ از ۴۰ نفر ارسال شد رسید ۳۸ ناموفق ۲"])
+        self.assertEqual(got["parts"], [38, 2])
         self.assertEqual(got["bubble"], "سلام ۱ < ۲", "as its customers read it")
-        self.assertEqual(got["rows"].count("ناموفق"), 1, "how many failed is told once")
+        self.assertEqual(got["rows"].count("ناموفق"), 0, "how many failed is told once")
 
     async def test_a_message_that_reached_everybody_does_not_repeat_its_result(self) -> None:
         def steps(page: Page) -> list[str]:

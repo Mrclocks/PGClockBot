@@ -25,6 +25,7 @@ from app.services.cancellation_snapshot import elapsed_label
 from app.services.card_auto_webhook import webhook_url as card_auto_webhook_url
 from app.services.dashboard_trend import sales_trend_or_empty
 from app.services.delivery_failure_reasons import failure_reasons
+from app.services.delivery_stages import delivery_stages
 from app.services.deposit_ledger import PERMISSION as DEPOSITS_PERMISSION
 from app.services.finance_charts import finance_charts
 from app.services.finance_desks import visible_finance_tabs
@@ -378,6 +379,8 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 for o in orders
                 if o.status in {"paid", "delivering"} and o.service_id is None
             }
+            stuck_orders = [o for o in orders if int(o.id) in ctx["stuck_order_ids"]]
+            ctx["delivery_stages"] = delivery_stages(stuck_orders, {}, ctx["order_renewal_services"])
 
         elif tab in {"payments", WAITING} and can_payments:
             shop_id = None if is_platform_admin(staff) else shop_owner_id(staff)
@@ -497,6 +500,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["failure_reasons"] = failure_reasons(failures)
                 ctx["stuck_reasons"] = await describe_stuck_orders(session, stuck)
                 ctx["renewal_services"] = await renewal_service_labels(session, list(orders_by_id.values()))
+                ctx["delivery_stages"] = delivery_stages(orders_by_id.values(), diag_by_order, ctx["renewal_services"])
             except Exception:
                 logger.exception("delivery failures tab failed")
                 await rollback_quiet(session)
@@ -509,6 +513,7 @@ def register_finance_pages(app, *, render, require_staff, get_db):
                 ctx["delivery_payments_by_order"] = {}
                 ctx["failure_reasons"] = {}
                 ctx["stuck_reasons"] = {}
+                ctx["delivery_stages"] = {}
 
         elif tab == "cancellations" and can_orders:
             from app.services.cancellation_snapshot import facts_by_request

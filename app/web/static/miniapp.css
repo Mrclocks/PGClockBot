@@ -412,7 +412,7 @@ button.figure { cursor: pointer; }
 .left-line strong { font-weight: 600; white-space: nowrap; }
 .left-line small { color: var(--muted-fg); font-size: var(--fs-2); font-weight: 400; }
 .left-bar {
-  display: block; height: 8px; margin-top: var(--space-1); overflow: hidden;
+  display: block; height: 12px; margin-top: var(--space-1); overflow: hidden;
   border-radius: var(--control-radius); background: var(--bar-track);
 }
 .left-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent); }

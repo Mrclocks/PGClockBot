@@ -18,6 +18,7 @@ from app.services.setup_wizard import resolve_bot_update_mode
 from app.services.ssl_certs import _public_address_keys
 from app.services.state_cards import bot_link_card
 from app.services.system_health import HealthItem
+from app.services.web_numbers import WEB_NUMBER_FILTERS
 from app.services.webhook_address import PORT_NOT_ALLOWED, telegram_port_error, webhook_after_domain_change
 from tests.postgres_support import PostgresTestCase, add_shop_users
 
@@ -246,6 +247,7 @@ class SettingsCardTests(unittest.TestCase):
             ]),
             autoescape=select_autoescape(),
         )
+        env.filters.update(WEB_NUMBER_FILTERS)
         return env.get_template("_settings_bot.html").render(
             card=bot_link_card({"ok": True}, HealthItem("pasarguard", "پاسارگارد", "server", "ok", "وصل"), ctx.get("webhook_health")),
             request=SimpleNamespace(query_params={}), env_values={}, bot_status=None, bot_update_mode="webhook",

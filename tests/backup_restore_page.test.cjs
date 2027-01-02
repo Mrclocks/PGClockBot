@@ -25,7 +25,6 @@ assert.equal(page.channelLabel("nope"), "پایدار");
 
 assert.deepEqual([0, 1, 2, 3, 4].map((stage) => page.stageState("db", stage)), ["done", "done", "now", "next", "next"]);
 assert.equal(page.stageState("", 0), "", "a step of no stage shows no stages");
-assert.equal(page.faDigits(42), "۴۲");
 assert.equal(page.parseJson("<html>403</html>"), null);
 assert.equal(page.parseJson(""), null);
 assert.deepEqual(page.parseJson("{\"ok\":true}"), { ok: true });

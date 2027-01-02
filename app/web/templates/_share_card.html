@@ -1,5 +1,6 @@
 {% from "_icons.html" import icon, icon_tile %}
 {% from "macros.html" import wait_bar %}
+{% from "_progress.html" import share_bar %}
 {# A figure and what it is made of (DESIGN_SYSTEM.md §6-9): the number like «فروش امروز», one bar with the share of each part,
    and the usual rows under it. The tile of a row has the colour of its piece of the bar, so the bar needs no legend.
    rows: list of {icon, tone, label, value, note?, href?, weight?}; a row without ``weight`` has no piece in the bar.
@@ -14,7 +15,7 @@
       <strong class="home-today-sum">{% if pending %}{{ wait_bar('short') }}{% else %}<bdi>{{ value }}</bdi>{% if unit %} <i>{{ unit }}</i>{% endif %}{% endif %}</strong>
       {% if note or pending %}<span class="share-note"{% if note_tone and not pending %} data-tone="{{ note_tone }}"{% endif %}>{{ wait_bar() if pending else note }}</span>{% endif %}
       {% if meter %}
-      <span class="share-bar" role="meter" aria-label="{{ meter.label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ meter.pct }}">{% if meter.pct %}<i class="tile--{{ meter.tone }}" style="--w: {{ meter.pct }}"></i>{% endif %}</span>
+      {{ share_bar(meter.pct, meter.label, {'red': 'err', 'orange': 'warn', 'green': 'ok'}.get(meter.tone, '')) }}
       {% elif pending or rows | selectattr('weight', 'defined') | list %}
       <span class="share-bar{% if parts %} is-split{% endif %}" role="img" aria-label="{% if parts and not pending %}سهم هر بخش: {% for r in parts %}{{ r.label }} {{ (r.weight * 100 / whole) | round | int | fa }}٪{% if not loop.last %}، {% endif %}{% endfor %}{% else %}هنوز سهمی نیست{% endif %}">
         {%- if not pending %}{% for r in parts %}<i class="tile--{{ r.tone }}" style="--w: {{ r.weight }}"></i>{% endfor %}{% endif -%}
