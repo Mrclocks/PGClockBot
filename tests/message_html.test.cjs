@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { fill, parse, plainText, draw, toggle } = require("../app/web/static/message-html.js");
+const { fill, parse, plainText, direction, draw, toggle } = require("../app/web/static/message-html.js");
 
 function fakeDocument() {
   const doc = {
@@ -72,4 +72,11 @@ test("only the variables that are known are filled", () => {
   assert.equal(fill("سلام {name}، به {shop_title} {other}", { name: "علی", shop_title: "کلاک" }), "سلام علی، به کلاک {other}");
   assert.equal(fill("{toString}", {}), "{toString}");
   assert.equal(fill(null, {}), "");
+});
+
+test("a Persian text is written right to left whatever it starts with", () => {
+  for (const text of ["", "  ", "<b>سلام</b>", "{user_name} سلام", "QR سلام", "https://example.com/a سلام", "<b></b>", "{user_name}", '<a href="https://x.y">{url}</a>', "😀 ۱۲", "a < ب"]) {
+    assert.equal(direction(text), "rtl", text);
+  }
+  for (const text of ["hello", "<b>Hello</b> {user_name}"]) assert.equal(direction(text), "ltr", text);
 });

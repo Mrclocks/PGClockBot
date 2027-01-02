@@ -1128,7 +1128,8 @@ html[data-theme="light"] .ds .plan-color-field .ui-select[data-tone="default"] .
 .ds .tg-bubble { overflow: hidden; border-radius: var(--inner-radius) var(--inner-radius) var(--inner-radius) var(--space-0); background: var(--chat-bubble); }
 .ds .tg-bubble:has(+ .tg-keys:not(:empty)) { border-radius: var(--inner-radius); }
 .ds .tg-bubble .tg-text { padding: var(--space-1_5) var(--space-2); }
-.ds .tg-text { margin: 0; font-size: var(--fs-3); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
+/* Each line takes its own direction, as Telegram lays a message out. */
+.ds .tg-text { unicode-bidi: plaintext; margin: 0; font-size: var(--fs-3); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 .ds .tg-text .tg-link { color: var(--brand); }
 .ds .tg-text code, .ds .tg-text pre { margin: 0; font-size: inherit; color: var(--brand); white-space: pre-wrap; }
 .ds .tg-text blockquote { margin: 0; padding: var(--space-0) var(--space-1); border: 0; border-radius: var(--space-1); background: var(--fill); }

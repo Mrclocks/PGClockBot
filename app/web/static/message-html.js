@@ -74,6 +74,13 @@
     return read(parse(html, samples));
   }
 
+  /** Which way a field shows this text while it is written. Our customers read Persian, so it is right to left unless it
+      has Latin words alone; a tag, a {variable} or an address is no word, and may not turn the text around. */
+  function direction(html) {
+    const words = String(html || "").replace(TAG, " ").replace(/\{\w*\}|\b(?:https?|tg):\/\/\S*/gi, " ");
+    return /[a-z]/i.test(words) && !/[\u0590-\u08ff\ufb1d-\ufefc]/.test(words) ? "ltr" : "rtl";
+  }
+
   function build(doc, nodes) {
     return nodes.map((node) => {
       if (typeof node === "string") return doc.createTextNode(node);
@@ -113,7 +120,7 @@
     return { value: next, start: start + before.length, end: start + before.length + inner.length };
   }
 
-  const api = { fill, parse, plainText, draw, toggle };
+  const api = { fill, parse, plainText, direction, draw, toggle };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.MessageHtml = api;
 })(typeof window !== "undefined" ? window : globalThis);
