@@ -44,8 +44,8 @@ from app.services.bot_migration.progress import (
     STATE_FILE,
     UPLOADED,
     load_state,
+    old_bot_token,
     panel_connected,
-    saved_identity,
     write_state,
 )
 from app.services.bot_migration.planning import Choices, MigrationPlan, build_plan
@@ -63,7 +63,10 @@ UNEXPECTED = "کار به خطا خورد و هیچ چیزی ذخیره نشد؛
 BUSY = "یک مرحله در حال اجراست؛ تا پایان آن صبر کنید."
 TEST_EXPORT = "این خروجی آزمایشی است و ربات قبلی هنوز روشن بود. برای انتقال، گزینهٔ ۲ دستور را اجرا کنید و فایل تازه بدهید."
 NOT_CONFIRMED = "تأیید کنید که ربات قبلی پیش از گرفتن این فایل خاموش شده بود."
-STILL_ON = "ربات قبلی هنوز به تلگرام وصل است. خاموشش کنید، یک خروجی تازه بگیرید و دوباره امتحان کنید."
+STILL_ON = (
+    "وب‌هوک ربات قبلی هنوز در تلگرام ثبت است. اگر ربات روشن است، خاموشش کنید و خروجی تازه بگیرید. "
+    "اگر خاموش است، فقط وب‌هوکش را پاک کنید: در مرورگر api.telegram.org/bot<توکن>/deleteWebhook را باز کنید و دوباره امتحان کنید."
+)
 NO_PANEL = "اول اتصال پنل پاسارگارد را در مراحل راه‌اندازی کامل کنید."
 
 _task: asyncio.Task[None] | None = None
@@ -282,9 +285,8 @@ def _finish_files(state: dict[str, Any]) -> None:
 
 
 async def _import(state: dict[str, Any], choices: Choices) -> dict[str, Any]:
-    bundle, _panel, plan = await _prepare(choices)
-    identity = await asyncio.to_thread(saved_identity)
-    if await old_bot_listens(identity.token or bundle.identity.token):
+    _bundle, _panel, plan = await _prepare(choices)
+    if await old_bot_listens(await asyncio.to_thread(old_bot_token)):
         raise MigrationBusy(STILL_ON)
 
     def progress(step: str) -> None:

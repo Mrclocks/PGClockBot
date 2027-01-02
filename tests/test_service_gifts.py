@@ -151,8 +151,10 @@ class ClaimTests(ServiceGiftCase):
             return {"id": 902, "username": "gift2", "subscription_url": "https://example.com/s/2"}
 
         pg = panel(side_effect=slow_create)
-        results = await asyncio.gather(self.claim(grant_id, pg=pg), self.claim(grant_id, pg=pg),
-                                       return_exceptions=True)
+        # Each claim patches the panel for itself; this one keeps the fake when the claim that loses ends first.
+        with patch(PG, return_value=pg):
+            results = await asyncio.gather(self.claim(grant_id, pg=pg), self.claim(grant_id, pg=pg),
+                                           return_exceptions=True)
         self.assertEqual(pg.create_user_from_template.await_count, 1)
         self.assertEqual(sum(isinstance(r, Order) for r in results), 1)
         self.assertTrue(all(isinstance(r, (Order, ValueError)) for r in results), results)

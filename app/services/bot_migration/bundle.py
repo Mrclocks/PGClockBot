@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, Any
 
-from app.services.bot_migration import mirza, pasarguardbot
+from app.services.bot_migration import ddbot, mirza, pasarguardbot
 from app.services.bot_migration.mysql_dump import DumpError, read_tables
 from app.services.bot_migration.source_data import BOT_TOKEN, SourceData, json_value, past_moment, telegram_id, whole
 from app.services.ssl_certs import is_valid_domain, normalize_domain
@@ -30,7 +30,7 @@ MAX_MEMBERS = 400_000
 SOURCE_FILE = "pgclock_source.json"
 
 UNKNOWN_FILE = "این فایل شناخته نشد؛ فایل دیتابیس (‎.sql) یا بکاپ (‎.zip) ربات قبلی را بدهید."
-UNKNOWN_BOT = "دیتابیس این فایل مال میرزا، فاکسیما یا PasarguardBot نیست."
+UNKNOWN_BOT = "دیتابیس این فایل مال میرزا، فاکسیما، PasarguardBot یا ddbot نیست."
 NO_SHOP_WALLETS = "کیف پول مشتری‌ها در این فایل نبود؛ بکاپ ربات همان نماینده را بدهید."
 DAMAGED_FILE = "فایل خراب است یا کامل آپلود نشده؛ دوباره امتحان کنید."
 _DAMAGED = (zipfile.BadZipFile, tarfile.TarError, gzip.BadGzipFile, EOFError, OSError, NotImplementedError)
@@ -239,8 +239,9 @@ class _Bounded(io.RawIOBase):
 
 def _wanted() -> dict[str, set[str]]:
     wanted = {table: set(columns) for table, columns in mirza.COLUMNS.items()}
-    for table, columns in pasarguardbot.COLUMNS.items():
-        wanted.setdefault(table, set()).update(columns)
+    for reader in (pasarguardbot, ddbot):
+        for table, columns in reader.COLUMNS.items():
+            wanted.setdefault(table, set()).update(columns)
     return wanted
 
 
@@ -254,6 +255,8 @@ def _read_data(raw: IO[bytes], balances: dict[str, dict[int, int]]) -> SourceDat
         data = mirza.read_mirza(tables, balances)
     elif pasarguardbot.is_pasarguardbot(tables):
         data = pasarguardbot.read_pasarguardbot(tables)
+    elif ddbot.is_ddbot(tables):
+        data = ddbot.read_ddbot(tables)
     else:
         raise BundleError(UNKNOWN_BOT)
     if not data.users:

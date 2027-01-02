@@ -35,6 +35,7 @@ from tests.bot_migration_support import (
     write_mirza_archive,
     write_zip,
 )
+from tests.ddbot_support import ddbot_tables
 from tests.postgres_support import PostgresTestCase
 
 PAGE = "/setup/migrate"
@@ -216,6 +217,30 @@ class WizardFlowTests(WizardCase):
         await self.start()
         state = progress.load_state()
         self.assertEqual((state["phase"], state["error"], await self.people()), ("ready", runner.STILL_ON, 0))
+
+    async def test_a_file_without_the_token_asks_about_the_bot_typed_in_the_wizard(self) -> None:
+        write_zip(self.export, {"database.sql": dump(mirza_tables())})
+        self.values["BOT_TOKEN"] = MAIN_TOKEN
+        await self.upload()
+        await self.check(gb_price="2000")
+        with patch.object(runner, "old_bot_listens", AsyncMock(side_effect=lambda token: token == MAIN_TOKEN)):
+            await self.start(confirm_stopped="1")
+        self.assertEqual((progress.load_state()["error"], await self.people()), (runner.STILL_ON, 0))
+        page = (await self.client.get(PAGE)).text
+        self.assertIn("/deleteWebhook", page, "a stopped bot keeps its webhook, so the page says how to remove it")
+        self.assertNotIn(MAIN_TOKEN, page)
+
+    async def test_a_ddbot_database_goes_through_the_whole_wizard(self) -> None:
+        write_zip(self.export, {"ddbot.sql": dump(ddbot_tables())})
+        await self.upload()
+        self.assertIn("فایل ربات ddbot", (await self.client.get(PAGE)).text)
+        state = await self.check(gb_price="2000")
+        self.assertEqual((state["preview"]["services"], state["summary"]["missing_shops"]), (1, []))
+        page = (await self.client.get(PAGE)).text
+        self.assertIn("پلن با حجم دلخواه", page)
+        self.assertIn("setup-migrate-stopped", page, "such a file cannot say that the bot was stopped")
+        self.assertEqual(await self.start(confirm_stopped="1"), PAGE)
+        self.assertEqual(await self.people(), len(ddbot_tables()["user"]))
 
     async def test_an_import_needs_the_confirmation_and_a_finished_check(self) -> None:
         await self.upload()

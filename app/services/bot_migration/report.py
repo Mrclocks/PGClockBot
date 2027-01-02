@@ -12,6 +12,7 @@ from app.services.bot_migration.source_data import Issue
 
 # kind -> (title, needs the operator's attention)
 KINDS: dict[str, tuple[str, bool]] = {
+    "money_unit": ("واحد پول ربات قبلی", True),
     "two_owners": ("سرویس با چند صاحب", True),
     "negative_balance": ("موجودی منفی مشتری", True),
     "bad_balance": ("موجودی نامعتبر", True),
@@ -20,6 +21,10 @@ KINDS: dict[str, tuple[str, bool]] = {
     "rep_on_hold": ("نمایندهٔ متوقف‌شده", True),
     "rep_expiry": ("نمایندگی مدت‌دار", True),
     "shop_balances_missing": ("موجودی مشتری‌های ربات نماینده", True),
+    "rep_terms": ("حساب نماینده", True),
+    "link_domain": ("دامنهٔ لینک اشتراک", True),
+    "customer_discount": ("تخفیف شخصی یا گروهی", True),
+    "custom_plan": ("پلن با حجم دلخواه", True),
     "bot_links": ("لینک روی دامنهٔ ربات قبلی", True),
     "pending_payment": ("پرداخت تأییدنشده", True),
     "queued_renewal": ("تمدید رزروشدهٔ اعمال‌نشده", True),
@@ -58,6 +63,7 @@ KINDS: dict[str, tuple[str, bool]] = {
     "failed_payments": ("پرداخت ناموفق", False),
     "refunded_orders": ("سفارش برگشت‌خورده", False),
     "unpriced_orders": ("خرید با مبلغ نامعلوم", False),
+    "unpriced_payments": ("پرداخت با مبلغ نامعلوم", False),
     "rep_charges": ("کسر موجودی نماینده", False),
     "test_payments": ("پرداخت آزمایشی", False),
 }

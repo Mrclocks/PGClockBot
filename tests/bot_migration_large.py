@@ -14,6 +14,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import BotUser, OldServiceLink, ShopWallet, UserService
+from tests import ddbot_support as dd
 from tests.bot_migration_support import PANEL_URL
 
 FIRST_ID = 100_000
@@ -177,7 +178,42 @@ def pasarguardbot(people: int) -> OldBot:
     return bot
 
 
-BOTS = {"mirza": mirza_bot, "faoxima": lambda people: mirza_bot(people, is_faoxima=True), "pasarguardbot": pasarguardbot}
+def _ddbot_services(bot: OldBot, tid: int, index: int, tables: dict[str, Rows]) -> None:
+    for number in range(index % 4):
+        serial = index * 4 + number
+        name, is_elsewhere = f"u{index}_{number}", serial % 29 == 0
+        tables["invoice"].append(dd.invoice(serial, tid, name, subscription_id=serial, status="unpaid" if serial % 23 == 0 else "paid"))
+        if serial % 23 == 0:
+            continue
+        tables["subscription"].append(dd.subscription(serial, tid, name, server_id=dd.OTHER_PANEL if is_elsewhere else dd.PANEL))
+        if not is_elsewhere and serial % 31:
+            bot.panel_users[serial] = name
+            bot.expected.services[name] = (tid, None, serial)
+
+
+def ddbot(people: int) -> OldBot:
+    """ddbot with the catalog of the small sample and no representatives."""
+    bot = OldBot({}, Moved())
+    sample = dd.ddbot_tables()
+    tables: dict[str, Rows] = {"user": [], "subscription": [], "invoice": [], "payment": []}
+    for index in range(1, people + 1):
+        tid, balance = FIRST_ID + index, _balance(index)
+        tables["user"].append(dd.user(
+            tid, balance, user_status="blocked" if index % 41 == 0 else "active", reference_id=tid - 1 if index % 5 == 4 else None,
+            blocking_reason=_NAMES[index % len(_NAMES)], given_name=_NAMES[index % len(_NAMES)] or None,
+            phone_number=f"98912{index:07d}" if index % 3 else "none", test_acc_count=index % 2,
+        ))
+        tables["payment"].append(dd.payment(index, tid, 1000, payment_status="paid" if index % 6 else "unpaid"))
+        bot.expected.people.add(tid)
+        if balance > 0:
+            bot.expected.balances[(tid, None)] = balance
+        _ddbot_services(bot, tid, index, tables)
+    catalog = ("user_group", "user_group_product", "panel", "service", "product_category", "product")
+    bot.tables = {**tables, **{name: sample[name] for name in catalog}}
+    return bot
+
+
+BOTS = {"mirza": mirza_bot, "faoxima": lambda people: mirza_bot(people, is_faoxima=True), "pasarguardbot": pasarguardbot, "ddbot": ddbot}
 
 
 def shop_files(bot: OldBot) -> Mapping[str, str]:

@@ -68,6 +68,11 @@ def saved_identity() -> BotIdentity:
         return BotIdentity()
 
 
+def old_bot_token() -> str:
+    """The token of the bot being moved: from the file, else the one typed in the wizard. Never logged or shown."""
+    return saved_identity().token or (current_setup_values().get("BOT_TOKEN") or "").strip()
+
+
 def panel_connected() -> bool:
     values = current_setup_values()
     return bool((values.get("PG_BASE_URL") or "").strip()) and bool(

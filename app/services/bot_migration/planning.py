@@ -84,6 +84,9 @@ class MigrationPlan:
     plans: list[PlannedPlan] = field(default_factory=list)
     # Source reference of every paid service -> position in ``plans``; None = the plan for moved services.
     service_plans: dict[str, int | None] = field(default_factory=dict)
+    # Source reference of an order that names its plan -> position; None = that plan did not move. The rest take
+    # the plan of their service.
+    order_plans: dict[str, int | None] = field(default_factory=dict)
     orders: list[SourceOrder] = field(default_factory=list)
     topups: list[SourceTopup] = field(default_factory=list)
     balances: dict[tuple[int, Shop], int] = field(default_factory=dict)
@@ -98,6 +101,10 @@ class MigrationPlan:
     def price_of(self, rep: SourceRepresentative) -> int:
         """The rate agreed in the old bot; the operator's rate for the ones without."""
         return rep.gb_price or self.gb_price
+
+    def plan_of(self, order: SourceOrder) -> int | None:
+        """Position of the plan an order bought; None = the plan for moved services."""
+        return self.order_plans[order.ref] if order.ref in self.order_plans else self.service_plans.get(order.service_ref or "")
 
     @property
     def blockers(self) -> list[str]:
@@ -333,6 +340,12 @@ def _plans_of_services(plan: MigrationPlan) -> None:
     plan.service_plans = {
         service.ref: matcher.find(service) for service in plan.data.services if not service.is_trial
     }
+    sold_as = {service.ref: service.plan_code for service in plan.data.services}
+    for order in plan.orders:
+        position = matcher.by_code(order.plan_code)
+        # A plan that did not move may still be found by the terms of a service sold under the same code.
+        if position is not None or (order.plan_code and sold_as.get(order.service_ref or "") != order.plan_code):
+            plan.order_plans[order.ref] = position
     linked = [link.source for link in plan.services if not link.source.is_trial]
     without = sum(1 for service in linked if plan.service_plans[service.ref] is None)
     _report_many(plan, "no_plan", without, "پلنش معلوم نبود یا دیگر وجود نداشت؛ به پلن غیرفعال «منتقل‌شده» وصل می‌شود")

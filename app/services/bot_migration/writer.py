@@ -183,7 +183,7 @@ class _Writer:
         new = [user for tid, user in source.items() if tid not in self.user_ids]
         ids = await _insert_ids(self.session, BotUser, [
             {
-                "telegram_id": user.telegram_id, "username": user.username, "role": Role.USER.value,
+                "telegram_id": user.telegram_id, "username": user.username, "full_name": user.full_name, "role": Role.USER.value,
                 # The old bot's invite links carry the Telegram id, so they keep working.
                 "referral_code": str(user.telegram_id), "color_tag": DEFAULT_COLOR_TAG,
                 "is_blocked": user.is_blocked, "staff_note": user.block_reason,
@@ -269,15 +269,14 @@ class _Writer:
             }])
 
     def _needs_moved_plan(self) -> bool:
-        refs = [order.service_ref for order in self.plan.orders]
-        refs += [link.source.ref for link in self.plan.services if not link.source.is_trial]
-        return any(self.plan.service_plans.get(ref or "") is None for ref in refs)
+        positions = [self.plan.plan_of(order) for order in self.plan.orders]
+        positions += [self.plan.service_plans.get(link.source.ref) for link in self.plan.services if not link.source.is_trial]
+        return None in positions
 
     def _plan_of_service(self, service: SourceService) -> int | None:
-        return None if service.is_trial else self._plan_of(service.ref)
+        return None if service.is_trial else self._plan_at(self.plan.service_plans.get(service.ref))
 
-    def _plan_of(self, service_ref: str | None) -> int | None:
-        position = self.plan.service_plans.get(service_ref or "")
+    def _plan_at(self, position: int | None) -> int | None:
         return self.plan_ids[position] if position is not None else self.moved_plan_id
 
     async def services(self) -> None:
@@ -320,7 +319,7 @@ class _Writer:
         orders = [
             {
                 "user_id": self.user_ids[order.owner_id], "reseller_id": self.shop_id(order.shop_owner_id),
-                "plan_id": self._plan_of(order.service_ref), "amount": order.amount,
+                "plan_id": self._plan_at(self.plan.plan_of(order)), "amount": order.amount,
                 "service_id": self.service_ids.get(order.service_ref or ""), "status": (OrderStatus.CANCELLED if order.is_refunded else OrderStatus.DELIVERED).value,
                 "payment_method": PaymentMethod.WALLET.value, "note": f"{_NOTE_PREFIX[order.kind]}{order.ref}",
                 "created_at": order.at or _OLD, "updated_at": order.at or _OLD, "delivered_at": None if order.is_refunded else order.at or _OLD,

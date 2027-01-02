@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 from contextlib import asynccontextmanager
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import httpx
 
@@ -37,6 +37,13 @@ class OldBotTests(unittest.IsolatedAsyncioTestCase):
         for body, expected in cases:
             with self.subTest(body=body):
                 self.assertEqual(await self.ask(httpx.Response(200, json=body)), expected)
+
+    async def test_the_webhook_of_this_install_is_not_the_old_bot(self) -> None:
+        settings = MagicMock(webhook_url="https://new.example", webhook_path="/telegram/webhook")
+        with patch.object(old_bot, "get_settings", return_value=settings):
+            for address, expected in (("https://new.example/telegram/webhook", False), ("https://old.example/telegram/webhook", True)):
+                with self.subTest(address=address):
+                    self.assertEqual(await self.ask(httpx.Response(200, json={"ok": True, "result": {"url": address}})), expected)
 
     async def test_an_unreachable_telegram_does_not_block_and_leaves_no_token_in_the_log(self) -> None:
         with self.assertLogs(old_bot.logger, "WARNING") as logs:
