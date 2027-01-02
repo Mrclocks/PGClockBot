@@ -37,6 +37,7 @@
   const look = doc.getElementById("modal-msg-look");
   const texts = doc.getElementById("modal-msg-texts");
   let current = null;
+  let fields = 0;
 
   async function ask(url, fields) {
     const options = { headers: { Accept: "application/json" }, credentials: "same-origin" };
@@ -191,6 +192,20 @@
     }
   }
 
+  /** A label answers a touch for its first control. That would be the bar's first button, which then blinked with the
+      field and put its tag in the text when the label was touched; the label is for the field. */
+  function claimLabel(label, field) {
+    if (!field.id) {
+      fields += 1;
+      field.id = "msg-field-" + fields;
+    }
+    label.htmlFor = field.id;
+  }
+
+  function turn(field) {
+    field.dir = html.direction(field.value);
+  }
+
   function bind(field) {
     if (field.dataset.msgBound) return;
     field.dataset.msgBound = "1";
@@ -199,6 +214,9 @@
     if (label && !field.hasAttribute("aria-label") && label.firstChild) {
       field.setAttribute("aria-label", label.firstChild.textContent.replace("*", "").trim());
     }
+    if (label) claimLabel(label, field);
+    turn(field);
+    ["input", "focus"].forEach((name) => field.addEventListener(name, () => turn(field)));
     const [bar, tools] = template.content.cloneNode(true).children;
     if (field.dataset.msgEditor !== STAFF_MESSAGE) tools.querySelector('[data-msg-open="texts"]').remove();
     if (field.hasAttribute("data-msg-beside")) tools.querySelector('[data-msg-open="preview"]').remove();
